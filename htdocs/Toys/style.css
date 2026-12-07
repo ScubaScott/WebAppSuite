@@ -914,6 +914,34 @@ input:checked + .slider-toggle:before {
   gap: 12px;
 }
 
+/* Independent Motors toggle: the whole row is the tap target */
+.pattern-independent-row {
+  min-height: 44px;
+  gap: 12px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pattern-independent-row:active .slider-toggle {
+  filter: brightness(0.92);
+}
+
+.pattern-independent-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pattern-independent-text small {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.pattern-independent-row .switch {
+  flex-shrink: 0;
+}
+
 /* Collapsible Card Headers & Sections */
 .collapsible-header {
   display: flex;

@@ -237,6 +237,18 @@
                 oninput="onPatternSettingInput('holdMax', this.value)">
             </div>
           </div>
+
+          <!-- Independent Motors Toggle: off = all synced motors share one pattern, on = every motor runs its own -->
+          <label class="toggle-row pattern-independent-row" for="patternIndependentToggle">
+            <span class="pattern-independent-text">
+              <span id="patternIndependentLabel">Independent Motors</span>
+              <small id="patternIndependentHint">Every motor runs its own random pattern</small>
+            </span>
+            <span class="switch">
+              <input type="checkbox" id="patternIndependentToggle" onchange="onPatternIndependentChange(this.checked)">
+              <span class="slider-toggle"></span>
+            </span>
+          </label>
         </div>
       </div>
     </div>
@@ -465,7 +477,7 @@
     /**
      * Version constant tracking application updates.
      */
-    const APP_VERSION = "4.1";
+    const APP_VERSION = "4.2";
     // Show the version in the page footer.
     document.getElementById('appVersion').textContent = APP_VERSION;
 
@@ -623,6 +635,16 @@
       if (patternMaxLabel) {
         patternMaxLabel.innerText = isMusic ? "Max Volume" : "Max Level";
       }
+      const independentLabel = document.getElementById('patternIndependentLabel');
+      if (independentLabel) {
+        independentLabel.innerText = isMusic ? "Per-Channel Sweep" : "Independent Motors";
+      }
+      const independentHint = document.getElementById('patternIndependentHint');
+      if (independentHint) {
+        independentHint.innerText = isMusic
+          ? "Every output channel sweeps on its own"
+          : "Every motor runs its own random pattern";
+      }
       const minJumpLabel = document.getElementById('minJumpLabel');
       if (minJumpLabel) {
         minJumpLabel.innerText = isMusic ? "Min Step" : "Min Jump";
@@ -773,7 +795,8 @@
       min: 0,
       max: 20,
       minJump: 3,
-      holdMax: 1.5
+      holdMax: 1.5,
+      independent: false // true = every synced motor runs its own random pattern with these settings
     };
     let patternEnabled = false;
     let patternPhase = 'off';
@@ -784,6 +807,16 @@
     let lastSentPatternLevel = null;
     let patternTimer = null;
     let isManualHolding = false;
+
+    /**
+     * Independent-motor pattern state.
+     * motorWalkers maps `${toyId}_${motorNum}` to a walker { toyId, motorNum, level, target, phase, holdUntil }
+     * that ramps and holds on its own, using the shared patternSettings.
+     * toySendQueues maps toyId to { busy, pending } so each toy only transmits its latest motor levels.
+     */
+    const motorWalkers = new Map();
+    const toySendQueues = new Map();
+    let toySendsInFlight = 0;
 
     /**
      * Runtime state and user parameters for the accelerometer motion engine.
@@ -2175,7 +2208,7 @@
           setToyBattery(toy, value.getUint8(0));
         } else if (toy.batteryMode === 'lovense' && toy.tx) {
           // Skip while a motor command is in flight to avoid disturbing the write queue
-          if (isTransmitting) return;
+          if (isTransmitting || toySendsInFlight > 0) return;
           const payload = new TextEncoder().encode('Battery;');
           if (toy.tx.properties.writeWithoutResponse) {
             await toy.tx.writeValueWithoutResponse(payload);
@@ -2975,6 +3008,9 @@
             if (typeof parsed.holdMax === 'number' && parsed.holdMax >= 0 && parsed.holdMax <= 10) {
               patternSettings.holdMax = parsed.holdMax;
             }
+            if (typeof parsed.independent === 'boolean') {
+              patternSettings.independent = parsed.independent;
+            }
           }
         }
       } catch (e) {
@@ -3004,6 +3040,10 @@
       if (holdMaxSlider) {
         holdMaxSlider.value = patternSettings.holdMax;
         holdMaxVal.innerText = `${patternSettings.holdMax.toFixed(1)} s`;
+      }
+      const independentToggle = document.getElementById('patternIndependentToggle');
+      if (independentToggle) {
+        independentToggle.checked = patternSettings.independent;
       }
       updateAllCustomSliders();
     }
@@ -3059,16 +3099,25 @@
       if (patternEnabled && (nextTarget < patternSettings.min || nextTarget > patternSettings.max)) {
         pickNextTarget();
       }
+
+      // Re-target any independent motor walker whose target fell outside the new bounds
+      motorWalkers.forEach(walker => {
+        if (walker.target < patternSettings.min || walker.target > patternSettings.max) {
+          walker.target = pickRandomTarget(walker.level);
+          walker.phase = 'ramping';
+        }
+      });
     }
 
     /**
-     * Computes the next randomized target intensity adhering to min, max, and minJump bounds.
+     * Returns a random integer target within [min, max] that differs from fromLevel by at least minJump.
+     * When no level is far enough away, returns whichever bound is farther from fromLevel.
      */
-    function pickNextTarget() {
+    function pickRandomTarget(fromLevel) {
       const min = patternSettings.min;
       const max = patternSettings.max;
       const minJump = patternSettings.minJump;
-      const currentInt = Math.round(currentPatternLevel);
+      const currentInt = Math.round(fromLevel);
 
       const candidates = [];
       for (let i = min; i <= max; i++) {
@@ -3078,16 +3127,198 @@
       }
 
       if (candidates.length > 0) {
-        const idx = Math.floor(Math.random() * candidates.length);
-        nextTarget = candidates[idx];
-      } else {
-        const distToMin = Math.abs(currentInt - min);
-        const distToMax = Math.abs(currentInt - max);
-        nextTarget = distToMax >= distToMin ? max : min;
+        return candidates[Math.floor(Math.random() * candidates.length)];
       }
+      const distToMin = Math.abs(currentInt - min);
+      const distToMax = Math.abs(currentInt - max);
+      return distToMax >= distToMin ? max : min;
+    }
 
+    /**
+     * Computes the next randomized master pattern target adhering to min, max, and minJump bounds.
+     */
+    function pickNextTarget() {
+      nextTarget = pickRandomTarget(currentPatternLevel);
       patternPhase = 'ramping';
       updatePatternStatus();
+    }
+
+    /**
+     * Handles the Independent Motors toggle. Persists the choice and, while the pattern runs,
+     * switches between one shared pattern and one pattern per motor without stopping output.
+     */
+    function onPatternIndependentChange(checked) {
+      patternSettings.independent = !!checked;
+      savePatternSettings();
+      motorWalkers.clear();
+
+      if (!patternEnabled) return;
+
+      if (patternSettings.independent) {
+        // Walkers are created on the next tick, each starting from its motor's current level
+        lastTickTime = performance.now();
+        updatePatternStatus();
+      } else {
+        // Resume one shared pattern from the current master display and resync every synced motor to it
+        currentPatternLevel = parseFloat(slider.value) || 0;
+        lastSentPatternLevel = null;
+        lastTickTime = performance.now();
+        if (patternPhase !== 'manual') {
+          pickNextTarget();
+        }
+        applyPatternLevel(currentPatternLevel);
+      }
+    }
+
+    /**
+     * Returns the toys eligible for independent motor patterns (connected, selected, writable),
+     * keyed by toy id, plus the list of { toy, motorNum } slots whose Sync is on.
+     */
+    function getIndependentMotorSlots() {
+      const toysById = new Map();
+      const slots = [];
+      managedToys
+        .filter(t => t.selected && t.status === 'connected' && (t.driverHandles || t.tx))
+        .forEach(toy => {
+          toysById.set(toy.id, toy);
+          const motorCount = getEffectiveMotors(toy);
+          if (toy.motor1Sync !== false) slots.push({ toy, motorNum: 1 });
+          if (motorCount > 1 && toy.motor2Sync !== false) slots.push({ toy, motorNum: 2 });
+        });
+      return { toysById, slots };
+    }
+
+    /**
+     * Matches motorWalkers to the current eligible motor slots: adds a walker for each new slot
+     * (starting from that motor's current level) and removes walkers whose motor is gone,
+     * deselected, disconnected or no longer synced. Returns the eligible toys keyed by id.
+     */
+    function syncMotorWalkers() {
+      const { toysById, slots } = getIndependentMotorSlots();
+      const liveKeys = new Set();
+
+      slots.forEach(({ toy, motorNum }) => {
+        const key = `${toy.id}_${motorNum}`;
+        liveKeys.add(key);
+        if (!motorWalkers.has(key)) {
+          const current = motorNum === 1 ? toy.motor1Level : toy.motor2Level;
+          const start = typeof current === 'number' ? current : (parseFloat(slider.value) || 0);
+          motorWalkers.set(key, {
+            toyId: toy.id,
+            motorNum,
+            level: start,
+            target: pickRandomTarget(start),
+            phase: 'ramping',
+            holdUntil: 0
+          });
+        }
+      });
+
+      Array.from(motorWalkers.keys()).forEach(key => {
+        if (!liveKeys.has(key)) motorWalkers.delete(key);
+      });
+      return toysById;
+    }
+
+    /**
+     * Advances one motor walker by dt seconds: ramps toward its target at rampRate,
+     * then holds for a random time up to holdMax before picking a new target.
+     */
+    function stepMotorWalker(walker, dt, now) {
+      if (walker.phase === 'ramping') {
+        const step = patternSettings.rampRate * dt;
+        if (walker.level < walker.target) {
+          walker.level = Math.min(walker.target, walker.level + step);
+        } else if (walker.level > walker.target) {
+          walker.level = Math.max(walker.target, walker.level - step);
+        }
+        if (Math.abs(walker.level - walker.target) < 0.001) {
+          walker.level = walker.target;
+          if (patternSettings.holdMax > 0) {
+            walker.holdUntil = now + Math.random() * patternSettings.holdMax * 1000;
+            walker.phase = 'holding';
+          } else {
+            walker.target = pickRandomTarget(walker.level);
+          }
+        }
+      } else if (walker.phase === 'holding' && now >= walker.holdUntil) {
+        walker.target = pickRandomTarget(walker.level);
+        walker.phase = 'ramping';
+      }
+    }
+
+    /**
+     * Updates one channel mixer slider and its numeric readout.
+     */
+    function setMixerMotorDisplay(toyId, motorNum, level) {
+      const s = document.getElementById(`mixerSlider_${toyId}_${motorNum}`);
+      const v = document.getElementById(`mixerVal_${toyId}_${motorNum}`);
+      if (s) s.value = level;
+      if (v) v.innerText = level;
+    }
+
+    /**
+     * One independent-mode pattern tick: advances every motor walker, writes changed levels
+     * into the toy's motor state and mixer UI, queues a send for each toy that changed,
+     * and shows the average motor level on the master slider and EQ.
+     */
+    function independentPatternTick(dt, now) {
+      const toysById = syncMotorWalkers();
+      const changedToys = new Set();
+      let total = 0;
+
+      motorWalkers.forEach(walker => {
+        stepMotorWalker(walker, dt, now);
+        total += walker.level;
+        const toy = toysById.get(walker.toyId);
+        if (!toy) return;
+        const rounded = Math.max(0, Math.min(20, Math.round(walker.level)));
+        const prop = walker.motorNum === 1 ? 'motor1Level' : 'motor2Level';
+        if (toy[prop] !== rounded) {
+          toy[prop] = rounded;
+          setMixerMotorDisplay(toy.id, walker.motorNum, rounded);
+          changedToys.add(toy);
+        }
+      });
+
+      changedToys.forEach(toy => queueToyTransmission(toy));
+
+      if (motorWalkers.size > 0) {
+        const average = total / motorWalkers.size;
+        const roundedAvg = Math.round(average);
+        currentPatternLevel = average;
+        lastSentPatternLevel = roundedAvg;
+        slider.value = roundedAvg;
+        valDisplay.innerText = roundedAvg;
+        updateEqVisualizer(roundedAvg);
+      }
+      updatePatternStatus();
+    }
+
+    /**
+     * Sends a toy's current motor levels, coalescing rapid updates per toy so only the
+     * latest levels go out once the in-flight write finishes. Levels are read at send time.
+     */
+    async function queueToyTransmission(toy) {
+      let queue = toySendQueues.get(toy.id);
+      if (!queue) {
+        queue = { busy: false, pending: false };
+        toySendQueues.set(toy.id, queue);
+      }
+      queue.pending = true;
+      if (queue.busy) return;
+
+      queue.busy = true;
+      toySendsInFlight++;
+      try {
+        while (queue.pending) {
+          queue.pending = false;
+          await sendIndividualToyMotors(toy);
+        }
+      } finally {
+        queue.busy = false;
+        toySendsInFlight--;
+      }
     }
 
     /**
@@ -3126,6 +3357,8 @@
      */
     function togglePattern(enabled) {
       patternEnabled = enabled;
+      // Independent motor walkers always start fresh from each motor's current level
+      motorWalkers.clear();
 
       if (patternEnabled) {
         if (motionEnabled) {
@@ -3570,6 +3803,8 @@
 
     /**
      * 50ms interval animation tick applying smooth intensity ramping and hold timing.
+     * In independent mode every synced motor advances its own walker; otherwise one
+     * shared master pattern drives the master slider and all synced motors.
      */
     function patternTick() {
       if (!patternEnabled) return;
@@ -3581,6 +3816,11 @@
       const now = performance.now();
       const dt = Math.min((now - lastTickTime) / 1000, 0.5);
       lastTickTime = now;
+
+      if (patternSettings.independent) {
+        independentPatternTick(dt, now);
+        return;
+      }
 
       if (patternPhase === 'ramping') {
         const step = patternSettings.rampRate * dt;
@@ -3641,6 +3881,27 @@
       if (!patternEnabled) {
         patternStatusLabel.innerText = isMusic ? "Bypassed" : "Off";
         patternTargetDisplay.innerText = "Target: --";
+        return;
+      }
+
+      if (patternSettings.independent) {
+        // Independent mode: list each motor's own target and count running motors
+        const targets = Array.from(motorWalkers.values()).map(w => w.target);
+        const shown = targets.slice(0, 6).join(' · ');
+        patternTargetDisplay.innerText = targets.length === 0
+          ? "Targets: --"
+          : `Targets: ${shown}${targets.length > 6 ? ' …' : ''}`;
+
+        if (patternPhase === 'manual') {
+          patternStatusLabel.innerText = isMusic ? "Manual Gain (Paused)" : "Manual Override (Paused)";
+        } else if (targets.length === 0) {
+          patternStatusLabel.innerText = isMusic ? "Waiting for synced channels" : "Waiting for synced motors";
+        } else {
+          const n = targets.length;
+          patternStatusLabel.innerText = isMusic
+            ? `${n} channel${n === 1 ? '' : 's'} sweeping`
+            : `Independent · ${n} motor${n === 1 ? '' : 's'}`;
+        }
         return;
       }
 
@@ -3878,6 +4139,13 @@
         } else {
           patternPhase = 'ramping';
         }
+
+        // Independent mode: every motor walker resumes from the released level and diverges again
+        motorWalkers.forEach(walker => {
+          walker.level = currentPatternLevel;
+          walker.target = pickRandomTarget(walker.level);
+          walker.phase = 'ramping';
+        });
         updatePatternStatus();
       } else if (motionEnabled) {
         // Motion mode continues calculation on next tick
