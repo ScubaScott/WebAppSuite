@@ -422,32 +422,177 @@
     };
 
     if (days.length >= 5) {
-      const wd = [0, 0, 0, 0, 0, 0, 0];
-      days.forEach(dn => { wd[new Date(toStr(dn) + 'T00:00:00Z').getUTCDay()]++; });
-      const best = wd.indexOf(Math.max.apply(null, wd));
-      out.topWeekday = { index: best, count: wd[best] };
-
-      // Phases do not apply on hormonal birth control
-      if (!model.last || (model.settings || {}).hormonal_birth_control === 'yes') return out;
-      const spent = {};
-      const logged = {};
-      for (let dn = days[0]; dn <= todayDn; dn++) {
-        const ph = dayInfo(model, dn).phase;
-        if (ph) spent[ph] = (spent[ph] || 0) + 1;
-      }
-      days.forEach(dn => {
-        const ph = dayInfo(model, dn).phase;
-        if (ph) logged[ph] = (logged[ph] || 0) + 1;
-      });
-      let top = null;
-      Object.keys(logged).forEach(ph => {
-        if (spent[ph] < 3) return;
-        const per10 = logged[ph] * 10 / spent[ph];
-        if (!top || per10 > top.per10) top = { phase: ph, per10: per10, count: logged[ph] };
-      });
-      out.topPhase = top;
+      out.topWeekday = topWeekday(days);
+      out.topPhase = phaseRate(model, days, todayDn);
     }
     return out;
+  }
+
+  // Most frequent weekday (0 = Sunday) among sorted day numbers: { index, count }
+  function topWeekday(days) {
+    const wd = [0, 0, 0, 0, 0, 0, 0];
+    days.forEach(dn => { wd[new Date(toStr(dn) + 'T00:00:00Z').getUTCDay()]++; });
+    const best = wd.indexOf(Math.max.apply(null, wd));
+    return { index: best, count: wd[best] };
+  }
+
+  /**
+   * Phase with the highest rate of `days` (sorted day numbers) per day spent in that phase, counting the
+   * days spent from the first of `days` to todayDn. Phases with fewer than 3 days spent are skipped.
+   * Returns { phase, per10, count } or null; also null before any period is logged and on hormonal birth
+   * control, where phases do not apply. `cache` (optional) maps day numbers to phases so several calls
+   * over the same dates share the dayInfo lookups.
+   */
+  function phaseRate(model, days, todayDn, cache) {
+    if (!days.length || !model.last || (model.settings || {}).hormonal_birth_control === 'yes') return null;
+    const memo = cache || {};
+    const phaseOf = dn => (dn in memo ? memo[dn] : (memo[dn] = dayInfo(model, dn).phase || null));
+    const spent = {};
+    const logged = {};
+    for (let dn = days[0]; dn <= todayDn; dn++) {
+      const ph = phaseOf(dn);
+      if (ph) spent[ph] = (spent[ph] || 0) + 1;
+    }
+    days.forEach(dn => {
+      const ph = phaseOf(dn);
+      if (ph) logged[ph] = (logged[ph] || 0) + 1;
+    });
+    let top = null;
+    Object.keys(logged).forEach(ph => {
+      if (spent[ph] < 3) return;
+      const per10 = logged[ph] * 10 / spent[ph];
+      if (!top || per10 > top.per10) top = { phase: ph, per10: per10, count: logged[ph] };
+    });
+    return top;
+  }
+
+  /* ------------------------------------------------------------ declined intimacy */
+
+  // Who declined: the user ('me') or their partner; null on a record means not chosen
+  const DECLINED_BY = ['me', 'partner'];
+
+  // A decline reason tidied for storage and display: trimmed, inner whitespace collapsed ('' when none)
+  function cleanReason(s) {
+    return typeof s === 'string' ? s.trim().replace(/\s+/g, ' ') : '';
+  }
+
+  // Grouping key for a reason, so "Tired", "tired " and "TIRED" count as one
+  const normReason = s => cleanReason(s).toLowerCase();
+
+  /**
+   * Merges daily_logs records per date up to todayDn, ignoring deleted ones.
+   * Returns { [dn]: { sex, declined, by, reason } }: `sex` when any record has a known intimacy type,
+   * `declined` when any record is declined; `by` and `reason` come from the most recently updated
+   * declined record that has a value.
+   */
+  function mergeDayLogs(logs, todayDn) {
+    const out = {};
+    const at = {};
+    (logs || []).forEach(l => {
+      if (!l || l.deleted || !isValidDate(l.date)) return;
+      const dn = toDn(l.date);
+      if (dn > todayDn) return;
+      const d = out[dn] || (out[dn] = { sex: false, declined: false, by: null, reason: null });
+      const a = at[dn] || (at[dn] = { by: '', reason: '' });
+      if (Array.isArray(l.sex_types) && l.sex_types.some(t => SEX_TYPES.indexOf(t) >= 0)) d.sex = true;
+      if (l.declined !== true) return;
+      d.declined = true;
+      const u = String(l.updated_at || '');
+      if (DECLINED_BY.indexOf(l.declined_by) >= 0 && (d.by === null || u > a.by)) { d.by = l.declined_by; a.by = u; }
+      const r = cleanReason(l.declined_reason);
+      if (r && (d.reason === null || u > a.reason)) { d.reason = r; a.reason = u; }
+    });
+    return out;
+  }
+
+  /**
+   * Earlier decline reasons for type-ahead, most used first (ties: most recently used first). Reasons that
+   * differ only in case or spacing are one entry, shown with the spelling used most recently.
+   * Returns [{ label, count }].
+   */
+  function reasonSuggestions(logs) {
+    const groups = {};
+    (logs || []).forEach(l => {
+      if (!l || l.deleted || l.declined !== true || !isValidDate(l.date)) return;
+      const label = cleanReason(l.declined_reason);
+      if (!label) return;
+      const key = label.toLowerCase();
+      const g = groups[key] || (groups[key] = { label: label, count: 0, last: '' });
+      g.count++;
+      const when = l.date + '|' + String(l.updated_at || '');
+      if (when >= g.last) { g.last = when; g.label = label; }
+    });
+    return Object.keys(groups).map(k => groups[k])
+      .sort((a, b) => b.count - a.count || (a.last < b.last ? 1 : a.last > b.last ? -1 : 0))
+      .map(g => ({ label: g.label, count: g.count }));
+  }
+
+  /**
+   * Summary of declined days up to todayDn (several records for one date are merged). Declines never
+   * count as intimacy days. Returns null when nothing is declined, otherwise
+   * { totalDays, last30, last90, daysSinceLast, byWho: {me, partner, unspecified},
+   *   share90, shareAll: declined days / (declined days + intimacy days), null below 5 entries,
+   *   reasons: [{ key, label, count, last90, lastDn, topPhase }] most common first,
+   *   topWeekday, topPhase (both need 5+ declined days; a reason's topPhase needs 3+ uses),
+   *   trend: { dir: 'more'|'fewer'|'similar', last90, prev90 } | null }.
+   * The trend compares the last 90 days with the 90 before; it needs declines logged before the last
+   * 90 days and at least 4 declines across both windows.
+   */
+  function declineStats(model, logs, todayDn) {
+    const merged = mergeDayLogs(logs, todayDn);
+    const all = Object.keys(merged).map(Number).sort((a, b) => a - b);
+    const days = all.filter(dn => merged[dn].declined);
+    if (!days.length) return null;
+    const sexDays = all.filter(dn => merged[dn].sex);
+    const inLast = (list, n) => list.filter(dn => dn > todayDn - n).length;
+
+    const byWho = { me: 0, partner: 0, unspecified: 0 };
+    days.forEach(dn => { byWho[merged[dn].by || 'unspecified']++; });
+
+    const share = n => {
+      const d = n ? inLast(days, n) : days.length;
+      const s = n ? inLast(sexDays, n) : sexDays.length;
+      return d + s >= 5 ? d / (d + s) : null;
+    };
+
+    // Reasons grouped by normalized text; the label is the most recent spelling
+    const cache = {};
+    const groups = {};
+    days.forEach(dn => {
+      const r = merged[dn].reason;
+      if (!r) return;
+      const key = r.toLowerCase();
+      const g = groups[key] || (groups[key] = { key: key, label: r, days: [] });
+      g.days.push(dn);
+      g.label = r;
+    });
+    const reasons = Object.keys(groups).map(k => {
+      const g = groups[k];
+      return {
+        key: g.key, label: g.label, count: g.days.length, last90: inLast(g.days, 90),
+        lastDn: g.days[g.days.length - 1],
+        topPhase: g.days.length >= 3 ? phaseRate(model, g.days, todayDn, cache) : null
+      };
+    }).sort((a, b) => b.count - a.count || b.lastDn - a.lastDn);
+
+    const last90 = inLast(days, 90);
+    const prev90 = days.filter(dn => dn > todayDn - 180 && dn <= todayDn - 90).length;
+    let trend = null;
+    if (days[0] <= todayDn - 90 && last90 + prev90 >= 4) {
+      let dir = 'similar';
+      if (last90 - prev90 >= 2 && last90 > prev90 * 1.25) dir = 'more';
+      else if (prev90 - last90 >= 2 && last90 < prev90 * 0.8) dir = 'fewer';
+      trend = { dir: dir, last90: last90, prev90: prev90 };
+    }
+
+    return {
+      totalDays: days.length, last30: inLast(days, 30), last90: last90,
+      daysSinceLast: todayDn - days[days.length - 1], byWho: byWho,
+      share90: share(90), shareAll: share(0), reasons: reasons,
+      topWeekday: days.length >= 5 ? topWeekday(days) : null,
+      topPhase: days.length >= 5 ? phaseRate(model, days, todayDn, cache) : null,
+      trend: trend
+    };
   }
 
   /* ------------------------------------------------------------ statistics */
@@ -652,7 +797,9 @@
   const api = {
     toDn: toDn, toStr: toStr, isValidDate: isValidDate, localToday: localToday, round: round,
     erf: erf, phi: phi, weightedMedian: weightedMedian,
-    buildModel: buildModel, dayInfo: dayInfo, moodLevel: moodLevel, sexStats: sexStats, SEX_TYPES: SEX_TYPES, entryAt: entryAt, periodProbability: periodProbability,
+    buildModel: buildModel, dayInfo: dayInfo, moodLevel: moodLevel, sexStats: sexStats, SEX_TYPES: SEX_TYPES,
+    declineStats: declineStats, reasonSuggestions: reasonSuggestions, mergeDayLogs: mergeDayLogs,
+    cleanReason: cleanReason, normReason: normReason, DECLINED_BY: DECLINED_BY, entryAt: entryAt, periodProbability: periodProbability,
     variation: variation, stats: stats, chartData: chartData,
     healthNotes: healthNotes, NOTE_ORDER: NOTE_ORDER,
     validateEntry: validateEntry, cycleCheck: cycleCheck, suggestEnd: suggestEnd,

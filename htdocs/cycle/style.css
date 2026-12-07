@@ -31,6 +31,8 @@
   --late: #ffb454;
   --note: #8bb8ff;
   --mood-line: #ffd479;
+  --declined: #ffb454;
+  --on-declined: #2a1a05;
 
   /* Suite header tokens */
   --hdr-bg: #1b1524;
@@ -479,7 +481,8 @@ label.check input { width: 22px; height: 22px; accent-color: var(--accent); flex
 .sheet .btn-row { display: flex; flex-wrap: nowrap; gap: 8px; margin-bottom: 14px; }
 .sheet .btn-row .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 8px 6px; font-size: 0.9rem; }
 
-.sex-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.sex-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-width: 360px) { .sex-grid { grid-template-columns: repeat(2, 1fr); } }
 .sex-btn {
   display: flex;
   flex-direction: column;
@@ -499,6 +502,44 @@ label.check input { width: 22px; height: 22px; accent-color: var(--accent); flex
 .sex-btn:active { transform: scale(0.97); }
 .sex-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
 .sex-btn .sex-icon { width: 24px; height: 24px; }
+.sex-btn--declined[aria-pressed="true"] { background: var(--declined); border-color: var(--declined); color: var(--on-declined); }
+
+/* Declined: who declined, reason with type-ahead, chips of earlier reasons */
+.decline-box {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--declined);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.decline-label { margin-bottom: 6px; color: var(--muted); font-size: 0.85rem; }
+.who-row { display: flex; gap: 8px; margin-bottom: 12px; }
+.who-btn,
+.chip {
+  min-height: 44px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.who-btn { flex: 1 1 0; padding: 8px 12px; border-radius: 10px; }
+.who-btn[aria-pressed="true"],
+.chip[aria-pressed="true"] { background: var(--declined); border-color: var(--declined); color: var(--on-declined); font-weight: 700; }
+.who-btn:active,
+.chip:active { transform: scale(0.97); }
+.decline-box label.field { margin-bottom: 10px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  max-width: 100%;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* Calendar: small stack of icons in the day's top-left corner (the ovulation marker is top-right) */
 .sex-icons {
@@ -513,5 +554,20 @@ label.check input { width: 22px; height: 22px; accent-color: var(--accent); flex
   pointer-events: none;
 }
 .sex-icons .sex-icon { width: 9px; height: 9px; display: block; }
+.sex-icon--declined { color: var(--declined); }
+/* Four icons on one day (three kinds plus declined) sit in a 2 x 2 grid so they fit small cells */
+.sex-icons--many { display: grid; grid-template-columns: repeat(2, 9px); }
 .sex-legend { display: inline-flex; gap: 2px; width: 30px; justify-content: center; flex-shrink: 0; }
 .sex-legend .sex-icon { width: 10px; height: 10px; }
+
+/* ---------- History and Stats: declined counts and most common reasons ---------- */
+
+.cycle-intimacy { font-size: 0.85rem; }
+.reason-heading { margin: 12px 0 8px; font-size: 0.95rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.reason-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.reason-head { display: flex; justify-content: space-between; gap: 8px; }
+.reason-label { overflow-wrap: anywhere; }
+.reason-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.reason-bar { display: block; height: 6px; margin: 4px 0; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.reason-bar__fill { display: block; width: var(--w, 0%); height: 100%; border-radius: 3px; background: var(--declined); }
+.reason-detail { font-size: 0.8rem; }

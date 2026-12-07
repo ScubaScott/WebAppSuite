@@ -4,7 +4,7 @@
  * Persistence goes through CycleStore (IndexedDB). Records leave the device only when the user turns
  * on the optional server backup (CycleSync).
  */
-const APP_VERSION = "1.8";
+const APP_VERSION = "1.9";
 
 (function () {
   'use strict';
@@ -160,12 +160,20 @@ const APP_VERSION = "1.8";
       'M2 12c2.5-3.2 5-4.8 7-4.8 1.3 0 2 .6 3 1.3 1-.7 1.7-1.3 3-1.3 2 0 4.5 1.6 7 4.8z',
       'M2.8 13.2c4 .6 6.7.7 9.2.7s5.2-.1 9.2-.7c-2.3 3.7-5.5 5.7-9.2 5.7S5.1 16.9 2.8 13.2z'
     ],
-    other: ['M23 5.5V20c0 2.2-1.8 4-4 4h-7.3c-1.08 0-2.1-.43-2.85-1.19L1 14.83s1.26-1.23 1.3-1.25c.22-.19.49-.29.79-.29.22 0 .42.06.6.16.04.01 4.31 2.46 4.31 2.46V4c0-.83.67-1.5 1.5-1.5S11 3.17 11 4v7h1V1.5c0-.83.67-1.5 1.5-1.5S15 .67 15 1.5V11h1V2.5c0-.83.67-1.5 1.5-1.5S19 1.67 19 2.5V11h1V5.5c0-.83.67-1.5 1.5-1.5S23 4.67 23 5.5z']
+    other: ['M23 5.5V20c0 2.2-1.8 4-4 4h-7.3c-1.08 0-2.1-.43-2.85-1.19L1 14.83s1.26-1.23 1.3-1.25c.22-.19.49-.29.79-.29.22 0 .42.06.6.16.04.01 4.31 2.46 4.31 2.46V4c0-.83.67-1.5 1.5-1.5S11 3.17 11 4v7h1V1.5c0-.83.67-1.5 1.5-1.5S15 .67 15 1.5V11h1V2.5c0-.83.67-1.5 1.5-1.5S19 1.67 19 2.5V11h1V5.5c0-.83.67-1.5 1.5-1.5S23 4.67 23 5.5z'],
+    // Circle with a diagonal line: a filled disc with the two halves of the inner circle cut out (even-odd fill)
+    declined: ['M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20zM7.66 5.89A7.5 7.5 0 0 1 18.11 16.34zM16.34 18.11A7.5 7.5 0 0 1 5.89 7.66z']
   };
 
-  // Inline icon (heart, lips or hand) drawn in the current text color
+  // "Declined" sits next to the intimacy kinds in the day sheet but is stored and counted separately
+  // (daily_logs fields declined, declined_by, declined_reason); it is never an intimacy day
+  const DECLINE_KIND = { type: 'declined', label: 'Declined' };
+  const DECLINED_BY_LABELS = { me: 'Me', partner: 'Partner' };
+
+  // Inline icon (heart, lips, hand or declined circle) drawn in the current text color
   function sexIcon(type) {
     const svg = svgEl('svg', { class: 'sex-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true', fill: 'currentColor' });
+    if (type === DECLINE_KIND.type) { svg.setAttribute('fill-rule', 'evenodd'); svg.classList.add('sex-icon--declined'); }
     SEX_ICON_PATHS[type].forEach(d => svg.append(svgEl('path', { d: d })));
     return svg;
   }
@@ -274,20 +282,50 @@ const APP_VERSION = "1.8";
     return notes.join('\n\n');
   }
 
-  // Writes the merged day log for a date, with `patch` (sex_types and/or note) replacing the merged
-  // values. The first record for the date is kept (created only when there is something to store);
-  // any duplicate records for that date are soft-deleted.
+  // Declined intimacy for one date, merged across the date's records:
+  // { declined, by: 'me'|'partner'|null, reason: string ('' when none) }
+  function declineFor(dateStr) {
+    const d = C.mergeDayLogs(logsFor(dateStr), C.toDn(dateStr))[C.toDn(dateStr)];
+    return d && d.declined ? { declined: true, by: d.by, reason: d.reason || '' } : { declined: false, by: null, reason: '' };
+  }
+
+  // Writes the merged day log for a date, with `patch` (sex_types, note, declined, declined_by and/or
+  // declined_reason) replacing the merged values. The first record for the date is kept (created only
+  // when there is something to store); any duplicate records for that date are soft-deleted. A day that
+  // is not declined stores no decliner or reason.
   async function writeDayLog(dateStr, patch) {
     const recs = logsFor(dateStr);
+    const cur = declineFor(dateStr);
     const sexTypes = 'sex_types' in patch ? patch.sex_types : sexTypesFor(dateStr);
     const note = 'note' in patch ? patch.note : (dayNoteFor(dateStr) || null);
-    if (!recs.length && !sexTypes.length && !note) return null;
+    const declined = 'declined' in patch ? patch.declined === true : cur.declined;
+    const by = 'declined_by' in patch ? patch.declined_by : cur.by;
+    const reason = C.cleanReason('declined_reason' in patch ? patch.declined_reason : cur.reason);
+    if (!recs.length && !sexTypes.length && !note && !declined) return null;
     const keep = recs[0] || newRecord({ date: dateStr, sex_types: [], note: null });
     keep.sex_types = SEX_KINDS.map(k => k.type).filter(t => sexTypes.indexOf(t) >= 0);
     keep.note = note || null;
+    keep.declined = declined;
+    keep.declined_by = declined && C.DECLINED_BY.indexOf(by) >= 0 ? by : null;
+    keep.declined_reason = declined && reason ? reason : null;
     await saveLog(keep);
     for (const dup of recs.slice(1)) { dup.deleted = true; await saveLog(dup); }
     return keep;
+  }
+
+  // Turns "declined" on or off for a date (off also clears who declined and the reason)
+  async function setDeclined(dateStr, on) {
+    await writeDayLog(dateStr, on ? { declined: true } : { declined: false, declined_by: null, declined_reason: null });
+  }
+
+  // Sets who declined on a declined date ('me', 'partner' or null)
+  async function setDeclinedBy(dateStr, who) {
+    await writeDayLog(dateStr, { declined_by: who });
+  }
+
+  // Saves the decline reason for a declined date (an empty reason clears it)
+  async function saveDeclineReason(dateStr, text) {
+    await writeDayLog(dateStr, { declined_reason: text });
   }
 
   // Turns one intimacy type on or off for a date and returns the date's types afterwards
@@ -607,6 +645,7 @@ const APP_VERSION = "1.8";
     const bits = [fmtLong(info.dn)];
     if (dayNoteFor(C.toStr(info.dn))) bits.push('note');
     if (sexOn() && sexTypesFor(C.toStr(info.dn)).length) bits.push('intimacy logged');
+    if (sexOn() && declineFor(C.toStr(info.dn)).declined) bits.push('intimacy declined');
     if (info.logged) bits.push('period logged');
     else if (info.likely) bits.push('period likely');
     else if (info.predictedEnd) bits.push('period expected');
@@ -633,8 +672,10 @@ const APP_VERSION = "1.8";
       if (info.band || info.likely) btn.style.setProperty('--p', info.prob.toFixed(2));
       if (info.ovulation) btn.append(el('i', { class: 'mk ' + (info.ovulation === 'pov' ? 'mk-pov' : 'mk-ov') }));
       if (sexOn()) {
+        // Intimacy icons, then the declined icon when the day has a decline
         const kinds = sexTypesFor(C.toStr(dn));
-        if (kinds.length) btn.append(el('span', { class: 'sex-icons' }, kinds.map(sexIcon)));
+        if (declineFor(C.toStr(dn)).declined) kinds.push(DECLINE_KIND.type);
+        if (kinds.length) btn.append(el('span', { class: 'sex-icons' + (kinds.length > 3 ? ' sex-icons--many' : '') }, kinds.map(sexIcon)));
       }
       if (dayNoteFor(C.toStr(dn))) btn.append(el('i', { class: 'mk-note' }));
       if (showMood) moodDays.push({ btn: btn, mood: C.moodLevel(model, dn), before: C.moodLevel(model, dn - 1), after: C.moodLevel(model, dn + 1) });
@@ -764,6 +805,7 @@ const APP_VERSION = "1.8";
       item(sw('fertile'), 'Fertile window (an estimate, not “safe” or “unsafe” days)'),
       item(sw('today'), 'Today'),
       sexOn() ? item(el('span', { class: 'sex-legend' }, SEX_KINDS.map(k => sexIcon(k.type))), 'Intimacy logged: heart, lips, hand') : null,
+      sexOn() ? item(el('span', { class: 'sex-legend' }, sexIcon(DECLINE_KIND.type)), 'Intimacy declined (circle with a line)') : null,
       item(sw('', 'mk-note'), 'Day note'),
       item(moodSwatch(), 'Typical mood pattern (a general trend, not a prediction; everyone is different)'),
       el('p', { class: 'muted legend-note', text: 'Ovulation, the fertile window and phases are estimates from your past cycles.' })
@@ -801,6 +843,8 @@ const APP_VERSION = "1.8";
       return;
     }
     box.append(reportPickerCard());
+    // Day logs merged per date once, for each row's intimacy / declined counts (only when tracking is shown)
+    const mergedLogs = sexOn() ? C.mergeDayLogs(state.logs, model.today) : null;
     for (let i = entries.length - 1; i >= 0; i--) {
       const e = entries[i];
       const cycle = model.cycles.find(c => c.id === e.id);
@@ -825,6 +869,7 @@ const APP_VERSION = "1.8";
           })),
         el('div', { class: 'muted', text: periodLen ? 'Period: ' + pluralDays(periodLen) : 'Period: still going' }),
         badges,
+        mergedLogs ? cycleIntimacyLine(i, mergedLogs) : null,
         e.note ? el('p', { class: 'note-text note-preview', text: e.note }) : null,
         el('div', { class: 'row-actions' },
           el('button', { type: 'button', class: 'btn', text: 'Edit', onclick: () => openEditEntry(e) }),
@@ -836,6 +881,27 @@ const APP_VERSION = "1.8";
       const target = box.querySelector('[data-id="' + view.focusCycleId + '"]');
       if (target && view.tab === 'history') target.scrollIntoView({ block: 'center' });
     }
+  }
+
+  // "Intimacy 4 days · Declined 2 days" for the cycle that starts with model.entries[idx] (to the day before
+  // the next period, or today for the current cycle); null when neither was logged in it.
+  // `merged` is C.mergeDayLogs output up to today.
+  function cycleIntimacyLine(idx, merged) {
+    const from = C.toDn(model.entries[idx].start_date);
+    const next = model.entries[idx + 1];
+    const to = next ? C.toDn(next.start_date) - 1 : model.today;
+    let sex = 0;
+    let declined = 0;
+    Object.keys(merged).forEach(k => {
+      if (Number(k) < from || Number(k) > to) return;
+      if (merged[k].sex) sex++;
+      if (merged[k].declined) declined++;
+    });
+    if (!sex && !declined) return null;
+    const parts = [];
+    if (sex) parts.push('Intimacy ' + pluralDays(sex));
+    if (declined) parts.push('Declined ' + pluralDays(declined));
+    return el('div', { class: 'muted cycle-intimacy', text: parts.join(' · ') });
   }
 
   /* ---------- cycle report ---------- */
@@ -927,6 +993,8 @@ const APP_VERSION = "1.8";
     if (showOv) add(tl.O, tl.O > m.today ? 'Expected ovulation (estimate)' : 'Estimated ovulation', { expected: tl.O > m.today });
     let intimacyDays = 0;
     let noteDays = 0;
+    const declinedBy = { me: 0, partner: 0, unspecified: 0 };
+    const declineReasons = {};
     const dates = {};
     state.logs.forEach(l => { if (!l.deleted && l.date) dates[l.date] = true; });
     Object.keys(dates).sort().forEach(dStr => {
@@ -938,21 +1006,51 @@ const APP_VERSION = "1.8";
           intimacyDays++;
           add(dn, 'Intimacy: ' + kinds.map(t => SEX_KINDS.find(k => k.type === t).label).join(', '));
         }
+        const dec = declineFor(dStr);
+        if (dec.declined) {
+          declinedBy[dec.by || 'unspecified']++;
+          add(dn, declineText(dec));
+          if (dec.reason) {
+            const r = declineReasons[C.normReason(dec.reason)] || (declineReasons[C.normReason(dec.reason)] = { label: dec.reason, count: 0 });
+            r.count++;
+            r.label = dec.reason;
+          }
+        }
       }
       const note = dayNoteFor(dStr);
       if (note) { noteDays++; add(dn, note, { note: true }); }
     });
     const days = Object.keys(byDay).map(Number).sort((a, b) => a - b)
       .map(dn => ({ dn: dn, cycleDay: dn - S + 1, items: byDay[dn] }));
-    if (sexOn()) timing.push(['Intimacy', intimacyDays ? pluralDays(intimacyDays) + ' logged' : 'Nothing logged']);
+    const declinedDays = declinedBy.me + declinedBy.partner + declinedBy.unspecified;
+    if (sexOn()) {
+      timing.push(['Intimacy', intimacyDays ? pluralDays(intimacyDays) + ' logged' : 'Nothing logged']);
+      if (declinedDays) timing.push(['Declined', pluralDays(declinedDays) + whoBreakdown(declinedBy)]);
+    }
 
     const notes = [];
     if (e.note) notes.push(['Period note', e.note]);
     if (flag && flag.note) notes.push(['Unusual cycle note', flag.note]);
+    const reasonList = Object.keys(declineReasons).map(k => declineReasons[k]).sort((a, b) => b.count - a.count);
+    if (reasonList.length) notes.push(['Decline reasons', reasonList.map(r => r.label + ' ×' + r.count).join(', ')]);
     notes.push(['Day notes', noteDays ? pluralDays(noteDays) + ' with a note (listed day by day below)' : 'None']);
 
     const title = isCurrent ? 'Current cycle, started ' + fmtStr(e.start_date) : 'Cycle starting ' + fmtStr(e.start_date);
     return { title: title, timing: timing, notes: notes, days: days };
+  }
+
+  // One decline as text, e.g. "Declined (partner): tired"; who and reason are left out when not set
+  function declineText(dec) {
+    return 'Declined' + (dec.by ? ' (' + DECLINED_BY_LABELS[dec.by].toLowerCase() + ')' : '') + (dec.reason ? ': ' + dec.reason : '');
+  }
+
+  // " (Me 2, Partner 1, not set 1)" for counts by who declined; empty when nobody was chosen
+  function whoBreakdown(by) {
+    const parts = [];
+    if (by.me) parts.push('Me ' + by.me);
+    if (by.partner) parts.push('Partner ' + by.partner);
+    if (parts.length && by.unspecified) parts.push('not set ' + by.unspecified);
+    return parts.length ? ' (' + parts.join(', ') + ')' : '';
   }
 
   // Heading for one day in the report, e.g. "Day 3 · Wed, Mar 5"
@@ -1087,7 +1185,69 @@ const APP_VERSION = "1.8";
       }
     }
     box.append(card);
-    if (sexOn()) box.append(sexStatsCard());
+    if (sexOn()) box.append(sexStatsCard(), declineStatsCard());
+  }
+
+  // Declined card for the Stats tab (shown only when sex tracking is on): counts, who declined,
+  // the share of entries that were declines, the most common reasons and timing patterns
+  function declineStatsCard() {
+    const card = el('div', { class: 'card' }, el('h2', { text: 'Declined' }));
+    const ds = C.declineStats(model, state.logs, C.toDn(today()));
+    if (!ds) {
+      card.append(el('p', { class: 'muted', text: 'Nothing declined logged. Tap a day on the calendar and choose Declined to add one, with a reason if you like.' }));
+      return card;
+    }
+    const pct = v => Math.round(v * 100) + '%';
+    const grid = el('div', { class: 'stat-grid' });
+    grid.append(
+      statTile(pluralDays(ds.last30), 'Declined in the last 30 days'),
+      statTile(pluralDays(ds.totalDays), 'Declined in total'),
+      statTile(ds.daysSinceLast === 0 ? 'Today' : pluralDays(ds.daysSinceLast) + ' ago', 'Most recent'));
+    if (ds.share90 !== null) grid.append(statTile(pct(ds.share90), 'Of entries were declines (last 90 days)'));
+    else if (ds.shareAll !== null) grid.append(statTile(pct(ds.shareAll), 'Of all entries were declines'));
+    card.append(grid);
+
+    const who = [];
+    if (ds.byWho.me) who.push('Me ' + ds.byWho.me);
+    if (ds.byWho.partner) who.push('Partner ' + ds.byWho.partner);
+    if (ds.byWho.unspecified) who.push('Not set ' + ds.byWho.unspecified);
+    card.append(el('p', { class: 'muted', text: 'Who declined: ' + who.join(' · ') + '.' }));
+
+    // Most common reasons, each with a bar proportional to the top reason's count
+    if (ds.reasons.length) {
+      const top = ds.reasons[0].count;
+      const list = el('ul', { class: 'reason-list', 'aria-label': 'Most common reasons' });
+      ds.reasons.slice(0, 5).forEach(r => {
+        const detail = [];
+        if (r.last90 !== r.count) detail.push(r.last90 + ' in the last 90 days');
+        if (r.topPhase) detail.push('most often in the ' + PHASE_LABELS[r.topPhase.phase].toLowerCase() + ' phase');
+        const bar = el('span', { class: 'reason-bar', 'aria-hidden': 'true' }, el('span', { class: 'reason-bar__fill' }));
+        bar.firstChild.style.setProperty('--w', Math.max(4, Math.round(r.count * 100 / top)) + '%');
+        list.append(el('li', { class: 'reason-item' },
+          el('div', { class: 'reason-head' }, el('span', { class: 'reason-label', text: r.label }), el('span', { class: 'reason-count', text: pluralDays(r.count) })),
+          bar,
+          detail.length ? el('div', { class: 'muted reason-detail', text: detail.join(' · ') }) : null));
+      });
+      card.append(el('h3', { class: 'reason-heading', text: 'Most common reasons' }), list);
+    } else {
+      card.append(el('p', { class: 'muted', text: 'Add a reason when you log a decline to see the most common ones here.' }));
+    }
+
+    if (ds.trend) {
+      const words = { more: 'More declines', fewer: 'Fewer declines', similar: 'About the same number of declines' };
+      card.append(el('p', { text: words[ds.trend.dir] + ' in the last 90 days than the 90 before (' + ds.trend.last90 + ' vs ' + ds.trend.prev90 + ').' }));
+    }
+    if (ds.topWeekday) {
+      const day = new Date(Date.UTC(2023, 0, 1 + ds.topWeekday.index)).toLocaleDateString(undefined, { weekday: 'long', timeZone: 'UTC' });
+      card.append(el('p', { text: 'Most often on ' + day + 's (' + ds.topWeekday.count + ' of ' + ds.totalDays + ' days).' }));
+    }
+    if (ds.topPhase) {
+      card.append(el('p', { text: 'Most often during the ' + PHASE_LABELS[ds.topPhase.phase].toLowerCase() + ' phase, relative to how long you spend in each phase.' }));
+    } else if (ds.totalDays < 5) {
+      card.append(el('p', { class: 'muted', text: 'Patterns by day and phase appear after 5 declined days.' }));
+    }
+    card.append(el('p', { class: 'muted', text: 'These are patterns in what you logged. Everyone is different.' }));
+    return card;
   }
 
   // Intimacy card for the Stats tab (shown only when sex tracking is on)
@@ -1325,14 +1485,19 @@ const APP_VERSION = "1.8";
     const dStr = C.toStr(dn);
     const entry = info.entry;
 
+    // Intimacy toggles and Declined (today and earlier, only when tracking is shown)
+    const sexBox = sexOn() && dn <= t ? sexButtons(dStr) : null;
+
     // Notes: a day note for any date, plus the period's note when the day is in a logged period.
-    // They save when the sheet closes, and before a period action runs so that action sees the saved note.
+    // They (and a typed decline reason) save when the sheet closes, and before a period action runs so
+    // that action sees the saved record.
     const dayNoteIn = el('textarea', { maxlength: 2000, placeholder: 'Anything about this day' });
     dayNoteIn.value = dayNoteFor(dStr);
     const periodNoteIn = entry ? el('textarea', { maxlength: 2000, placeholder: 'Anything about this period' }) : null;
     if (periodNoteIn) periodNoteIn.value = entry.note || '';
     const saved = { day: dayNoteIn.value.trim(), period: periodNoteIn ? periodNoteIn.value.trim() : '' };
-    async function saveNotes() {
+    async function saveSheetText() {
+      const reasonSaved = sexBox ? await sexBox.saveReason() : false;
       let changed = false;
       if (dayNoteIn.value.trim() !== saved.day) {
         saved.day = dayNoteIn.value.trim();
@@ -1345,6 +1510,7 @@ const APP_VERSION = "1.8";
         changed = true;
       }
       if (changed) { recompute(); showToast('Note saved'); }
+      else if (reasonSaved) showToast('Reason saved');
     }
     const notesBox = el('div', { class: 'sheet-section' },
       el('h3', { text: 'Notes' }),
@@ -1357,7 +1523,7 @@ const APP_VERSION = "1.8";
     let ctl;
     const act = (label, fn, kind) => row.append(el('button', {
       type: 'button', class: 'btn' + (kind ? ' btn--' + kind : ''), text: label,
-      onclick: async () => { await saveNotes(); ctl.close(); fn(); }
+      onclick: async () => { await saveSheetText(); ctl.close(); fn(); }
     }));
 
     if (dn <= t) {
@@ -1368,34 +1534,120 @@ const APP_VERSION = "1.8";
 
     const body = [lines];
     if (row.children.length) body.push(row);
-    if (sexOn() && dn <= t) body.push(sexButtons(dStr));
+    if (sexBox) body.push(sexBox.node);
     body.push(notesBox);
     ctl = openSheet({
       title: fmtLong(dn),
       body: body,
       buttons: [{ label: 'Close' }],
-      onClose: saveNotes
+      onClose: saveSheetText
     });
   }
 
-  // Heart / lips / hand toggles for one day; each press saves immediately and refreshes the views
+  /**
+   * Heart / lips / hand toggles plus Declined for one day. Each toggle press saves immediately and refreshes
+   * the views. Declined opens a box with who declined (Me / Partner, press again to clear) and a reason
+   * field that suggests earlier reasons (a datalist while typing, plus chips for the most used ones).
+   * Returns { node, saveReason }: saveReason() saves a changed reason and resolves true when it saved.
+   */
   function sexButtons(dStr) {
     const wrap = el('div', { class: 'sheet-section sex-section' }, el('h3', { text: 'Log' }));
     const grid = el('div', { class: 'sex-grid' });
     const active = sexTypesFor(dStr);
+    const refresh = () => { renderCalendar(); renderStats(); renderHistory(); };
     SEX_KINDS.forEach(k => {
       const btn = el('button', { type: 'button', class: 'sex-btn', 'aria-pressed': String(active.indexOf(k.type) >= 0) },
         sexIcon(k.type), el('span', { text: k.label }));
       btn.addEventListener('click', async () => {
         const types = await toggleSexType(dStr, k.type);
         btn.setAttribute('aria-pressed', String(types.indexOf(k.type) >= 0));
-        renderCalendar();
-        renderStats();
+        refresh();
       });
       grid.append(btn);
     });
+
+    const dec = declineFor(dStr);
+    const decBtn = el('button', { type: 'button', class: 'sex-btn sex-btn--declined', 'aria-pressed': String(dec.declined) },
+      sexIcon(DECLINE_KIND.type), el('span', { text: DECLINE_KIND.label }));
+    grid.append(decBtn);
     wrap.append(grid);
-    return wrap;
+
+    // Who declined: two toggles, at most one pressed
+    const whoBtns = {};
+    const whoRow = el('div', { class: 'who-row', role: 'group', 'aria-label': 'Who declined' });
+    const showWho = by => C.DECLINED_BY.forEach(w => whoBtns[w].setAttribute('aria-pressed', String(by === w)));
+    C.DECLINED_BY.forEach(w => {
+      whoBtns[w] = el('button', { type: 'button', class: 'who-btn', text: DECLINED_BY_LABELS[w] });
+      whoBtns[w].addEventListener('click', async () => {
+        const next = declineFor(dStr).by === w ? null : w;
+        await setDeclinedBy(dStr, next);
+        showWho(next);
+        refresh();
+      });
+      whoRow.append(whoBtns[w]);
+    });
+    showWho(dec.by);
+
+    // Reason with type-ahead from earlier reasons; saves on change and when the sheet closes
+    const listId = 'declineReasons-' + dStr;
+    const reasonIn = el('input', {
+      type: 'text', maxlength: 200, list: listId, autocomplete: 'off', enterkeyhint: 'done',
+      placeholder: 'Optional, e.g. tired'
+    });
+    reasonIn.value = dec.reason;
+    const datalist = el('datalist', { id: listId });
+    const chips = el('div', { class: 'chip-row', role: 'group', 'aria-label': 'Earlier reasons' });
+    let savedReason = dec.reason;
+
+    async function saveReason() {
+      const v = C.cleanReason(reasonIn.value);
+      if (v === savedReason || !declineFor(dStr).declined) return false;
+      savedReason = v;
+      await saveDeclineReason(dStr, v);
+      refresh();
+      return true;
+    }
+
+    // Rebuilds the datalist and the chips (6 most used reasons; the current one shows as pressed)
+    function fillSuggestions() {
+      const sug = C.reasonSuggestions(state.logs);
+      const cur = C.normReason(reasonIn.value);
+      datalist.replaceChildren(...sug.map(s => el('option', { value: s.label })));
+      chips.replaceChildren(...sug.slice(0, 6).map(s => el('button', {
+        type: 'button', class: 'chip', text: s.label, 'aria-pressed': String(C.normReason(s.label) === cur),
+        onclick: async () => {
+          reasonIn.value = s.label;
+          if (await saveReason()) showToast('Reason saved');
+          fillSuggestions();
+        }
+      })));
+      chips.hidden = !sug.length;
+    }
+
+    reasonIn.addEventListener('change', async () => {
+      if (await saveReason()) showToast('Reason saved');
+      fillSuggestions();
+    });
+
+    const box = el('div', { class: 'decline-box' },
+      el('div', { class: 'decline-label', text: 'Who declined' }), whoRow,
+      field('Reason', reasonIn), datalist, chips);
+    box.hidden = !dec.declined;
+    if (dec.declined) fillSuggestions();
+    wrap.append(box);
+
+    // Turning Declined off also clears who declined and the reason
+    decBtn.addEventListener('click', async () => {
+      const on = !declineFor(dStr).declined;
+      await setDeclined(dStr, on);
+      if (!on) { reasonIn.value = ''; savedReason = ''; showWho(null); }
+      decBtn.setAttribute('aria-pressed', String(on));
+      box.hidden = !on;
+      if (on) fillSuggestions();
+      refresh();
+    });
+
+    return { node: wrap, saveReason: saveReason };
   }
 
   /* ========================================================== edit / flags */
@@ -1674,7 +1926,7 @@ const APP_VERSION = "1.8";
           intField('Usual period length (days)', 'usual_period_length', 1, 15, 'Default 5'),
           field('Hormonal birth control', bcSel),
           ovT.node, fwT.node, phT.node, mlT.node, sxT.node,
-          el('p', { class: 'muted', text: 'Sex tracking adds heart, lips and hand buttons to each day, calendar icons and a stats card. Turning it off only hides them; nothing is deleted.' }),
+          el('p', { class: 'muted', text: 'Sex tracking adds heart, lips, hand and Declined buttons to each day (a decline can note who declined and why), calendar icons, and Intimacy and Declined stats cards. Turning it off only hides them; nothing is deleted.' }),
           field('Week starts on', weekSel)),
         el('div', { class: 'sheet-section' },
           el('h3', { text: 'Your data' }),
@@ -1869,6 +2121,9 @@ const APP_VERSION = "1.8";
       if (!C.isValidDate(d.date)) bad(label + ': invalid date.');
       if (!Array.isArray(d.sex_types) || d.sex_types.some(t => C.SEX_TYPES.indexOf(t) < 0)) bad(label + ': invalid entries.');
       if (!isOptionalText(d.note)) bad(label + ': invalid note.');
+      if (d.declined !== undefined && typeof d.declined !== 'boolean') bad(label + ': invalid declined value.');
+      if (d.declined_by !== undefined && d.declined_by !== null && C.DECLINED_BY.indexOf(d.declined_by) < 0) bad(label + ': invalid "who declined".');
+      if (!isOptionalText(d.declined_reason) || (typeof d.declined_reason === 'string' && d.declined_reason.length > 200)) bad(label + ': invalid decline reason.');
     });
     return errors;
   }

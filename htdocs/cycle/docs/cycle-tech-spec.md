@@ -462,7 +462,10 @@ Store `daily_logs`:
 | `date` | `YYYY-MM-DD` (unique among non-deleted) |
 | `mood` | integer 1–5 or null |
 | `libido` | integer 1–5 or null |
-| `sex_types` | array of `intercourse`, `oral`, `other` (empty when none). Implemented with `note`; the other fields stay reserved |
+| `sex_types` | array of `intercourse`, `oral`, `other` (empty when none). Implemented with `note` and the `declined` fields; the other fields stay reserved |
+| `declined` | boolean (missing means false). Implemented: intimacy was declined that day. Can sit alongside `sex_types`; a declined day never counts as an intimacy day. Duplicate records for one date are declined if any is |
+| `declined_by` | `me`, `partner` or null (not chosen); only set when `declined` |
+| `declined_reason` | string (≤ 200 characters, trimmed, inner spaces collapsed) or null; only set when `declined`. Earlier reasons are offered as type-ahead suggestions, and trends group reasons ignoring case and spacing. For duplicate records the most recently updated value wins |
 | `symptom_tags` | array of strings (e.g. `cramps`, `headache`, `bloating`, `breast_tenderness`, `acne`, `fatigue`, `cravings`) |
 | `note` | string or null. Implemented: the day note, edited in the day sheet for any date and marked on the calendar by a short bar in the day's bottom-right corner. Duplicate records for one date have their distinct notes joined |
 
