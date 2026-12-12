@@ -59,7 +59,9 @@
 
         <!-- My Games Panel (Hidden for guests) -->
         <div id="panel-mine" role="tabpanel" aria-labelledby="tab-btn-mine" class="games-feed hidden">
-            <div id="team-chips" class="team-chips hidden" role="group" aria-label="Show games for one team"></div>
+            <div class="games-filter-row hidden" id="mine-filters">
+                <select id="mine-team-filter" class="games-filter-select hidden" aria-label="Show games for one team"></select>
+            </div>
             <div id="mine-games-list" class="games-feed"></div>
             <div id="mine-empty-state" class="empty-games-box hidden">
                 You haven't recorded any games yet.
@@ -75,9 +77,11 @@
 
         <!-- All Games Panel (Admins only) -->
         <div id="panel-all" role="tabpanel" aria-labelledby="tab-btn-all" class="games-feed hidden">
-            <!-- Filters: one owner and one home team at a time; both apply together -->
-            <div id="all-owner-chips" class="team-chips hidden" role="group" aria-label="Show games for one owner"></div>
-            <div id="all-team-chips" class="team-chips hidden" role="group" aria-label="Show games for one home team"></div>
+            <!-- Filters on one row: owner, then home team; both apply together -->
+            <div class="games-filter-row hidden" id="all-filters">
+                <select id="all-owner-filter" class="games-filter-select hidden" aria-label="Show games for one owner"></select>
+                <select id="all-team-filter" class="games-filter-select hidden" aria-label="Show games for one home team"></select>
+            </div>
             <div id="all-games-list" class="games-feed"></div>
             <div id="all-empty-state" class="empty-games-box hidden">
                 There are no games on the server.

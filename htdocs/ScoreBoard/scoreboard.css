@@ -3041,36 +3041,42 @@ button.timer-elapsed:focus-visible {
 }
 
 /* ============================================================
-   Games list chip filters (My Games team; All Games owner and home team)
+   Games list filter dropdowns (My Games team; All Games owner and home team)
    ============================================================ */
-.team-chips {
+/* One row of dropdowns that share the width equally */
+.games-filter-row {
     display: flex;
-    flex-wrap: wrap;
     gap: 8px;
     width: 100%;
 }
 
-.team-chip {
+.games-filter-select {
+    flex: 1 1 0;
+    min-width: 0;
     min-height: 44px;
-    padding: 8px 14px;
-    border-radius: 999px;
+    padding: 8px 36px 8px 12px;
+    border-radius: 10px;
     border: 1px solid #374151;
-    background: rgba(17, 24, 39, 0.6);
-    color: #cbd5e1;
+    /* Custom chevron so the arrow matches the dark theme on every browser */
+    background: rgba(17, 24, 39, 0.85) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23cbd5e1' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") no-repeat right 12px center / 16px 16px;
+    color: #f3f4f6;
     font-family: inherit;
-    font-size: 0.85rem;
-    font-weight: 700;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
     cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
     touch-action: manipulation;
 }
 
-.team-chip[aria-pressed="true"] {
-    background: #1d4ed8;
-    border-color: #3b82f6;
-    color: #fff;
+/* The open list uses the browser's own menu; give its options the dark colors */
+.games-filter-select option {
+    background: #111827;
+    color: #f3f4f6;
 }
 
-.team-chip:focus-visible {
+.games-filter-select:focus-visible {
     outline: 2px solid #93c5fd;
     outline-offset: 2px;
 }

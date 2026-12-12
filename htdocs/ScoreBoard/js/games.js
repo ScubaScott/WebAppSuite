@@ -6,7 +6,7 @@
 import { deriveStatusPill, formatStartDate, normalizeRowViewModel, applySavedThemeReadOnly } from './shared.js';
 
 // Application version constant (follows suite 2-part decimal convention)
-const APP_VERSION = '1.9';
+const APP_VERSION = '2.0';
 
 // Pagination page size for My Games archive
 const PAGE_LIMIT = 20;
@@ -68,14 +68,16 @@ const activeEmptyEl = document.getElementById('active-empty-state');
 const mineListEl = document.getElementById('mine-games-list');
 const mineEmptyEl = document.getElementById('mine-empty-state');
 const minePaginationEl = document.getElementById('mine-pagination');
-const teamChipsEl = document.getElementById('team-chips');
+const mineFiltersEl = document.getElementById('mine-filters');
+const mineTeamFilterEl = document.getElementById('mine-team-filter');
 const tabBtnAll = document.getElementById('tab-btn-all');
 const panelAll = document.getElementById('panel-all');
 const allListEl = document.getElementById('all-games-list');
 const allEmptyEl = document.getElementById('all-empty-state');
 const allPaginationEl = document.getElementById('all-pagination');
-const allOwnerChipsEl = document.getElementById('all-owner-chips');
-const allTeamChipsEl = document.getElementById('all-team-chips');
+const allFiltersEl = document.getElementById('all-filters');
+const allOwnerFilterEl = document.getElementById('all-owner-filter');
+const allTeamFilterEl = document.getElementById('all-team-filter');
 const allPaginationStatus = document.getElementById('all-pagination-status');
 const btnAllPrev = document.getElementById('btn-all-prev');
 const btnAllNext = document.getElementById('btn-all-next');
@@ -158,7 +160,7 @@ function switchTab(tab) {
 }
 
 /**
- * Loads the team chips first (so a remembered team that no longer exists is dropped), then the games.
+ * Loads the team dropdown first (so a remembered team that no longer exists is dropped), then the games.
  */
 async function loadMyGames() {
     await fetchMyTeams();
@@ -166,8 +168,8 @@ async function loadMyGames() {
 }
 
 /**
- * Fetches the user's teams and draws the filter chips. With fewer than two teams there is nothing to
- * choose between, so the chips are hidden and every game is shown.
+ * Fetches the user's teams and fills the team dropdown. With fewer than two teams there is nothing to
+ * choose between, so the dropdown is hidden and every game is shown.
  */
 async function fetchMyTeams() {
     let teams = [];
@@ -179,7 +181,9 @@ async function fetchMyTeams() {
     }
     const known = teams.some((team) => team.name.toLowerCase() === currentTeam.toLowerCase());
     if (!known || teams.length < 2) setCurrentTeam('');
-    renderTeamChips(teams);
+    const shown = fillFilterSelect(mineTeamFilterEl,
+        teams.map((team) => ({ key: team.name, label: team.name, games: team.games })), currentTeam);
+    mineFiltersEl.classList.toggle('hidden', !shown);
 }
 
 function setCurrentTeam(name) {
@@ -188,57 +192,55 @@ function setCurrentTeam(name) {
 }
 
 /**
- * Draws a row of filter chips: an "all" chip (key '') followed by one chip per choice.
- * The row is hidden when there are fewer than two choices (nothing to pick between).
- * Keys are compared ignoring case, matching how the server compares team names.
+ * Fills a filter dropdown: "All" (value '') first, then one option per choice with its game count.
+ * The dropdown is hidden when there are fewer than two choices (nothing to pick between).
+ * The selected key is matched ignoring case, the same way the server compares team names.
  *
- * @param {HTMLElement} container
- * @param {string} allLabel - Label of the "all" chip, without its count
+ * @param {HTMLSelectElement} select
  * @param {Array<{key: string, label: string, games: number}>} choices
  * @param {string} selectedKey
- * @param {function(string): void} onPick - Called with the picked key
+ * @returns {boolean} True when the dropdown is shown
  */
-function renderChips(container, allLabel, choices, selectedKey, onPick) {
-    container.textContent = '';
-    if (choices.length < 2) {
-        container.classList.add('hidden');
-        return;
-    }
-    const total = choices.reduce((sum, choice) => sum + choice.games, 0);
-    const entries = [{ key: '', label: `${allLabel} (${total})` }].concat(
-        choices.map((choice) => ({ key: choice.key, label: `${choice.label} (${choice.games})` })));
+function fillFilterSelect(select, choices, selectedKey) {
+    select.textContent = '';
+    const shown = choices.length >= 2;
+    select.classList.toggle('hidden', !shown);
+    if (!shown) return false;
 
-    entries.forEach((entry) => {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = 'team-chip';
-        chip.textContent = entry.label;
-        chip.setAttribute('aria-pressed', entry.key.toLowerCase() === selectedKey.toLowerCase() ? 'true' : 'false');
-        chip.addEventListener('click', () => {
-            container.querySelectorAll('.team-chip').forEach((other) => other.setAttribute('aria-pressed', other === chip ? 'true' : 'false'));
-            onPick(entry.key);
-        });
-        container.appendChild(chip);
+    select.appendChild(new Option('All', ''));
+    choices.forEach((choice) => {
+        select.appendChild(new Option(`${choice.label} (${choice.games})`, choice.key));
     });
-    container.classList.remove('hidden');
+    const match = choices.find((choice) => choice.key.toLowerCase() === selectedKey.toLowerCase());
+    select.value = match ? match.key : '';
+    return true;
 }
 
-/**
- * Draws the My Games team chips: "All" plus one chip per team, each with its game count.
- *
- * @param {Array<{name: string, games: number}>} teams
- */
-function renderTeamChips(teams) {
-    const choices = teams.map((team) => ({ key: team.name, label: team.name, games: team.games }));
-    renderChips(teamChipsEl, 'All', choices, currentTeam, (name) => {
-        setCurrentTeam(name);
-        mineOffset = 0;
-        fetchMyGames();
-    });
-}
+// My Games: picking a team shows only that team's games, from the first page
+mineTeamFilterEl.addEventListener('change', () => {
+    setCurrentTeam(mineTeamFilterEl.value);
+    mineOffset = 0;
+    fetchMyGames();
+});
+
+// All Games: a new owner may not have the selected team, so the team filter starts over and the
+// team list is reloaded for that owner
+allOwnerFilterEl.addEventListener('change', () => {
+    setAllOwner(allOwnerFilterEl.value);
+    setAllTeam('');
+    allOffset = 0;
+    loadAllGames();
+});
+
+// All Games: picking a team narrows the list within the selected owner, from the first page
+allTeamFilterEl.addEventListener('change', () => {
+    setAllTeam(allTeamFilterEl.value);
+    allOffset = 0;
+    fetchAllGames();
+});
 
 /**
- * Loads the All Games filter chips first (so remembered choices that no longer exist are dropped),
+ * Loads the All Games filter dropdowns first (so remembered choices that no longer exist are dropped),
  * then the games.
  */
 async function loadAllGames() {
@@ -257,8 +259,8 @@ function setAllTeam(name) {
 }
 
 /**
- * Fetches the owners and the selected owner's home teams, then draws the two All Games chip rows.
- * If the request fails the chips are hidden and the list loads without filters.
+ * Fetches the owners and the selected owner's home teams, then fills the two All Games dropdowns.
+ * If the request fails the dropdowns are hidden and the list loads without filters.
  */
 async function fetchAllFilters() {
     let owners = [];
@@ -281,23 +283,11 @@ async function fetchAllFilters() {
     if (!owners.some((owner) => owner.key === allOwner)) setAllOwner('');
     if (!teams.some((team) => team.name.toLowerCase() === allTeam.toLowerCase()) || teams.length < 2) setAllTeam('');
 
-    renderChips(allOwnerChipsEl, 'All owners',
-        owners.map((owner) => ({ key: owner.key, label: owner.name, games: owner.games })),
-        allOwner, (key) => {
-            // A new owner may not have the selected team, so the team filter starts over
-            setAllOwner(key);
-            setAllTeam('');
-            allOffset = 0;
-            loadAllGames();
-        });
-
-    renderChips(allTeamChipsEl, 'All teams',
-        teams.map((team) => ({ key: team.name, label: team.name, games: team.games })),
-        allTeam, (name) => {
-            setAllTeam(name);
-            allOffset = 0;
-            fetchAllGames();
-        });
+    const ownerShown = fillFilterSelect(allOwnerFilterEl,
+        owners.map((owner) => ({ key: owner.key, label: owner.name, games: owner.games })), allOwner);
+    const teamShown = fillFilterSelect(allTeamFilterEl,
+        teams.map((team) => ({ key: team.name, label: team.name, games: team.games })), allTeam);
+    allFiltersEl.classList.toggle('hidden', !ownerShown && !teamShown);
 }
 
 /**
