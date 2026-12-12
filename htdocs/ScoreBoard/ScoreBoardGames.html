@@ -62,6 +62,8 @@
             <div class="games-filter-row hidden" id="mine-filters">
                 <select id="mine-team-filter" class="games-filter-select hidden" aria-label="Show games for one team"></select>
             </div>
+            <!-- Win - loss - tie record of the filtered games -->
+            <div id="mine-record" class="games-record hidden" role="status"></div>
             <div id="mine-games-list" class="games-feed"></div>
             <div id="mine-empty-state" class="empty-games-box hidden">
                 You haven't recorded any games yet.
@@ -82,6 +84,8 @@
                 <select id="all-owner-filter" class="games-filter-select hidden" aria-label="Show games for one owner"></select>
                 <select id="all-team-filter" class="games-filter-select hidden" aria-label="Show games for one home team"></select>
             </div>
+            <!-- Win - loss - tie record of the filtered games -->
+            <div id="all-record" class="games-record hidden" role="status"></div>
             <div id="all-games-list" class="games-feed"></div>
             <div id="all-empty-state" class="empty-games-box hidden">
                 There are no games on the server.

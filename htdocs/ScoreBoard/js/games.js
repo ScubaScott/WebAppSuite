@@ -6,7 +6,7 @@
 import { deriveStatusPill, formatStartDate, normalizeRowViewModel, applySavedThemeReadOnly } from './shared.js';
 
 // Application version constant (follows suite 2-part decimal convention)
-const APP_VERSION = '2.0';
+const APP_VERSION = '2.1';
 
 // Pagination page size for My Games archive
 const PAGE_LIMIT = 20;
@@ -20,10 +20,14 @@ let activePollTimer = null;
 // Pagination state for user matches
 let mineOffset = 0;
 let mineTotal = 0;
+// Increases with each My Games request so a slower, older response cannot overwrite a newer filter's
+let mineRequestId = 0;
 
 // Pagination state for the admin All Games tab
 let allOffset = 0;
 let allTotal = 0;
+// Increases with each All Games request so a slower, older response cannot overwrite a newer filter's
+let allRequestId = 0;
 
 // Currently selected game in the My Games action sheet
 let selectedMenuGame = null;
@@ -78,6 +82,8 @@ const allPaginationEl = document.getElementById('all-pagination');
 const allFiltersEl = document.getElementById('all-filters');
 const allOwnerFilterEl = document.getElementById('all-owner-filter');
 const allTeamFilterEl = document.getElementById('all-team-filter');
+const mineRecordEl = document.getElementById('mine-record');
+const allRecordEl = document.getElementById('all-record');
 const allPaginationStatus = document.getElementById('all-pagination-status');
 const btnAllPrev = document.getElementById('btn-all-prev');
 const btnAllNext = document.getElementById('btn-all-next');
@@ -216,10 +222,36 @@ function fillFilterSelect(select, choices, selectedKey) {
     return true;
 }
 
-// My Games: picking a team shows only that team's games, from the first page
+/**
+ * Shows the win - loss - tie record of the filtered games (for example "5 - 1 - 0"), counted on the
+ * server over every matching game, not just the loaded page. Hidden when nothing matches or the
+ * response has no record.
+ *
+ * @param {HTMLElement} el
+ * @param {{wins: number, losses: number, ties: number}|undefined} record
+ * @param {number} total - Number of matching games
+ */
+function renderRecord(el, record, total) {
+    el.classList.remove('is-loading');
+    if (!record || total === 0) {
+        el.textContent = '';
+        el.classList.add('hidden');
+        return;
+    }
+    const wins = Number(record.wins) || 0;
+    const losses = Number(record.losses) || 0;
+    const ties = Number(record.ties) || 0;
+    el.textContent = `${wins} - ${losses} - ${ties}`;
+    el.setAttribute('aria-label', `Record: ${wins} won, ${losses} lost, ${ties} tied`);
+    el.title = 'Won - Lost - Tied (finished games)';
+    el.classList.remove('hidden');
+}
+
+// My Games: picking a team shows only that team's games and record, from the first page
 mineTeamFilterEl.addEventListener('change', () => {
     setCurrentTeam(mineTeamFilterEl.value);
     mineOffset = 0;
+    mineRecordEl.classList.add('is-loading');
     fetchMyGames();
 });
 
@@ -229,13 +261,15 @@ allOwnerFilterEl.addEventListener('change', () => {
     setAllOwner(allOwnerFilterEl.value);
     setAllTeam('');
     allOffset = 0;
+    allRecordEl.classList.add('is-loading');
     loadAllGames();
 });
 
-// All Games: picking a team narrows the list within the selected owner, from the first page
+// All Games: picking a team narrows the list and record within the selected owner, from the first page
 allTeamFilterEl.addEventListener('change', () => {
     setAllTeam(allTeamFilterEl.value);
     allOffset = 0;
+    allRecordEl.classList.add('is-loading');
     fetchAllGames();
 });
 
@@ -452,23 +486,29 @@ async function fetchMyGames() {
         return;
     }
 
+    const requestId = ++mineRequestId;
     try {
         const res = await window.SuiteProfile.games.listMine(PAGE_LIMIT, mineOffset, currentTeam);
+        if (requestId !== mineRequestId) return;
         if (res && res.success && Array.isArray(res.games)) {
             mineTotal = res.total || 0;
+            renderRecord(mineRecordEl, res.record, mineTotal);
             renderMyGames(res.games);
             updateMinePagination();
         } else {
+            renderRecord(mineRecordEl, null, 0);
             mineListEl.innerHTML = '';
             mineEmptyEl.classList.remove('hidden');
             minePaginationEl.classList.add('hidden');
         }
     } catch (err) {
+        if (requestId !== mineRequestId) return;
         // Section 6: Redirect to apps page upon session expiration
         if (err && (err.message && err.message.toLowerCase().includes('session expired'))) {
             window.location.replace('../index.html');
             return;
         }
+        renderRecord(mineRecordEl, null, 0);
         mineListEl.innerHTML = '';
         mineEmptyEl.textContent = 'Unable to load matches. Please check connection.';
         mineEmptyEl.classList.remove('hidden');
@@ -506,20 +546,26 @@ async function fetchAllGames() {
         return;
     }
 
+    const requestId = ++allRequestId;
     try {
         const res = await window.SuiteProfile.games.listAll(PAGE_LIMIT, allOffset, { owner: allOwner, team: allTeam });
+        if (requestId !== allRequestId) return;
         if (res && res.success && Array.isArray(res.games)) {
             allTotal = res.total || 0;
+            renderRecord(allRecordEl, res.record, allTotal);
             renderAllGames(res.games);
             updateAllPagination();
         } else {
+            renderRecord(allRecordEl, null, 0);
             renderAllGames([]);
         }
     } catch (err) {
+        if (requestId !== allRequestId) return;
         if (err && err.message && err.message.toLowerCase().includes('session expired')) {
             window.location.replace('../index.html');
             return;
         }
+        renderRecord(allRecordEl, null, 0);
         allListEl.innerHTML = '';
         allEmptyEl.textContent = 'Unable to load games. Please check connection.';
         allEmptyEl.classList.remove('hidden');

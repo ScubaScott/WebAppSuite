@@ -3081,6 +3081,23 @@ button.timer-elapsed:focus-visible {
     outline-offset: 2px;
 }
 
+/* Win - loss - tie record of the filtered games, under the filters */
+.games-record {
+    width: 100%;
+    text-align: center;
+    color: #f3f4f6;
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+    transition: opacity 0.15s ease;
+}
+
+/* Dimmed while the record for a new filter choice is loading */
+.games-record.is-loading {
+    opacity: 0.45;
+}
+
 /* A theme that is fixed for the running game cannot be changed in the setup dialog */
 .is-locked {
     opacity: 0.55;

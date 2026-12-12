@@ -127,6 +127,35 @@ function buildAllGamesFilter($payload, $withTeam) {
     return [$where, $params];
 }
 
+/**
+ * SELECT columns that count a game total plus the win-loss-tie record of the matching games, from our
+ * team's side (home is always us). Only finished games count: final, or live but idle past the timeout
+ * (the lists already show those as final). A live game has no result yet.
+ *
+ * @return string SQL select list producing total, wins, losses, ties
+ */
+function recordSelectSql() {
+    $finished = '(status = \'final\' OR last_activity_at <= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ' . (int)GAME_TIMEOUT_HOURS . ' HOUR))';
+    return 'COUNT(*) AS total,
+            COALESCE(SUM(' . $finished . ' AND home_score > away_score), 0) AS wins,
+            COALESCE(SUM(' . $finished . ' AND home_score < away_score), 0) AS losses,
+            COALESCE(SUM(' . $finished . ' AND home_score = away_score), 0) AS ties';
+}
+
+/**
+ * Converts a row from recordSelectSql() into the response's record object.
+ *
+ * @param array $row
+ * @return array{wins:int, losses:int, ties:int}
+ */
+function recordFromRow($row) {
+    return [
+        'wins' => (int)$row['wins'],
+        'losses' => (int)$row['losses'],
+        'ties' => (int)$row['ties']
+    ];
+}
+
 // -----------------------------------------------------------------------------
 // 1. Sync Game (Create or Update snapshot)
 // -----------------------------------------------------------------------------
@@ -579,10 +608,12 @@ if ($action === 'list_mine') {
     $team = isset($payload['team']) ? sanitizeText($payload['team'], 60) : '';
     $teamClause = $team !== '' ? ' AND home_name = ?' : '';
 
-    // Count total owned games
-    $countStmt = $pdo->prepare('SELECT COUNT(*) FROM scoreboard_games WHERE owner_id = ?' . $teamClause);
+    // Total and win-loss-tie record of every matching owned game (not just this page)
+    $countStmt = $pdo->prepare('SELECT ' . recordSelectSql() . ' FROM scoreboard_games WHERE owner_id = ?' . $teamClause);
     $countStmt->execute($team !== '' ? [$user['id'], $team] : [$user['id']]);
-    $total = (int)$countStmt->fetchColumn();
+    $countRow = $countStmt->fetch(PDO::FETCH_ASSOC);
+    $total = (int)$countRow['total'];
+    $record = recordFromRow($countRow);
 
     // Query paginated games list including timer and pause fields for unified row derivation
     $listStmt = $pdo->prepare('SELECT game_id, visibility, status, ended_by,
@@ -639,6 +670,7 @@ if ($action === 'list_mine') {
         'success' => true,
         'games' => $games,
         'total' => $total,
+        'record' => $record,
         'limit' => $limit,
         'offset' => $offset
     ]);
@@ -675,9 +707,12 @@ if ($action === 'list_all') {
     // Optional owner and home-team filters, combined with AND
     list($where, $params) = buildAllGamesFilter($payload, true);
 
-    $countStmt = $pdo->prepare('SELECT COUNT(*) FROM scoreboard_games WHERE ' . $where);
+    // Total and win-loss-tie record of every matching game (not just this page)
+    $countStmt = $pdo->prepare('SELECT ' . recordSelectSql() . ' FROM scoreboard_games WHERE ' . $where);
     $countStmt->execute($params);
-    $total = (int)$countStmt->fetchColumn();
+    $countRow = $countStmt->fetch(PDO::FETCH_ASSOC);
+    $total = (int)$countRow['total'];
+    $record = recordFromRow($countRow);
 
     $listStmt = $pdo->prepare('SELECT game_id, owner_id, visibility, status, ended_by,
                                       home_name, away_name, home_score, away_score, current_period,
@@ -734,6 +769,7 @@ if ($action === 'list_all') {
         'success' => true,
         'games' => $games,
         'total' => $total,
+        'record' => $record,
         'limit' => $limit,
         'offset' => $offset
     ]);
