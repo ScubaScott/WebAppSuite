@@ -240,8 +240,8 @@ Each action causes exactly one local write and at most one scheduled server sync
 
 Do not change these without updating this section, the console and the viewer together.
 
-- Actions: `sync` (POST), `list_public`, `get`, `list_mine`, `list_my_teams`, `list_all` (admin), `set_visibility`, `finalize`, `delete`.
-- Admins (Admin group, profile with a password: the same gate as `api/admin.php`) also: `list_all` returns every game, paginated; `list_public` and `list_all` add `ownerName` (`guest` for unowned games) for them only; `get` returns private games to them; `delete` removes any final game. `set_visibility` stays owner-only.
+- Actions: `sync` (POST), `list_public`, `get`, `list_mine`, `list_my_teams`, `list_all` (admin), `list_all_filters` (admin), `set_visibility`, `finalize`, `delete`.
+- Admins (Admin group, profile with a password: the same gate as `api/admin.php`) also: `list_all` returns every game, paginated, with optional filters `owner` (`''` everyone, `'guest'` unowned games, or an owner id) and `team` (`home_name`, same collation matching as `list_mine`), combined with AND; `list_all_filters` returns the chip data for those filters: `owners` (`{ key, name, games }`, where `key` is the owner id as a string or `'guest'`) and `teams` (`{ name, games }`, limited to the optional `owner`, up to 100, most recent activity first); `list_public` and `list_all` add `ownerName` (`guest` for unowned games) for them only, and `list_all` also adds `ownerId`; `get` returns private games to them; `delete` removes any final game. `set_visibility` stays owner-only.
 - Table `scoreboard_games` stores the snapshot as JSON plus summary columns pulled from it (names, scores, period, `timer_running`, `is_paused`, `elapsed_ms`).
 - Writes are authorized by the write token (stored as a SHA-256 hash) or by owning the row. Sessions are checked against `suite_sessions` (SHA-256 token hashes).
 - Guest games expire 24 hours after their last update. A signed-in user who syncs a guest game with its write token claims it; owned games never expire.
@@ -267,7 +267,7 @@ Do not change these without updating this section, the console and the viewer to
 
 ### Games list
 - Active tab polls `list_public` every 4 s while visible. Tapping a row opens the viewer.
-- All Games is a third tab for admins only (`?tab=all`; others are redirected to Active). It lists every game, 20 per page, newest activity first, with View, End Game (live games only) and Delete (final games only) in the row sheet. Rows on Active and All Games show a small `owner:<username>` tag for admins; My Games never shows it.
+- All Games is a third tab for admins only (`?tab=all`; others are redirected to Active). It lists every game, 20 per page, newest activity first, with View, End Game (live games only) and Delete (final games only) in the row sheet. Rows on Active and All Games show a small `owner:<username>` tag for admins; My Games never shows it. Above the list, two chip rows filter All Games on the server, like the My Games team chips: Owner ("All owners" plus one chip per owner, `guest` included) and Home team ("All teams" plus the selected owner's teams), each with game counts. Picking an owner clears the team choice and reloads the team chips for that owner. A row with fewer than two choices is hidden. Both choices are remembered on the device (`scoreboardAllGamesOwner`, `scoreboardAllGamesTeam`) and dropped when they no longer match any game.
 - My Games is for signed-in users only; guests opening `?tab=mine` go to the launcher. Pages of 20. Row actions: View, Make Private/Public, End Game (live games only, with confirmation), Delete (final games only, with confirmation).
 
 ---
@@ -283,7 +283,7 @@ Do not change these without updating this section, the console and the viewer to
 - Insert user or server text with `textContent`. If HTML must be built, escape every value with `escapeHtml`, including file names from `list.php`. Use `encodeURIComponent` for ids in URLs.
 - Pages never contain login forms; sign-in happens in the root launcher. On login or logout (`suite-profile-changed`), the console reloads.
 - Scores and clock must stay readable from across a field and must not wrap or shift when digits change.
-- Each page has one `APP_VERSION` constant and its footer reads it from there; do not also hard-code the number in the HTML. Bump it by 0.1 for every change to that page (current: console 7.7, viewer 2.1, games list 1.8, help 2.6, shared 2.1).
+- Each page has one `APP_VERSION` constant and its footer reads it from there; do not also hard-code the number in the HTML. Bump it by 0.1 for every change to that page (current: console 7.7, viewer 2.1, games list 1.9, help 2.6, shared 2.1).
 
 ---
 

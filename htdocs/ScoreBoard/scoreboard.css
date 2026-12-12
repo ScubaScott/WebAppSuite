@@ -3041,7 +3041,7 @@ button.timer-elapsed:focus-visible {
 }
 
 /* ============================================================
-   My Games team filter
+   Games list chip filters (My Games team; All Games owner and home team)
    ============================================================ */
 .team-chips {
     display: flex;

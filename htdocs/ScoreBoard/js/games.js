@@ -6,7 +6,7 @@
 import { deriveStatusPill, formatStartDate, normalizeRowViewModel, applySavedThemeReadOnly } from './shared.js';
 
 // Application version constant (follows suite 2-part decimal convention)
-const APP_VERSION = '1.8';
+const APP_VERSION = '1.9';
 
 // Pagination page size for My Games archive
 const PAGE_LIMIT = 20;
@@ -29,14 +29,34 @@ let allTotal = 0;
 let selectedMenuGame = null;
 let selectedMenuTab = 'mine';
 
+/** Reads a remembered filter choice; '' (no filter) when storage is unavailable. */
+function readStoredFilter(key) {
+    try {
+        return localStorage.getItem(key) || '';
+    } catch (error) {
+        return '';
+    }
+}
+
+/** Remembers a filter choice on this device; without storage the choice just is not remembered. */
+function writeStoredFilter(key, value) {
+    try {
+        localStorage.setItem(key, value);
+    } catch (error) {
+        // Storage unavailable
+    }
+}
+
 // My Games team filter: '' shows every team. The choice is remembered on this device.
 const TEAM_FILTER_KEY = 'scoreboardMyGamesTeam';
-let currentTeam = '';
-try {
-    currentTeam = localStorage.getItem(TEAM_FILTER_KEY) || '';
-} catch (error) {
-    // Storage unavailable: start with all teams
-}
+let currentTeam = readStoredFilter(TEAM_FILTER_KEY);
+
+// All Games filters, remembered on this device. Owner: '' (everyone), 'guest' or an owner id.
+// Team: '' (every home team) or a home team name. Both apply together.
+const ALL_OWNER_FILTER_KEY = 'scoreboardAllGamesOwner';
+const ALL_TEAM_FILTER_KEY = 'scoreboardAllGamesTeam';
+let allOwner = readStoredFilter(ALL_OWNER_FILTER_KEY);
+let allTeam = readStoredFilter(ALL_TEAM_FILTER_KEY);
 
 // DOM references
 const tabBtnActive = document.getElementById('tab-btn-active');
@@ -54,6 +74,8 @@ const panelAll = document.getElementById('panel-all');
 const allListEl = document.getElementById('all-games-list');
 const allEmptyEl = document.getElementById('all-empty-state');
 const allPaginationEl = document.getElementById('all-pagination');
+const allOwnerChipsEl = document.getElementById('all-owner-chips');
+const allTeamChipsEl = document.getElementById('all-team-chips');
 const allPaginationStatus = document.getElementById('all-pagination-status');
 const btnAllPrev = document.getElementById('btn-all-prev');
 const btnAllNext = document.getElementById('btn-all-next');
@@ -131,7 +153,7 @@ function switchTab(tab) {
         loadMyGames();
     } else {
         stopActivePolling();
-        fetchAllGames();
+        loadAllGames();
     }
 }
 
@@ -162,43 +184,120 @@ async function fetchMyTeams() {
 
 function setCurrentTeam(name) {
     currentTeam = name;
-    try {
-        localStorage.setItem(TEAM_FILTER_KEY, name);
-    } catch (error) {
-        // The choice just is not remembered
-    }
+    writeStoredFilter(TEAM_FILTER_KEY, name);
 }
 
 /**
- * Draws "All" plus one chip per team, each with its game count.
+ * Draws a row of filter chips: an "all" chip (key '') followed by one chip per choice.
+ * The row is hidden when there are fewer than two choices (nothing to pick between).
+ * Keys are compared ignoring case, matching how the server compares team names.
  *
- * @param {Array<{name: string, games: number}>} teams
+ * @param {HTMLElement} container
+ * @param {string} allLabel - Label of the "all" chip, without its count
+ * @param {Array<{key: string, label: string, games: number}>} choices
+ * @param {string} selectedKey
+ * @param {function(string): void} onPick - Called with the picked key
  */
-function renderTeamChips(teams) {
-    teamChipsEl.textContent = '';
-    if (teams.length < 2) {
-        teamChipsEl.classList.add('hidden');
+function renderChips(container, allLabel, choices, selectedKey, onPick) {
+    container.textContent = '';
+    if (choices.length < 2) {
+        container.classList.add('hidden');
         return;
     }
-    const total = teams.reduce((sum, team) => sum + team.games, 0);
-    const entries = [{ name: '', label: `All (${total})` }].concat(
-        teams.map((team) => ({ name: team.name, label: `${team.name} (${team.games})` })));
+    const total = choices.reduce((sum, choice) => sum + choice.games, 0);
+    const entries = [{ key: '', label: `${allLabel} (${total})` }].concat(
+        choices.map((choice) => ({ key: choice.key, label: `${choice.label} (${choice.games})` })));
 
     entries.forEach((entry) => {
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'team-chip';
         chip.textContent = entry.label;
-        chip.setAttribute('aria-pressed', entry.name.toLowerCase() === currentTeam.toLowerCase() ? 'true' : 'false');
+        chip.setAttribute('aria-pressed', entry.key.toLowerCase() === selectedKey.toLowerCase() ? 'true' : 'false');
         chip.addEventListener('click', () => {
-            setCurrentTeam(entry.name);
-            mineOffset = 0;
-            teamChipsEl.querySelectorAll('.team-chip').forEach((other) => other.setAttribute('aria-pressed', other === chip ? 'true' : 'false'));
-            fetchMyGames();
+            container.querySelectorAll('.team-chip').forEach((other) => other.setAttribute('aria-pressed', other === chip ? 'true' : 'false'));
+            onPick(entry.key);
         });
-        teamChipsEl.appendChild(chip);
+        container.appendChild(chip);
     });
-    teamChipsEl.classList.remove('hidden');
+    container.classList.remove('hidden');
+}
+
+/**
+ * Draws the My Games team chips: "All" plus one chip per team, each with its game count.
+ *
+ * @param {Array<{name: string, games: number}>} teams
+ */
+function renderTeamChips(teams) {
+    const choices = teams.map((team) => ({ key: team.name, label: team.name, games: team.games }));
+    renderChips(teamChipsEl, 'All', choices, currentTeam, (name) => {
+        setCurrentTeam(name);
+        mineOffset = 0;
+        fetchMyGames();
+    });
+}
+
+/**
+ * Loads the All Games filter chips first (so remembered choices that no longer exist are dropped),
+ * then the games.
+ */
+async function loadAllGames() {
+    await fetchAllFilters();
+    fetchAllGames();
+}
+
+function setAllOwner(key) {
+    allOwner = key;
+    writeStoredFilter(ALL_OWNER_FILTER_KEY, key);
+}
+
+function setAllTeam(name) {
+    allTeam = name;
+    writeStoredFilter(ALL_TEAM_FILTER_KEY, name);
+}
+
+/**
+ * Fetches the owners and the selected owner's home teams, then draws the two All Games chip rows.
+ * If the request fails the chips are hidden and the list loads without filters.
+ */
+async function fetchAllFilters() {
+    let owners = [];
+    let teams = [];
+    try {
+        let res = await window.SuiteProfile.games.listAllFilters(allOwner);
+        // A remembered owner with no games left: drop it and fetch every owner's teams instead
+        if (res && res.success && allOwner && !(res.owners || []).some((owner) => owner.key === allOwner)) {
+            setAllOwner('');
+            res = await window.SuiteProfile.games.listAllFilters('');
+        }
+        if (res && res.success) {
+            owners = Array.isArray(res.owners) ? res.owners : [];
+            teams = Array.isArray(res.teams) ? res.teams : [];
+        }
+    } catch (error) {
+        // Without the filter lists the page still shows every game
+    }
+
+    if (!owners.some((owner) => owner.key === allOwner)) setAllOwner('');
+    if (!teams.some((team) => team.name.toLowerCase() === allTeam.toLowerCase()) || teams.length < 2) setAllTeam('');
+
+    renderChips(allOwnerChipsEl, 'All owners',
+        owners.map((owner) => ({ key: owner.key, label: owner.name, games: owner.games })),
+        allOwner, (key) => {
+            // A new owner may not have the selected team, so the team filter starts over
+            setAllOwner(key);
+            setAllTeam('');
+            allOffset = 0;
+            loadAllGames();
+        });
+
+    renderChips(allTeamChipsEl, 'All teams',
+        teams.map((team) => ({ key: team.name, label: team.name, games: team.games })),
+        allTeam, (name) => {
+            setAllTeam(name);
+            allOffset = 0;
+            fetchAllGames();
+        });
 }
 
 /**
@@ -418,15 +517,13 @@ async function fetchAllGames() {
     }
 
     try {
-        const res = await window.SuiteProfile.games.listAll(PAGE_LIMIT, allOffset);
+        const res = await window.SuiteProfile.games.listAll(PAGE_LIMIT, allOffset, { owner: allOwner, team: allTeam });
         if (res && res.success && Array.isArray(res.games)) {
             allTotal = res.total || 0;
             renderAllGames(res.games);
             updateAllPagination();
         } else {
-            allListEl.innerHTML = '';
-            allEmptyEl.classList.remove('hidden');
-            allPaginationEl.classList.add('hidden');
+            renderAllGames([]);
         }
     } catch (err) {
         if (err && err.message && err.message.toLowerCase().includes('session expired')) {
@@ -448,6 +545,7 @@ async function fetchAllGames() {
 function renderAllGames(games) {
     allListEl.innerHTML = '';
     if (!games || games.length === 0) {
+        allEmptyEl.textContent = (allOwner || allTeam) ? 'No games match this filter.' : 'There are no games on the server.';
         allEmptyEl.classList.remove('hidden');
         allPaginationEl.classList.add('hidden');
         return;
@@ -615,7 +713,7 @@ btnSheetEnd.addEventListener('click', async () => {
         if (res && res.success) {
             closeActionSheet();
             if (selectedMenuTab === 'all') {
-                fetchAllGames();
+                loadAllGames();
             } else {
                 loadMyGames();
             }
@@ -651,7 +749,7 @@ btnSheetDelete.addEventListener('click', async () => {
         if (res && res.success) {
             closeActionSheet();
             if (selectedMenuTab === 'all') {
-                fetchAllGames();
+                loadAllGames();
             } else {
                 loadMyGames();
             }
@@ -709,7 +807,7 @@ document.addEventListener('visibilitychange', () => {
         } else if (currentTab === 'mine') {
             loadMyGames();
         } else if (currentTab === 'all') {
-            fetchAllGames();
+            loadAllGames();
         }
     }
 });

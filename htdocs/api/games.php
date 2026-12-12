@@ -94,6 +94,39 @@ function loadOwnerNames($pdo, $rows) {
     return $names;
 }
 
+/**
+ * Builds the WHERE clause for the admin All Games lists. Expired guest games (about to be purged) are
+ * always left out. Optional payload filters:
+ *   owner: '' = everyone, 'guest' = games without an owner, a numeric string = that owner id.
+ *   team:  home team name (only when $withTeam is true); the column collation ignores case and trailing spaces.
+ *
+ * @param array $payload Request payload
+ * @param bool $withTeam Whether to apply the team filter
+ * @return array [string $where, array $params]
+ */
+function buildAllGamesFilter($payload, $withTeam) {
+    $where = '(expires_at IS NULL OR expires_at > UTC_TIMESTAMP())';
+    $params = [];
+
+    $owner = isset($payload['owner']) ? trim((string)$payload['owner']) : '';
+    if ($owner === 'guest') {
+        $where .= ' AND owner_id IS NULL';
+    } elseif ($owner !== '' && ctype_digit($owner)) {
+        $where .= ' AND owner_id = ?';
+        $params[] = (int)$owner;
+    }
+
+    if ($withTeam) {
+        $team = isset($payload['team']) ? sanitizeText($payload['team'], 60) : '';
+        if ($team !== '') {
+            $where .= ' AND home_name = ?';
+            $params[] = $team;
+        }
+    }
+
+    return [$where, $params];
+}
+
 // -----------------------------------------------------------------------------
 // 1. Sync Game (Create or Update snapshot)
 // -----------------------------------------------------------------------------
@@ -639,9 +672,12 @@ if ($action === 'list_all') {
     $limit = isset($payload['limit']) ? max(1, min(100, (int)$payload['limit'])) : 20;
     $offset = isset($payload['offset']) ? max(0, (int)$payload['offset']) : 0;
 
-    // Guest games past their expiry are about to be purged, so they are left out
-    $notExpired = '(expires_at IS NULL OR expires_at > UTC_TIMESTAMP())';
-    $total = (int)$pdo->query('SELECT COUNT(*) FROM scoreboard_games WHERE ' . $notExpired)->fetchColumn();
+    // Optional owner and home-team filters, combined with AND
+    list($where, $params) = buildAllGamesFilter($payload, true);
+
+    $countStmt = $pdo->prepare('SELECT COUNT(*) FROM scoreboard_games WHERE ' . $where);
+    $countStmt->execute($params);
+    $total = (int)$countStmt->fetchColumn();
 
     $listStmt = $pdo->prepare('SELECT game_id, owner_id, visibility, status, ended_by,
                                       home_name, away_name, home_score, away_score, current_period,
@@ -649,11 +685,15 @@ if ($action === 'list_all') {
                                       started_at, ended_at, last_activity_at,
                                       TIMESTAMPDIFF(SECOND, last_activity_at, UTC_TIMESTAMP()) AS age_seconds
                                FROM scoreboard_games
-                               WHERE ' . $notExpired . '
+                               WHERE ' . $where . '
                                ORDER BY last_activity_at DESC
                                LIMIT ? OFFSET ?');
-    $listStmt->bindValue(1, $limit, PDO::PARAM_INT);
-    $listStmt->bindValue(2, $offset, PDO::PARAM_INT);
+    $bindIndex = 1;
+    foreach ($params as $param) {
+        $listStmt->bindValue($bindIndex++, $param, is_int($param) ? PDO::PARAM_INT : PDO::PARAM_STR);
+    }
+    $listStmt->bindValue($bindIndex++, $limit, PDO::PARAM_INT);
+    $listStmt->bindValue($bindIndex++, $offset, PDO::PARAM_INT);
     $listStmt->execute();
     $rows = $listStmt->fetchAll(PDO::FETCH_ASSOC);
 
@@ -685,6 +725,7 @@ if ($action === 'list_all') {
             'startedAt' => $row['started_at'],
             'endedAt' => $row['ended_at'],
             'lastActivityAt' => $row['last_activity_at'],
+            'ownerId' => $row['owner_id'] === null ? null : (int)$row['owner_id'],
             'ownerName' => $row['owner_id'] === null ? 'guest' : ($ownerNames[(int)$row['owner_id']] ?? 'unknown')
         ];
     }
@@ -696,6 +737,65 @@ if ($action === 'list_all') {
         'limit' => $limit,
         'offset' => $offset
     ]);
+    exit;
+}
+
+// -----------------------------------------------------------------------------
+// 4a-ii. Filter choices for the All Games tab (admins only): owners and home teams with game counts
+// -----------------------------------------------------------------------------
+if ($action === 'list_all_filters') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['success' => false, 'error' => 'Method not allowed. Use POST.']);
+        exit;
+    }
+
+    $payload = getRequestPayload();
+    $user = authenticateUser($pdo, getAuthToken($payload));
+
+    if (!$user) {
+        http_response_code(401);
+        echo json_encode(['success' => false, 'error' => 'Authentication required.']);
+        exit;
+    }
+    if (!isAdminUser($pdo, $user)) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'error' => 'Admin access required.']);
+        exit;
+    }
+
+    // Owners: every owner with games that are not expired (guest games share one entry)
+    $ownerRows = $pdo->query('SELECT owner_id, COUNT(*) AS games
+                              FROM scoreboard_games
+                              WHERE (expires_at IS NULL OR expires_at > UTC_TIMESTAMP())
+                              GROUP BY owner_id
+                              ORDER BY games DESC')->fetchAll(PDO::FETCH_ASSOC);
+    $ownerNames = loadOwnerNames($pdo, $ownerRows);
+    $owners = [];
+    foreach ($ownerRows as $row) {
+        $owners[] = [
+            'key' => $row['owner_id'] === null ? 'guest' : (string)(int)$row['owner_id'],
+            'name' => $row['owner_id'] === null ? 'guest' : ($ownerNames[(int)$row['owner_id']] ?? 'unknown'),
+            'games' => (int)$row['games']
+        ];
+    }
+
+    // Home teams: limited to the selected owner (if any). The column collation merges spellings that
+    // differ only by case or trailing spaces.
+    list($where, $params) = buildAllGamesFilter($payload, false);
+    $teamStmt = $pdo->prepare('SELECT home_name, COUNT(*) AS games, MAX(last_activity_at) AS last_activity
+                               FROM scoreboard_games
+                               WHERE ' . $where . '
+                               GROUP BY home_name
+                               ORDER BY last_activity DESC
+                               LIMIT 100');
+    $teamStmt->execute($params);
+    $teams = [];
+    foreach ($teamStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $teams[] = ['name' => $row['home_name'], 'games' => (int)$row['games']];
+    }
+
+    echo json_encode(['success' => true, 'owners' => $owners, 'teams' => $teams]);
     exit;
 }
 

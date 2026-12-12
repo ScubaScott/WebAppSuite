@@ -2,7 +2,7 @@
 // Provides seamless offline-first user profile management and background cloud sync.
 
 // Library version identifier
-const SUITE_PROFILE_VERSION = '2.7';
+const SUITE_PROFILE_VERSION = '2.8';
 
 (function (root, factory) {
     if (typeof define === 'function' && define.amd) {
@@ -1047,9 +1047,10 @@ const SUITE_PROFILE_VERSION = '2.7';
      *
      * @param {number} [limit=20]
      * @param {number} [offset=0]
+     * @param {{owner?: string, team?: string}} [filters] owner: '' (everyone), 'guest' or an owner id; team: home team name
      * @returns {Promise<Object>}
      */
-    async function listAllGames(limit = 20, offset = 0) {
+    async function listAllGames(limit = 20, offset = 0, filters = {}) {
         const user = getUser();
         if (!user || !user.token) {
             throw new Error('You must be signed in to view all games.');
@@ -1062,7 +1063,13 @@ const SUITE_PROFILE_VERSION = '2.7';
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + user.token
             },
-            body: JSON.stringify({ token: user.token, limit, offset })
+            body: JSON.stringify({
+                token: user.token,
+                limit,
+                offset,
+                owner: (filters && filters.owner) || '',
+                team: (filters && filters.team) || ''
+            })
         });
 
         if (res.status === 401) {
@@ -1071,6 +1078,39 @@ const SUITE_PROFILE_VERSION = '2.7';
         }
         if (!res.ok) {
             throw new Error('Failed to load all games (' + res.status + ')');
+        }
+        return await res.json();
+    }
+
+    /**
+     * Lists the filter choices for the All Games tab (admins only): every owner and the home teams
+     * of the selected owner, each with a game count.
+     *
+     * @param {string} [owner=''] '' (everyone), 'guest' or an owner id
+     * @returns {Promise<Object>} { success, owners: [{key, name, games}], teams: [{name, games}] }
+     */
+    async function listAllFilters(owner = '') {
+        const user = getUser();
+        if (!user || !user.token) {
+            throw new Error('You must be signed in to view all games.');
+        }
+
+        const url = getApiUrl('games.php') + '?action=list_all_filters';
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + user.token
+            },
+            body: JSON.stringify({ token: user.token, owner })
+        });
+
+        if (res.status === 401) {
+            setSession(null, 'expired');
+            throw new Error('Session expired. Please sign in again.');
+        }
+        if (!res.ok) {
+            throw new Error('Failed to load game filters (' + res.status + ')');
         }
         return await res.json();
     }
@@ -1311,6 +1351,7 @@ const SUITE_PROFILE_VERSION = '2.7';
             listMine: listMyGames,
             listMyTeams: listMyTeams,
             listAll: listAllGames,
+            listAllFilters: listAllFilters,
             setVisibility: setGameVisibility,
             remove: removeGame,
             finalize: finalizeGame

@@ -75,6 +75,9 @@
 
         <!-- All Games Panel (Admins only) -->
         <div id="panel-all" role="tabpanel" aria-labelledby="tab-btn-all" class="games-feed hidden">
+            <!-- Filters: one owner and one home team at a time; both apply together -->
+            <div id="all-owner-chips" class="team-chips hidden" role="group" aria-label="Show games for one owner"></div>
+            <div id="all-team-chips" class="team-chips hidden" role="group" aria-label="Show games for one home team"></div>
             <div id="all-games-list" class="games-feed"></div>
             <div id="all-empty-state" class="empty-games-box hidden">
                 There are no games on the server.
