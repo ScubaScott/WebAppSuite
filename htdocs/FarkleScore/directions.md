@@ -50,8 +50,8 @@
 when a player reaches the winning score a message should be displayed indicating it will be the last round. all players are allowed 1 last round regardless of player order. play will stop when we return to the player that reached the winning score. the same summary screen should be shown with all users names and scores from highest to lowest. it's possible that the person who first reached the winning score is outscored in the last round. they do not get another turn. the game is over.
 
 # Configuration
-- each scoring value and winning score threshold should be adjustable on the config page.
-- player setup, and scoring config pages shoule be thier own pages, not modal forms.
-- player setup page should include a "start new game" this will clear current scores, and start a new game.
-- players can be added and removed at any time. player names can be edited, and re-ordered at any time from the player setup page.
+- each scoring value and winning score threshold should be adjustable in the settings dialog (gear in the header).
+- the game, player setup and standings are tabs on one page; scoring config is a settings dialog opened from the header gear.
+- the Players tab should include a "start new game" this will clear current scores, and start a new game.
+- players can be added and removed at any time. player names can be edited, and re-ordered at any time from the Players tab.
 - there is no limit to the number of players.

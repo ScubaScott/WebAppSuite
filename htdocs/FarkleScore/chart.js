@@ -1,10 +1,11 @@
 // Farkle line chart: dependency-free SVG with one line per player.
-const FARKLE_CHART_VERSION = "1.0";
+const FARKLE_CHART_VERSION = "1.1";
 
 const FarkleChart = (() => {
   const SVG_NS = 'http://www.w3.org/2000/svg';
-  const W = 640;
-  const H = 280;
+  // Default drawing size, used when the caller does not pass the measured size of the chart box
+  const DEFAULT_W = 640;
+  const DEFAULT_H = 280;
   const MARGIN = { left: 48, right: 16, top: 14, bottom: 30 };
 
   // Line colors chosen to stay readable on the cream card background, one per seat
@@ -28,7 +29,10 @@ const FarkleChart = (() => {
 
   // Draws the chart into the svg element.
   // data: { rounds, series: [{ name, color, values: [number|null] }] }
-  function render(svg, data) {
+  // size: optional { width, height } in CSS pixels; the viewBox matches it so labels draw at their real size
+  function render(svg, data, size) {
+    const W = Math.max(200, Math.round((size && size.width) || DEFAULT_W));
+    const H = Math.max(120, Math.round((size && size.height) || DEFAULT_H));
     svg.replaceChildren();
     svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
 

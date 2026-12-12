@@ -1,11 +1,17 @@
 // Farkle application version identifier
-const VERSION = '1.5';
+const VERSION = '1.7';
 
 // ─── Storage keys ────────────────────────────────────────────────────────────
 const STORAGE_KEYS = {
   players:  'farkle-players',
   settings: 'farkle-settings',
   game:     'farkle-game'
+};
+
+// Per-session view choices (which tab and which standings view are showing)
+const SESSION_KEYS = {
+  tab:       'farkle-tab',
+  chartMode: 'farkle-chart-mode'
 };
 
 // ─── Defaults ────────────────────────────────────────────────────────────────
@@ -25,6 +31,10 @@ const defaultSettings = {
 
 const defaultPlayers = ['Player 1', 'Player 2', 'Player 3', 'Player 4'];
 
+// How long a roll must be held on the field before its editor opens (ms), and how far the finger may drift (px)
+const LONG_PRESS_MS   = 500;
+const LONG_PRESS_MOVE = 10;
+
 // ─── State ───────────────────────────────────────────────────────────────────
 let players  = [];
 let settings = { ...defaultSettings };
@@ -32,13 +42,18 @@ let settings = { ...defaultSettings };
 /*
   game.field: Array of "roll rows". Each row:
     { dice: number[], locked: boolean }
-    - dice: the values entered so far for this roll
-    - locked: true once Roll is pressed again (previous rows can't be edited)
+    - dice: the values entered for this roll
+    - the last row is the current roll; earlier rows are locked to taps but can be
+      changed through the roll editor (hold a roll on the field)
 
   game.hotDiceBase: Points accumulated before a hot-dice reset. These are
     preserved across field clears so recalcTurnScore() can add them back.
 
   game.playerOpened: array of booleans, whether each player has passed opening threshold
+
+  game.undo: a copy of the game taken just before the last Bank or Farkle (without its own
+    undo), so Back can return to that player's turn with their rolls intact. Cleared as soon
+    as the next player enters a die, rolls, or the roster changes.
 */
 let game = freshGame();
 
@@ -55,18 +70,30 @@ function freshGame() {
     lastRoundStartIndex:  -1,
     gameOver:             false,
     playerOpened:         [],
-    history:              []    // per player: points scored each turn (0 for a farkle), in turn order
+    history:              [],   // per player: points scored each turn (0 for a farkle), in turn order
+    undo:                 null  // snapshot for the Back button (see above)
   };
 }
 
-// ─── Page detection ──────────────────────────────────────────────────────────
-const page = document.body.dataset.page;
+// ─── View state ──────────────────────────────────────────────────────────────
+let activeTab = readSession(SESSION_KEYS.tab, 'game');
+// Standings view: 'standings' (ranked list), 'cumulative' (running total chart) or 'perRound' (points each turn)
+let chartMode = readSession(SESSION_KEYS.chartMode, 'standings');
+let eventsBound = false;
+
+// Matches the short landscape screen of a phone turned sideways; the standings chart then fills the screen
+const landscapeQuery = window.matchMedia('(orientation: landscape) and (max-height: 520px)');
 
 // ─── Boot ────────────────────────────────────────────────────────────────────
 function init() {
   loadState();
-  bindEvents();
-  render();
+  if (!eventsBound) {
+    bindEvents();
+    eventsBound = true;
+  }
+  const versionEl = document.getElementById('appVersion');
+  if (versionEl) versionEl.textContent = VERSION;
+  showTab(activeTab);
 }
 
 // ─── Persistence ─────────────────────────────────────────────────────────────
@@ -86,6 +113,7 @@ function loadState() {
       if (!Array.isArray(game.playerOpened))  game.playerOpened  = players.map(() => false);
       if (typeof game.hotDiceBase !== 'number') game.hotDiceBase = 0;
       if (!Array.isArray(game.history))       game.history       = [];
+      if (!game.undo || typeof game.undo !== 'object') game.undo = null;
       while (game.history.length < players.length) game.history.push([]);
     } else {
       game = freshGame();
@@ -115,55 +143,121 @@ function saveState() {
   }
 }
 
+// Reads a sessionStorage value, falling back when storage is unavailable
+function readSession(key, fallback) {
+  try { return sessionStorage.getItem(key) || fallback; } catch (e) { return fallback; }
+}
+
+function writeSession(key, value) {
+  try { sessionStorage.setItem(key, value); } catch (e) { /* private mode: choice is not remembered */ }
+}
+
 // ─── Event binding ───────────────────────────────────────────────────────────
 function bindEvents() {
-  if (page === 'game') {
-    document.getElementById('rollButton').addEventListener('click',   handleRoll);
-    document.getElementById('bankButton').addEventListener('click',   handleBank);
-    document.getElementById('farkleButton').addEventListener('click', handleFarkle);
+  // Tabs
+  document.querySelectorAll('.tabs [role="tab"]').forEach(tab => {
+    tab.addEventListener('click', () => showTab(tab.dataset.tab));
+  });
 
-    document.querySelectorAll('.die-input-btn').forEach(btn => {
-      btn.addEventListener('click', () => addDieToCurrentRoll(Number(btn.dataset.value)));
-    });
-  }
+  // Game panel
+  document.getElementById('rollButton').addEventListener('click',   handleRoll);
+  document.getElementById('bankButton').addEventListener('click',   handleBank);
+  document.getElementById('farkleButton').addEventListener('click', handleFarkle);
+  document.getElementById('backButton').addEventListener('click',   handleBack);
+  document.querySelectorAll('.die-input-btn').forEach(btn => {
+    btn.addEventListener('click', () => addDieToCurrentRoll(Number(btn.dataset.value)));
+  });
 
-  if (page === 'players') {
-    document.getElementById('addPlayerButton').addEventListener('click',    addPlayer);
-    document.getElementById('startNewGameButton').addEventListener('click', startNewGame);
-  }
+  // Players panel
+  document.getElementById('addPlayerButton').addEventListener('click',    addPlayer);
+  document.getElementById('startNewGameButton').addEventListener('click', startNewGame);
 
-  if (page === 'standings') {
-    document.getElementById('chartModeSeg').addEventListener('click', e => {
-      const btn = e.target.closest('button[data-mode]');
-      if (!btn) return;
-      chartMode = btn.dataset.mode;
-      renderStandingsChart();
-    });
-  }
+  // Standings panel
+  document.getElementById('chartModeSeg').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-mode]');
+    if (!btn) return;
+    setChartMode(btn.dataset.mode);
+  });
+  document.getElementById('rotateBtn').addEventListener('click', toggleLandscape);
+  document.addEventListener('fullscreenchange', () => {
+    const on = !!document.fullscreenElement;
+    document.getElementById('rotateBtn').setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (!on) unlockOrientation();
+  });
+  // Redraw the chart at its new size when the window resizes or the phone turns
+  window.addEventListener('resize', () => { if (activeTab === 'standings') renderStandings(); });
 
-  if (page === 'settings') {
-    document.getElementById('saveSettingsButton').addEventListener('click',  saveSettings);
-    document.getElementById('resetSettingsButton').addEventListener('click', resetSettings);
-    populateSettingsForm();
-  }
+  // Settings dialog
+  document.getElementById('settingsBtn').addEventListener('click', openSettings);
+  document.getElementById('saveSettingsButton').addEventListener('click',  saveSettings);
+  document.getElementById('resetSettingsButton').addEventListener('click', resetSettings);
+  document.getElementById('closeSettingsButton').addEventListener('click', () => closeDialog(document.getElementById('settingsDlg')));
+
+  // Roll editor dialog
+  document.getElementById('rollEditCancel').addEventListener('click', closeRollEditor);
+  document.getElementById('rollEditSave').addEventListener('click',   saveRollEdit);
 }
 
 // ─── Render dispatcher ───────────────────────────────────────────────────────
+// Renders every panel; hidden panels are cheap and stay current for the next tab switch
 function render() {
-  if (page === 'game')      renderGame();
-  if (page === 'players')   renderPlayers();
-  if (page === 'settings')  populateSettingsForm();
-  if (page === 'standings') renderStandings();
+  renderGame();
+  renderPlayers();
+  populateSettingsForm();
+  if (activeTab === 'standings') renderStandings();
+}
+
+// ─── Tabs ────────────────────────────────────────────────────────────────────
+// Shows one panel (game, players or standings), marks its tab selected and renders it
+function showTab(name) {
+  if (!['game', 'players', 'standings'].includes(name)) name = 'game';
+  activeTab = name;
+  writeSession(SESSION_KEYS.tab, name);
+  document.body.dataset.tab = name;
+
+  document.querySelectorAll('.tabs [role="tab"]').forEach(tab => {
+    tab.setAttribute('aria-selected', String(tab.dataset.tab === name));
+  });
+  document.querySelectorAll('.tab-panel').forEach(panel => {
+    panel.hidden = panel.id !== `panel-${name}`;
+  });
+
+  // The game panel is always rendered so turn state (and the saved game) stays current
+  renderGame();
+  if (name === 'players')   renderPlayers();
+  if (name === 'standings') renderStandings();
+}
+
+// ─── Dialog helpers ──────────────────────────────────────────────────────────
+// Opens a dialog, falling back to the open attribute where showModal is unsupported
+function openDialog(dlg) {
+  if (typeof dlg.showModal === 'function') dlg.showModal();
+  else dlg.setAttribute('open', '');
+}
+
+function closeDialog(dlg) {
+  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
+  else dlg.removeAttribute('open');
+}
+
+// Themed confirmation; resolves true when the user confirms
+async function confirmAction(message, options) {
+  if (typeof SuiteDialog !== 'undefined') return SuiteDialog.confirm(message, options);
+  return true;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  GAME PAGE
+//  GAME PANEL
 // ═══════════════════════════════════════════════════════════════════════════
 
 function renderGame() {
+  const nameEl = document.getElementById('playerName');
+  const statusEl = document.getElementById('statusLine');
+
   if (!players.length) {
-    document.getElementById('currentPlayerInfo').innerHTML =
-      '<p>No players yet. <a href="players.html">Add players</a> to begin.</p>';
+    nameEl.textContent = 'No players';
+    statusEl.textContent = 'Add players on the Players tab to begin.';
+    statusEl.className = 'status-line status-warn';
     return;
   }
 
@@ -177,46 +271,29 @@ function renderGame() {
   if (!game.turnActive && !game.gameOver) {
     beginTurn();
   }
+  // Keep the turn total in step with the field (and with any scoring settings change)
+  if (game.turnActive) recalcTurnScore();
 
   const idx           = game.currentPlayerIndex;
   const currentPlayer = players[idx] || players[0];
   const currentScore  = game.scores[idx] || 0;
   const rankings      = getRankings();
   const place         = rankings.findIndex(e => e.index === idx) + 1;
-  const opened        = game.playerOpened[idx] || false;
 
-  document.getElementById('currentPlayerInfo').innerHTML = `
-    <span class="player-name">${escHtml(currentPlayer)}</span>
-  `;
+  // Row 1: name (sized by length, ellipsis past that), place and total
+  nameEl.textContent = currentPlayer;
+  nameEl.title       = currentPlayer;
+  nameEl.className   = `player-name ${nameSizeClass(currentPlayer)}`;
   document.getElementById('playerScore').textContent = currentScore.toLocaleString();
   document.getElementById('playerPlace').textContent = place ? `${place}${ordinal(place)}` : '--';
-  document.getElementById('turnScore').textContent   = game.turnScore.toLocaleString();
 
-  const statusEl = document.getElementById('gameStatus');
-  if (game.gameOver)         { statusEl.textContent = 'Game over';  statusEl.className = 'status-pill pill-over'; }
-  else if (!game.turnActive) { statusEl.textContent = 'Ready';      statusEl.className = 'status-pill pill-ready'; }
-  else                       { statusEl.textContent = 'In turn';    statusEl.className = 'status-pill pill-active'; }
+  // Row 2: the most relevant status message
+  const status = getStatusMessage(idx);
+  statusEl.textContent = status.text;
+  statusEl.className   = `status-line status-${status.tone}`;
 
-  const openMsg = document.getElementById('openingMessage');
-  if (!opened && game.turnActive && !game.lastRoundTriggered) {
-    openMsg.textContent = `Must score at least ${settings.openingThreshold.toLocaleString()} pts this turn to open.`;
-    openMsg.classList.remove('hidden');
-  } else {
-    openMsg.classList.add('hidden');
-  }
-
-  const lastRoundMsg = document.getElementById('lastRoundMessage');
-  if (game.lastRoundTriggered && game.turnActive) {
-    const lastRoundText = getLastRoundTargetMessage(idx);
-    if (lastRoundText) {
-      lastRoundMsg.textContent = lastRoundText;
-      lastRoundMsg.classList.remove('hidden');
-    } else {
-      lastRoundMsg.classList.add('hidden');
-    }
-  } else {
-    lastRoundMsg.classList.add('hidden');
-  }
+  // Running turn total in the field heading
+  document.getElementById('turnScore').textContent = game.turnScore.toLocaleString();
 
   renderField();
   renderDiceButtons();
@@ -225,7 +302,36 @@ function renderGame() {
   saveState();
 }
 
+// Picks a font-size class so longer names shrink before they are cut off with an ellipsis
+function nameSizeClass(name) {
+  const len = String(name).length;
+  if (len <= 10) return 'name-lg';
+  if (len <= 16) return 'name-md';
+  return 'name-sm';
+}
+
+// Status line for the current player, most important first:
+// game over → last-round target → opening requirement → distance to the winning score.
+// Returns { text, tone } where tone is one of 'over', 'last', 'warn', 'ok'.
+function getStatusMessage(idx) {
+  if (game.gameOver) {
+    const winner = getRankings()[0];
+    return { text: winner ? `Game over · ${winner.name} wins with ${winner.score.toLocaleString()}` : 'Game over', tone: 'over' };
+  }
+  if (game.lastRoundTriggered) {
+    const msg = getLastRoundTargetMessage(idx);
+    if (msg) return { text: msg, tone: 'last' };
+  }
+  if (!game.playerOpened[idx]) {
+    return { text: `Needs ${settings.openingThreshold.toLocaleString()} this turn to get on the board`, tone: 'warn' };
+  }
+  const toWin = Math.max(0, settings.winningScore - (game.scores[idx] || 0));
+  return { text: `${toWin.toLocaleString()} to reach ${settings.winningScore.toLocaleString()}`, tone: 'ok' };
+}
+
 // ─── Field rendering ─────────────────────────────────────────────────────────
+// Rolls are listed newest first. The current roll's dice can be tapped to remove them;
+// holding any roll opens the roll editor.
 function renderField() {
   const container = document.getElementById('fieldArea');
   if (!container) return;
@@ -235,40 +341,172 @@ function renderField() {
     return;
   }
 
-  container.innerHTML = game.field.map((row, rowIndex) => {
-    const isCurrentRow = rowIndex === game.field.length - 1;
+  const lastIndex = game.field.length - 1;
+  const rowsHtml = game.field.map((row, rowIndex) => {
+    const isCurrentRow = rowIndex === lastIndex;
     const rowScore     = scoreForSelection(row.dice);
     const valid        = rowScore > 0 || row.dice.length === 0;
 
+    const diceHtml = row.dice.length
+      ? row.dice.map((val, dieIndex) => isCurrentRow
+          ? `<button type="button" class="field-die field-die-removable" data-die="${dieIndex}" aria-label="Remove ${val}">${dieSVG(val)}</button>`
+          : `<span class="field-die field-die-locked" aria-label="${val}">${dieSVG(val)}</span>`
+        ).join('')
+      : '<span class="no-dice-yet">Tap dice below</span>';
+
     return `
-      <div class="roll-row ${isCurrentRow ? 'roll-row-active' : 'roll-row-locked'}">
+      <div class="roll-row ${isCurrentRow ? 'roll-row-active' : 'roll-row-locked'}" data-row="${rowIndex}">
         <div class="roll-row-label">
-          Roll ${rowIndex + 1}
+          <span>Roll ${rowIndex + 1}</span>
           ${row.dice.length ? `<span class="row-score ${valid ? '' : 'row-score-invalid'}">${valid ? '+' + rowScore.toLocaleString() : 'No score'}</span>` : ''}
         </div>
-        <div class="roll-row-dice">
-          ${row.dice.length
-            ? row.dice.map((val, dieIndex) => `
-                <button
-                  class="field-die ${isCurrentRow ? 'field-die-removable' : 'field-die-locked'}"
-                  ${isCurrentRow ? `data-row="${rowIndex}" data-die="${dieIndex}"` : 'disabled'}
-                  aria-label="${isCurrentRow ? 'Remove ' : ''}${val}"
-                >
-                  ${dieSVG(val)}
-                </button>
-              `).join('')
-            : '<span class="no-dice-yet">No dice</span>'
-          }
-        </div>
+        <div class="roll-row-dice">${diceHtml}</div>
       </div>
     `;
-  }).join('');
+  }).reverse();
+
+  // Points carried from earlier hot-dice cycles this turn
+  if (game.hotDiceBase > 0) {
+    rowsHtml.push(`
+      <div class="roll-row roll-row-carry">
+        <span>&#128293; Hot dice carried</span>
+        <span class="row-score">+${game.hotDiceBase.toLocaleString()}</span>
+      </div>
+    `);
+  }
+
+  container.innerHTML = rowsHtml.join('');
 
   container.querySelectorAll('.field-die-removable').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (Date.now() < suppressDieClickUntil) return;
       removeDieFromCurrentRoll(Number(btn.dataset.die));
     });
   });
+  container.querySelectorAll('.roll-row[data-row]').forEach(rowEl => {
+    bindLongPress(rowEl, Number(rowEl.dataset.row));
+  });
+}
+
+// ─── Long press on a roll ────────────────────────────────────────────────────
+// A tap that ends a long press must not also remove a die
+let suppressDieClickUntil = 0;
+
+// Opens the roll editor when the row is held still for LONG_PRESS_MS
+function bindLongPress(rowEl, rowIndex) {
+  let timer = null;
+  let startX = 0;
+  let startY = 0;
+
+  const cancel = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    rowEl.classList.remove('roll-row-pressing');
+  };
+
+  rowEl.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (!game.turnActive || game.gameOver) return;
+    startX = e.clientX;
+    startY = e.clientY;
+    cancel();
+    rowEl.classList.add('roll-row-pressing');
+    timer = setTimeout(() => {
+      timer = null;
+      rowEl.classList.remove('roll-row-pressing');
+      suppressDieClickUntil = Date.now() + 700;
+      if (navigator.vibrate) navigator.vibrate(15);
+      openRollEditor(rowIndex);
+    }, LONG_PRESS_MS);
+  });
+  rowEl.addEventListener('pointermove', e => {
+    if (timer && Math.hypot(e.clientX - startX, e.clientY - startY) > LONG_PRESS_MOVE) cancel();
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(type => rowEl.addEventListener(type, cancel));
+  // Stops the browser's own long-press menu from appearing over the editor
+  rowEl.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+// ─── Roll editor ─────────────────────────────────────────────────────────────
+// rollEdit: { rowIndex, dice } while the editor is open; dice is a working copy saved on "Save roll"
+let rollEdit = null;
+
+function openRollEditor(rowIndex) {
+  const row = game.field[rowIndex];
+  if (!row) return;
+  rollEdit = { rowIndex, dice: row.dice.slice() };
+
+  // Add buttons are built once; their enabled state follows the dice limit
+  const addBox = document.getElementById('rollEditAdd');
+  if (!addBox.children.length) {
+    addBox.innerHTML = [1, 2, 3, 4, 5, 6].map(v =>
+      `<button type="button" class="field-die roll-edit-add-btn" data-value="${v}" aria-label="Add a ${v}">${dieSVG(v)}</button>`
+    ).join('');
+    addBox.querySelectorAll('button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!rollEdit || rollEditFull()) return;
+        rollEdit.dice.push(Number(btn.dataset.value));
+        renderRollEditor();
+      });
+    });
+  }
+
+  renderRollEditor();
+  openDialog(document.getElementById('rollEditDlg'));
+}
+
+// True when the working copy plus every other roll on the field already uses all 6 dice
+function rollEditFull() {
+  const otherDice = game.field.reduce((sum, row, i) => i === rollEdit.rowIndex ? sum : sum + row.dice.length, 0);
+  return otherDice + rollEdit.dice.length >= 6;
+}
+
+function renderRollEditor() {
+  if (!rollEdit) return;
+  const isCurrentRow = rollEdit.rowIndex === game.field.length - 1;
+  const score        = scoreForSelection(rollEdit.dice);
+
+  document.getElementById('rollEditTitle').textContent = `Edit roll ${rollEdit.rowIndex + 1}`;
+  document.getElementById('rollEditScore').textContent = rollEdit.dice.length
+    ? (score > 0 ? `Scores +${score.toLocaleString()}` : 'These dice do not score')
+    : 'No dice';
+
+  const diceBox = document.getElementById('rollEditDice');
+  diceBox.innerHTML = rollEdit.dice.length
+    ? rollEdit.dice.map((val, i) =>
+        `<button type="button" class="field-die field-die-removable" data-die="${i}" aria-label="Remove ${val}">${dieSVG(val)}</button>`
+      ).join('')
+    : '<span class="no-dice-yet">No dice in this roll.</span>';
+  diceBox.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      rollEdit.dice.splice(Number(btn.dataset.die), 1);
+      renderRollEditor();
+    });
+  });
+
+  const full = rollEditFull();
+  document.querySelectorAll('#rollEditAdd button').forEach(btn => { btn.disabled = full; });
+
+  // Earlier rolls must still score; the current roll may be left empty or incomplete
+  document.getElementById('rollEditSave').disabled = !isCurrentRow && score === 0;
+}
+
+function saveRollEdit() {
+  if (!rollEdit) return;
+  const row = game.field[rollEdit.rowIndex];
+  const isCurrentRow = rollEdit.rowIndex === game.field.length - 1;
+  if (row && (isCurrentRow || scoreForSelection(rollEdit.dice) > 0)) {
+    row.dice = rollEdit.dice.slice();
+    clearUndo();
+    recalcTurnScore();
+  }
+  closeRollEditor();
+  renderGame();
+}
+
+function closeRollEditor() {
+  rollEdit = null;
+  closeDialog(document.getElementById('rollEditDlg'));
 }
 
 // ─── Dice input buttons ───────────────────────────────────────────────────────
@@ -290,13 +528,7 @@ function renderValidation() {
   if (!el) return;
 
   const row = currentRow();
-  if (!row) { el.classList.add('hidden'); return; }
-
-  if (!row.dice.length) {
-    el.textContent = '⚠ Add at least one die before saving this roll.';
-    el.classList.remove('hidden');
-    return;
-  }
+  if (!row || !row.dice.length) { el.classList.add('hidden'); return; }
 
   const score = scoreForSelection(row.dice);
   if (score > 0) {
@@ -312,28 +544,31 @@ function renderActionButtons() {
   const rollBtn   = document.getElementById('rollButton');
   const bankBtn   = document.getElementById('bankButton');
   const farkleBtn = document.getElementById('farkleButton');
+  const backBtn   = document.getElementById('backButton');
 
   const row            = currentRow();
   const rowDice        = row ? row.dice : [];
   const rowScore       = scoreForSelection(rowDice);
   const rowIsValid     = rowDice.length === 0 || rowScore > 0;
   const lockedDice     = game.field.slice(0, -1).reduce((s, r) => s + r.dice.length, 0);
-  const currentRowLen  = rowDice.length;
 
   const idx            = game.currentPlayerIndex;
   const opened         = game.playerOpened[idx] || false;
-  const projectedTotal = game.turnScore + rowScore;
-  const meetsOpening   = opened || projectedTotal >= settings.openingThreshold;
+  const meetsOpening   = opened || game.turnScore >= settings.openingThreshold;
 
-  // Roll: need at least one valid die in current row, and not all 6 locked
-  const canRoll = game.turnActive && rowDice.length > 0 && rowIsValid && (lockedDice < 6);
+  // Roll: the current roll has scoring dice, or earlier rolls (after an edit) already use all 6 dice (hot dice)
+  const canRoll = game.turnActive && rowIsValid &&
+    ((rowDice.length > 0 && lockedDice < 6) || (rowDice.length === 0 && lockedDice === 6));
   rollBtn.disabled = game.gameOver || !canRoll;
 
   // Bank: must have a score and meet opening threshold
-  bankBtn.disabled = !game.turnActive || projectedTotal === 0 || !meetsOpening || !rowIsValid;
+  bankBtn.disabled = !game.turnActive || game.turnScore === 0 || !meetsOpening || !rowIsValid;
 
   // Farkle: always available while turn active
   farkleBtn.disabled = !game.turnActive;
+
+  // Back: only right after a Bank or Farkle, before the next player starts
+  backBtn.disabled = !game.undo;
 }
 
 // ─── Die manipulation ─────────────────────────────────────────────────────────
@@ -347,6 +582,7 @@ function addDieToCurrentRoll(value) {
   if (lockedDice + row.dice.length >= 6) return;
 
   row.dice.push(value);
+  clearUndo();
   recalcTurnScore();
   renderGame();
 }
@@ -356,6 +592,7 @@ function removeDieFromCurrentRoll(dieIndex) {
   const row = currentRow();
   if (!row) return;
   row.dice.splice(dieIndex, 1);
+  clearUndo();
   recalcTurnScore();
   renderGame();
 }
@@ -385,15 +622,17 @@ function handleRoll() {
     return;
   }
 
-  const row      = currentRow();
-  const rowDice  = row ? row.dice : [];
-  const rowScore = scoreForSelection(rowDice);
+  const row        = currentRow();
+  const rowDice    = row ? row.dice : [];
+  const rowScore   = scoreForSelection(rowDice);
+  const lockedDice = game.field.slice(0, -1).reduce((s, r) => s + r.dice.length, 0);
 
-  if (!rowDice.length || rowScore === 0) return;
+  // An empty current roll is only allowed when the earlier rolls already use all 6 dice
+  if (rowDice.length && rowScore === 0) return;
+  if (!rowDice.length && lockedDice !== 6) return;
 
-  // Count total dice committed across all rows
-  const lockedDice    = game.field.slice(0, -1).reduce((s, r) => s + r.dice.length, 0);
   const totalDiceUsed = lockedDice + rowDice.length;
+  clearUndo();
 
   if (totalDiceUsed === 6) {
     // ── Hot dice! All 6 dice scored — bank the field score into hotDiceBase
@@ -408,6 +647,7 @@ function handleRoll() {
   }
 
   // Normal re-roll: lock current row, open a new empty one
+  row.locked = true;
   game.field.push({ dice: [], locked: false });
   recalcTurnScore();
   renderGame();
@@ -430,40 +670,66 @@ function startTurn() {
 function handleBank() {
   if (!game.turnActive || game.gameOver) return;
 
-  const row      = currentRow();
-  const rowScore = row ? scoreForSelection(row.dice) : 0;
+  const row = currentRow();
+  if (row && row.dice.length > 0 && scoreForSelection(row.dice) === 0) return;
 
-  if (row && row.dice.length > 0 && rowScore === 0) return;
-
-  const finalScore = game.turnScore + rowScore;  // turnScore already includes hotDiceBase + locked rows
-  // But wait: recalcTurnScore already adds rowScore via the field, so turnScore IS the final.
-  // Use game.turnScore directly (recalcTurnScore was called on every die add).
-  // However if the current row has dice we need to make sure it's included:
+  // turnScore = hot-dice carry + every roll on the field, including the current one
   recalcTurnScore();
   const totalToBank = game.turnScore;
+  if (totalToBank === 0) return;
 
   const idx = game.currentPlayerIndex;
+  if (!game.playerOpened[idx] && totalToBank < settings.openingThreshold) return;
 
-  if (!game.playerOpened[idx]) {
-    if (totalToBank < settings.openingThreshold) return;
-    game.playerOpened[idx] = true;
-  }
-
+  const snapshot = snapshotGame();
+  game.playerOpened[idx] = true;
   game.scores[idx] = (game.scores[idx] || 0) + totalToBank;
-  completeTurn(totalToBank);
+  completeTurn(totalToBank, snapshot);
 }
 
 // ─── Farkle ───────────────────────────────────────────────────────────────────
 
 function handleFarkle() {
   if (!game.turnActive || game.gameOver) return;
-  completeTurn(0);
+  completeTurn(0, snapshotGame());
+}
+
+// ─── Back (undo the last Bank or Farkle) ─────────────────────────────────────
+
+// Deep copy of the game for the Back button, without the previous snapshot inside it
+function snapshotGame() {
+  const copy = JSON.parse(JSON.stringify(game));
+  copy.undo = null;
+  return copy;
+}
+
+function clearUndo() {
+  game.undo = null;
+}
+
+// Returns to the previous player's turn exactly as it was before Bank/Farkle:
+// their rolls are back on the field and scores, history and round state are restored
+function handleBack() {
+  if (!game.undo) return;
+  game = { ...freshGame(), ...game.undo, undo: null };
+
+  closeSummary();
+  const banner = document.getElementById('lastRoundBanner');
+  if (banner) banner.classList.add('hidden');
+
+  saveState();
+  if (activeTab !== 'game') showTab('game');
+  else renderGame();
+  showToast(`Back to ${players[game.currentPlayerIndex] || 'the last player'}'s turn`);
 }
 
 // ─── End of turn ─────────────────────────────────────────────────────────────
 
 // points: what the player banked this turn (0 for a farkle); recorded for the standings chart
-function completeTurn(points) {
+// snapshot: the game as it was before the Bank/Farkle, kept for the Back button
+function completeTurn(points, snapshot) {
+  game.undo = snapshot || null;
+
   const who = game.currentPlayerIndex;
   if (!Array.isArray(game.history[who])) game.history[who] = [];
   game.history[who].push(points || 0);
@@ -500,38 +766,47 @@ function completeTurn(points) {
 
 // ─── Round / game-over summaries ─────────────────────────────────────────────
 
+// Ranked list markup shared by the round and game-over summaries
+function summaryListHtml(rankings) {
+  return `
+    <ol class="summary-list">
+      ${rankings.map(e => `
+        <li>
+          <span class="summary-name">${escHtml(e.name)}</span>
+          <span class="summary-score">${e.score.toLocaleString()}</span>
+        </li>
+      `).join('')}
+    </ol>
+  `;
+}
+
 function showRoundSummary() {
   const overlay = document.getElementById('summaryOverlay');
   if (!overlay) return;
-  const rankings = getRankings();
 
   overlay.innerHTML = `
     <div class="summary-card">
       <h2>Round complete</h2>
-      <ol class="summary-list">
-        ${rankings.map(e => `
-          <li>
-            <span class="summary-name">${escHtml(e.name)}</span>
-            <span class="summary-score">${e.score.toLocaleString()}</span>
-          </li>
-        `).join('')}
-      </ol>
-      <div class="button-row" style="justify-content:center">
-        <button class="btn btn-primary" onclick="closeSummary()">Continue</button>
+      ${summaryListHtml(getRankings())}
+      <div class="button-row centered">
+        <button type="button" class="btn btn-ghost" data-summary="back">&#8630; Back</button>
+        <button type="button" class="btn btn-primary" data-summary="continue">Continue</button>
       </div>
     </div>
   `;
+  bindSummaryButtons(overlay);
   overlay.classList.remove('hidden');
 }
 
 function showLastRoundBanner(triggerName) {
   const banner = document.getElementById('lastRoundBanner');
   if (!banner) return;
-  banner.textContent = `🎲 ${escHtml(triggerName)} hit ${settings.winningScore.toLocaleString()}! Last round — everyone gets one more turn.`;
+  banner.textContent = `🎲 ${triggerName} hit ${settings.winningScore.toLocaleString()}! Last round — everyone gets one more turn.`;
   banner.classList.remove('hidden');
   setTimeout(() => banner.classList.add('hidden'), 6000);
 }
 
+// Plain-text last-round message for the status line (shown with textContent)
 function getLastRoundTargetMessage(playerIndex) {
   if (!game.lastRoundTriggered) return '';
 
@@ -550,15 +825,15 @@ function getLastRoundTargetMessage(playerIndex) {
   const leaderName = players[leader.index] || 'the leader';
 
   if (leader.index === playerIndex) {
-    return `Last round, you are already leading with ${leaderScore.toLocaleString()} pts.`;
+    return `Last round · leading with ${leaderScore.toLocaleString()}`;
   }
 
   const needed = Math.max(0, leaderScore - playerScore);
   if (needed === 0) {
-    return `Last round, you are tied with ${escHtml(leaderName)}.`;
+    return `Last round · tied with ${leaderName}`;
   }
 
-  return `Last round, ${needed.toLocaleString()} pts needed to tie ${escHtml(leaderName)}.`;
+  return `Last round · ${needed.toLocaleString()} to tie ${leaderName}`;
 }
 
 function showGameOverSummary() {
@@ -571,20 +846,28 @@ function showGameOverSummary() {
     <div class="summary-card">
       <h2>🏆 Game over!</h2>
       <p class="summary-winner">${escHtml(winner.name)} wins with ${winner.score.toLocaleString()} points!</p>
-      <ol class="summary-list">
-        ${rankings.map(e => `
-          <li>
-            <span class="summary-name">${escHtml(e.name)}</span>
-            <span class="summary-score">${e.score.toLocaleString()}</span>
-          </li>
-        `).join('')}
-      </ol>
-      <div class="button-row" style="justify-content:center">
-        <a href="players.html" class="btn btn-primary">New game</a>
+      ${summaryListHtml(rankings)}
+      <div class="button-row centered">
+        <button type="button" class="btn btn-ghost" data-summary="back">&#8630; Back</button>
+        <button type="button" class="btn btn-ghost" data-summary="continue">Close</button>
+        <button type="button" class="btn btn-primary" data-summary="newgame">New game</button>
       </div>
     </div>
   `;
+  bindSummaryButtons(overlay);
   overlay.classList.remove('hidden');
+}
+
+// Wires the summary buttons: Back undoes the last turn, Continue/Close dismisses, New game opens Players
+function bindSummaryButtons(overlay) {
+  overlay.querySelectorAll('button[data-summary]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const action = btn.dataset.summary;
+      if (action === 'back') { handleBack(); return; }
+      closeSummary();
+      if (action === 'newgame') showTab('players');
+    });
+  });
 }
 
 function closeSummary() {
@@ -593,7 +876,7 @@ function closeSummary() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  PLAYERS PAGE
+//  PLAYERS PANEL
 // ═══════════════════════════════════════════════════════════════════════════
 
 function renderPlayers() {
@@ -609,9 +892,9 @@ function renderPlayers() {
     <div class="player-row">
       <input type="text" value="${escHtml(name)}" data-index="${i}" aria-label="Player ${i+1} name" />
       <div class="player-actions">
-        <button class="btn icon-btn" data-action="up"     data-index="${i}" aria-label="Move up"    ${i === 0 ? 'disabled' : ''}>↑</button>
-        <button class="btn icon-btn" data-action="down"   data-index="${i}" aria-label="Move down"  ${i === players.length - 1 ? 'disabled' : ''}>↓</button>
-        <button class="btn icon-btn btn-danger" data-action="remove" data-index="${i}" aria-label="Remove player">×</button>
+        <button type="button" class="btn icon-btn" data-action="up"     data-index="${i}" aria-label="Move up"    ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button type="button" class="btn icon-btn" data-action="down"   data-index="${i}" aria-label="Move down"  ${i === players.length - 1 ? 'disabled' : ''}>↓</button>
+        <button type="button" class="btn icon-btn btn-danger" data-action="remove" data-index="${i}" aria-label="Remove player">×</button>
       </div>
     </div>
   `).join('');
@@ -629,6 +912,7 @@ function addPlayer() {
   game.scores.push(0);
   game.playerOpened.push(false);
   if (Array.isArray(game.history)) game.history.push([]);
+  clearUndo();
   saveState();
   renderPlayers();
 }
@@ -639,44 +923,72 @@ function updatePlayerName(index, value) {
   renderPlayers();
 }
 
-function handlePlayerAction(action, i) {
+// Swaps two seats in every per-player array of the game
+function swapSeats(a, b) {
+  [players[a], players[b]] = [players[b], players[a]];
+  [game.scores[a], game.scores[b]] = [game.scores[b], game.scores[a]];
+  if (Array.isArray(game.playerOpened)) [game.playerOpened[a], game.playerOpened[b]] = [game.playerOpened[b], game.playerOpened[a]];
+  if (Array.isArray(game.history))      [game.history[a], game.history[b]] = [game.history[b], game.history[a]];
+}
+
+async function handlePlayerAction(action, i) {
   if (action === 'remove') {
+    const ok = await confirmAction('Their score in this game is removed too.', {
+      title: `Remove ${players[i]}?`,
+      confirmLabel: 'Remove player',
+      danger: true,
+      defaultCancel: true
+    });
+    if (!ok) return;
     players.splice(i, 1);
     game.scores.splice(i, 1);
     if (Array.isArray(game.playerOpened)) game.playerOpened.splice(i, 1);
     if (Array.isArray(game.history)) game.history.splice(i, 1);
     if (game.currentPlayerIndex >= players.length) game.currentPlayerIndex = 0;
+    clearUndo();
     saveState();
     renderPlayers();
     return;
   }
   if (action === 'up' && i > 0) {
-    [players[i-1], players[i]] = [players[i], players[i-1]];
-    [game.scores[i-1], game.scores[i]] = [game.scores[i], game.scores[i-1]];
-    if (game.history) [game.history[i-1], game.history[i]] = [game.history[i], game.history[i-1]];
+    swapSeats(i - 1, i);
+    clearUndo();
     saveState(); renderPlayers();
   }
   if (action === 'down' && i < players.length - 1) {
-    [players[i], players[i+1]] = [players[i+1], players[i]];
-    [game.scores[i], game.scores[i+1]] = [game.scores[i+1], game.scores[i]];
-    if (game.history) [game.history[i], game.history[i+1]] = [game.history[i+1], game.history[i]];
+    swapSeats(i, i + 1);
+    clearUndo();
     saveState(); renderPlayers();
   }
 }
 
-function startNewGame() {
+async function startNewGame() {
+  const ok = await confirmAction('All scores in the current game are cleared.', {
+    title: 'Start a new game?',
+    confirmLabel: 'Start new game',
+    danger: true,
+    defaultCancel: true
+  });
+  if (!ok) return;
+
   game = freshGame();
   game.scores       = players.map(() => 0);
   game.playerOpened = players.map(() => false);
   game.history      = players.map(() => []);
   game.started      = true;
+  closeSummary();
   saveState();
-  window.location.href = 'index.html';
+  showTab('game');
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  SETTINGS PAGE
+//  SETTINGS DIALOG
 // ═══════════════════════════════════════════════════════════════════════════
+
+function openSettings() {
+  populateSettingsForm();
+  openDialog(document.getElementById('settingsDlg'));
+}
 
 function populateSettingsForm() {
   const form = document.getElementById('settingsForm');
@@ -694,22 +1006,53 @@ function saveSettings() {
     const inp = form.querySelector(`[name="${key}"]`);
     if (inp) settings[key] = Number(inp.value) || 0;
   });
+  // Scores of the rolls already on the field follow the new values
+  recalcTurnScore();
   saveState();
+  closeDialog(document.getElementById('settingsDlg'));
+  render();
   showToast('Settings saved.');
 }
 
+// Fills the form with the default values; they apply once Save is pressed
 function resetSettings() {
-  settings = { ...defaultSettings };
-  saveState();
-  populateSettingsForm();
-  showToast('Settings reset to defaults.');
+  const form = document.getElementById('settingsForm');
+  if (!form) return;
+  Object.entries(defaultSettings).forEach(([key, val]) => {
+    const inp = form.querySelector(`[name="${key}"]`);
+    if (inp) inp.value = val;
+  });
+  showToast('Defaults filled in. Press Save to apply.');
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  STANDINGS PAGE
+//  STANDINGS PANEL
 // ═══════════════════════════════════════════════════════════════════════════
 
+function setChartMode(mode) {
+  if (!['standings', 'cumulative', 'perRound'].includes(mode)) mode = 'standings';
+  chartMode = mode;
+  writeSession(SESSION_KEYS.chartMode, mode);
+  renderStandings();
+}
+
+// Draws the standings card: the ranked list, or the chart with its legend
 function renderStandings() {
+  if (!['standings', 'cumulative', 'perRound'].includes(chartMode)) chartMode = 'standings';
+  const showList = chartMode === 'standings';
+
+  document.querySelectorAll('#chartModeSeg button').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.mode === chartMode));
+  });
+  document.getElementById('standingsList').hidden = !showList;
+  document.getElementById('chartWrap').hidden     = showList;
+  document.getElementById('legend').hidden        = showList;
+
+  if (showList) renderStandingsList();
+  else renderStandingsChart();
+}
+
+function renderStandingsList() {
   const list = document.getElementById('standingsList');
   if (!list) return;
   const rankings = getRankings();
@@ -719,15 +1062,14 @@ function renderStandings() {
     list.innerHTML = '<p class="subtle">No players yet.</p>';
     return;
   }
-  renderStandingsChart();
 
   list.innerHTML = rankings.map((entry, i) => {
     const pct = Math.min(100, winning > 0 ? (entry.score / winning) * 100 : 0);
     return `
       <div class="standing-row">
+        <span class="standing-place">${i+1}${ordinal(i+1)}</span>
         <div class="standing-info">
-          <span class="standing-place">${i+1}${ordinal(i+1)}</span>
-          <span class="standing-name">${escHtml(entry.name)}</span>
+          <span class="standing-name" title="${escHtml(entry.name)}">${escHtml(entry.name)}</span>
           <div class="progress-bar"><span style="width:${pct.toFixed(1)}%"></span></div>
         </div>
         <span class="standing-score">${entry.score.toLocaleString()}</span>
@@ -736,12 +1078,10 @@ function renderStandings() {
   }).join('');
 }
 
-// Which series the chart shows: 'perRound' (points each turn) or 'cumulative' (running total)
-let chartMode = 'perRound';
-
 // Builds the per-player series for the chart from game.history and draws it with the legend
 function renderStandingsChart() {
-  const svg = document.getElementById('chart');
+  const svg  = document.getElementById('chart');
+  const wrap = document.getElementById('chartWrap');
   if (!svg || typeof FarkleChart === 'undefined') return;
 
   const history = players.map((_, i) => (game.history && game.history[i]) || []);
@@ -757,19 +1097,49 @@ function renderStandingsChart() {
     return { name, color: FarkleChart.COLORS[i % FarkleChart.COLORS.length], values };
   });
 
-  FarkleChart.render(svg, { rounds, series });
+  // Draw at the box's real size: filling the screen in landscape, a fixed proportion otherwise
+  const width = wrap.clientWidth || 640;
+  const height = landscapeQuery.matches && wrap.clientHeight
+    ? wrap.clientHeight
+    : Math.round(Math.min(340, Math.max(200, width * 0.6)));
+  FarkleChart.render(svg, { rounds, series }, { width, height });
 
   // Legend shows each player's color with their current total
   const legend = document.getElementById('legend');
   legend.innerHTML = series.map((s, i) => `
     <li class="legend-item">
       <span class="legend-swatch" style="background:${s.color}"></span>
-      ${escHtml(s.name)} <strong>${(game.scores[i] || 0).toLocaleString()}</strong>
+      <span class="legend-name">${escHtml(s.name)}</span> <strong>${(game.scores[i] || 0).toLocaleString()}</strong>
     </li>`).join('');
+}
 
-  document.querySelectorAll('#chartModeSeg button').forEach(b => {
-    b.setAttribute('aria-pressed', String(b.dataset.mode === chartMode));
-  });
+// ─── Landscape (fullscreen + orientation lock) ───────────────────────────────
+
+// Releases the orientation lock when it exists
+function unlockOrientation() {
+  try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* not locked */ }
+}
+
+// Turns the standings chart to landscape: fullscreen plus an orientation lock where the browser
+// allows it, otherwise a tip to turn the phone. A second tap leaves fullscreen.
+async function toggleLandscape() {
+  if (chartMode === 'standings') setChartMode('cumulative');
+  try {
+    if (document.fullscreenElement) {
+      unlockOrientation();
+      await document.exitFullscreen();
+      return;
+    }
+    if (!document.documentElement.requestFullscreen) throw new Error('Fullscreen unsupported');
+    await document.documentElement.requestFullscreen();
+    await screen.orientation.lock('landscape');
+  } catch (e) {
+    // Fullscreen or the lock is unsupported or refused: leave fullscreen and explain how to rotate
+    try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (err) { /* already out */ }
+    if (!landscapeQuery.matches && typeof SuiteDialog !== 'undefined') {
+      SuiteDialog.alert('Turn your phone sideways to see the wide graph.', { title: 'Landscape view' });
+    }
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -862,17 +1232,20 @@ function escHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+let toastTimer = null;
 function showToast(msg) {
   let toast = document.getElementById('toast');
   if (!toast) {
     toast = document.createElement('div');
     toast.id = 'toast';
     toast.className = 'toast';
+    toast.setAttribute('role', 'status');
     document.body.appendChild(toast);
   }
   toast.textContent = msg;
   toast.classList.add('toast-show');
-  setTimeout(() => toast.classList.remove('toast-show'), 2500);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('toast-show'), 2500);
 }
 
 // ─── Pip SVG for dice ─────────────────────────────────────────────────────────
@@ -887,7 +1260,7 @@ function dieSVG(value) {
     6: [[11,10],[29,10],[11,20],[29,20],[11,30],[29,30]]
   };
   const pips = (pipPositions[value] || []).map(([cx,cy]) => `<circle cx="${cx}" cy="${cy}" r="4"/>`).join('');
-  return `<svg viewBox="0 0 40 40" class="pip-svg">${pips}</svg>`;
+  return `<svg viewBox="0 0 40 40" class="pip-svg" aria-hidden="true">${pips}</svg>`;
 }
 
 // ─── Boot ─────────────────────────────────────────────────────────────────────
@@ -895,7 +1268,7 @@ function dieSVG(value) {
 // Initializes the app with cloud sync: loads players and settings from cloud
 // profile if logged in, falls back to localStorage if offline or guest
 async function initWithCloud() {
-  // Render footer profile/sync indicator on whichever page is active
+  // Render footer profile/sync indicator
   if (window.SuiteProfile) {
     const footerP = document.querySelector('.app-footer p');
     if (footerP) SuiteProfile.renderFooterIndicator(footerP);
@@ -930,7 +1303,7 @@ async function initWithCloud() {
     }
   }
 
-  // Run standard initialization (reads localStorage, binds events, renders page)
+  // Run standard initialization (reads localStorage, binds events once, renders the active tab)
   init();
 }
 
