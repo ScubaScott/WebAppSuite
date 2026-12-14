@@ -914,31 +914,36 @@ input:checked + .slider-toggle:before {
   gap: 12px;
 }
 
-/* Independent Motors toggle: the whole row is the tap target */
-.pattern-independent-row {
+/* Keeps rows with the hidden attribute out of the layout */
+.pattern-param-row[hidden] {
+  display: none;
+}
+
+/* Pattern toggle rows (Return to Zero, Independent Motors): the whole row is the tap target */
+.pattern-toggle-row {
   min-height: 44px;
   gap: 12px;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
-.pattern-independent-row:active .slider-toggle {
+.pattern-toggle-row:active .slider-toggle {
   filter: brightness(0.92);
 }
 
-.pattern-independent-text {
+.pattern-toggle-text {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.pattern-independent-text small {
+.pattern-toggle-text small {
   font-size: 11px;
   font-weight: 600;
   color: var(--text-muted);
 }
 
-.pattern-independent-row .switch {
+.pattern-toggle-row .switch {
   flex-shrink: 0;
 }
 

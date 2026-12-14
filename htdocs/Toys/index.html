@@ -238,9 +238,31 @@
             </div>
           </div>
 
+          <!-- Return to Zero Toggle: on = the pattern drops to 0 between every random level -->
+          <label class="toggle-row pattern-toggle-row" for="patternReturnZeroToggle">
+            <span class="pattern-toggle-text">
+              <span id="returnZeroLabel">Return to Zero</span>
+              <small id="returnZeroHint">Drops to 0 between each random level</small>
+            </span>
+            <span class="switch">
+              <input type="checkbox" id="patternReturnZeroToggle" onchange="onPatternReturnZeroChange(this.checked)">
+              <span class="slider-toggle"></span>
+            </span>
+          </label>
+
+          <!-- Shortest time spent at zero (shown while Return to Zero is on) -->
+          <div class="pattern-param-row" id="zeroHoldRow" hidden>
+            <div class="pattern-param-header">
+              <span id="zeroHoldLabel">Min Zero Hold</span>
+              <span class="pattern-param-val" id="zeroHoldVal">5 s</span>
+            </div>
+            <input type="range" id="zeroHoldSlider" class="param-slider" min="0" max="30" step="1" value="5"
+              oninput="onPatternSettingInput('zeroHoldMin', this.value)">
+          </div>
+
           <!-- Independent Motors Toggle: off = all synced motors share one pattern, on = every motor runs its own -->
-          <label class="toggle-row pattern-independent-row" for="patternIndependentToggle">
-            <span class="pattern-independent-text">
+          <label class="toggle-row pattern-toggle-row" for="patternIndependentToggle">
+            <span class="pattern-toggle-text">
               <span id="patternIndependentLabel">Independent Motors</span>
               <small id="patternIndependentHint">Every motor runs its own random pattern</small>
             </span>
@@ -477,7 +499,7 @@
     /**
      * Version constant tracking application updates.
      */
-    const APP_VERSION = "4.2";
+    const APP_VERSION = "4.3";
     // Show the version in the page footer.
     document.getElementById('appVersion').textContent = APP_VERSION;
 
@@ -645,6 +667,20 @@
           ? "Every output channel sweeps on its own"
           : "Every motor runs its own random pattern";
       }
+      const returnZeroLabel = document.getElementById('returnZeroLabel');
+      if (returnZeroLabel) {
+        returnZeroLabel.innerText = isMusic ? "Gate to Silence" : "Return to Zero";
+      }
+      const returnZeroHint = document.getElementById('returnZeroHint');
+      if (returnZeroHint) {
+        returnZeroHint.innerText = isMusic
+          ? "Mutes between each sweep target"
+          : "Drops to 0 between each random level";
+      }
+      const zeroHoldLabel = document.getElementById('zeroHoldLabel');
+      if (zeroHoldLabel) {
+        zeroHoldLabel.innerText = isMusic ? "Min Mute Time" : "Min Zero Hold";
+      }
       const minJumpLabel = document.getElementById('minJumpLabel');
       if (minJumpLabel) {
         minJumpLabel.innerText = isMusic ? "Min Step" : "Min Jump";
@@ -796,8 +832,11 @@
       max: 20,
       minJump: 3,
       holdMax: 1.5,
+      returnToZero: false, // true = the pattern drops to 0 between every random level
+      zeroHoldMin: 5, // Shortest time in seconds spent at zero when returnToZero is on
       independent: false // true = every synced motor runs its own random pattern with these settings
     };
+    const ZERO_HOLD_LIMIT = 30; // Longest time in seconds spent at zero
     let patternEnabled = false;
     let patternPhase = 'off';
     let currentPatternLevel = 0.0;
@@ -3008,6 +3047,12 @@
             if (typeof parsed.holdMax === 'number' && parsed.holdMax >= 0 && parsed.holdMax <= 10) {
               patternSettings.holdMax = parsed.holdMax;
             }
+            if (typeof parsed.returnToZero === 'boolean') {
+              patternSettings.returnToZero = parsed.returnToZero;
+            }
+            if (typeof parsed.zeroHoldMin === 'number' && parsed.zeroHoldMin >= 0 && parsed.zeroHoldMin <= ZERO_HOLD_LIMIT) {
+              patternSettings.zeroHoldMin = parsed.zeroHoldMin;
+            }
             if (typeof parsed.independent === 'boolean') {
               patternSettings.independent = parsed.independent;
             }
@@ -3044,6 +3089,19 @@
       const independentToggle = document.getElementById('patternIndependentToggle');
       if (independentToggle) {
         independentToggle.checked = patternSettings.independent;
+      }
+      const returnZeroToggle = document.getElementById('patternReturnZeroToggle');
+      if (returnZeroToggle) {
+        returnZeroToggle.checked = patternSettings.returnToZero;
+      }
+      const zeroHoldSlider = document.getElementById('zeroHoldSlider');
+      if (zeroHoldSlider) {
+        zeroHoldSlider.value = patternSettings.zeroHoldMin;
+        document.getElementById('zeroHoldVal').innerText = `${patternSettings.zeroHoldMin} s`;
+      }
+      const zeroHoldRow = document.getElementById('zeroHoldRow');
+      if (zeroHoldRow) {
+        zeroHoldRow.hidden = !patternSettings.returnToZero;
       }
       updateAllCustomSliders();
     }
@@ -3091,18 +3149,21 @@
       } else if (key === 'holdMax') {
         patternSettings.holdMax = Math.max(0, Math.min(10, num));
         holdMaxVal.innerText = `${patternSettings.holdMax.toFixed(1)} s`;
+      } else if (key === 'zeroHoldMin') {
+        patternSettings.zeroHoldMin = Math.round(Math.max(0, Math.min(ZERO_HOLD_LIMIT, num)));
+        document.getElementById('zeroHoldVal').innerText = `${patternSettings.zeroHoldMin} s`;
       }
 
       savePatternSettings();
       updateAllCustomSliders();
 
-      if (patternEnabled && (nextTarget < patternSettings.min || nextTarget > patternSettings.max)) {
+      if (patternEnabled && isTargetOutOfBounds(nextTarget)) {
         pickNextTarget();
       }
 
       // Re-target any independent motor walker whose target fell outside the new bounds
       motorWalkers.forEach(walker => {
-        if (walker.target < patternSettings.min || walker.target > patternSettings.max) {
+        if (isTargetOutOfBounds(walker.target)) {
           walker.target = pickRandomTarget(walker.level);
           walker.phase = 'ramping';
         }
@@ -3110,11 +3171,67 @@
     }
 
     /**
+     * Handles the Return to Zero toggle. Shows the zero hold slider while on. Turning it off
+     * moves any pattern that is heading to or resting at zero on to a new random level.
+     */
+    function onPatternReturnZeroChange(checked) {
+      patternSettings.returnToZero = !!checked;
+      savePatternSettings();
+      document.getElementById('zeroHoldRow').hidden = !patternSettings.returnToZero;
+      updateAllCustomSliders();
+
+      if (patternSettings.returnToZero) return;
+
+      if (patternEnabled && patternPhase !== 'manual' && nextTarget === 0) {
+        pickNextTarget();
+      }
+      motorWalkers.forEach(walker => {
+        if (walker.target === 0) {
+          walker.target = pickRandomTarget(walker.level);
+          walker.phase = 'ramping';
+        }
+      });
+    }
+
+    /**
+     * True when a target lies outside [min, max]. The zero step of Return to Zero is
+     * always in bounds, even when min is above 0.
+     */
+    function isTargetOutOfBounds(target) {
+      if (patternSettings.returnToZero && target === 0) return false;
+      return target < patternSettings.min || target > patternSettings.max;
+    }
+
+    /**
+     * Returns the target that follows reachedTarget: 0 after a random level when Return to
+     * Zero is on, otherwise a new random level.
+     */
+    function pickFollowingTarget(reachedTarget, fromLevel) {
+      if (patternSettings.returnToZero && reachedTarget !== 0) return 0;
+      return pickRandomTarget(fromLevel);
+    }
+
+    /**
+     * Returns how long to hold at a reached target, in seconds. With Return to Zero on, a stop
+     * at zero lasts between zeroHoldMin and ZERO_HOLD_LIMIT; every other hold is 0 to holdMax.
+     */
+    function getHoldSeconds(target) {
+      if (patternSettings.returnToZero && target === 0) {
+        const floor = patternSettings.zeroHoldMin;
+        return floor + Math.random() * (ZERO_HOLD_LIMIT - floor);
+      }
+      return Math.random() * patternSettings.holdMax;
+    }
+
+    /**
      * Returns a random integer target within [min, max] that differs from fromLevel by at least minJump.
+     * With Return to Zero on, 0 is never picked, because zero is its own step of the pattern.
      * When no level is far enough away, returns whichever bound is farther from fromLevel.
      */
     function pickRandomTarget(fromLevel) {
-      const min = patternSettings.min;
+      const min = patternSettings.returnToZero
+        ? Math.min(Math.max(1, patternSettings.min), patternSettings.max)
+        : patternSettings.min;
       const max = patternSettings.max;
       const minJump = patternSettings.minJump;
       const currentInt = Math.round(fromLevel);
@@ -3139,6 +3256,15 @@
      */
     function pickNextTarget() {
       nextTarget = pickRandomTarget(currentPatternLevel);
+      patternPhase = 'ramping';
+      updatePatternStatus();
+    }
+
+    /**
+     * Moves the shared pattern on from the target it has reached (random level or zero step).
+     */
+    function advancePatternTarget() {
+      nextTarget = pickFollowingTarget(nextTarget, currentPatternLevel);
       patternPhase = 'ramping';
       updatePatternStatus();
     }
@@ -3222,7 +3348,7 @@
 
     /**
      * Advances one motor walker by dt seconds: ramps toward its target at rampRate,
-     * then holds for a random time up to holdMax before picking a new target.
+     * holds for the time given by getHoldSeconds(), then moves to the following target.
      */
     function stepMotorWalker(walker, dt, now) {
       if (walker.phase === 'ramping') {
@@ -3234,15 +3360,16 @@
         }
         if (Math.abs(walker.level - walker.target) < 0.001) {
           walker.level = walker.target;
-          if (patternSettings.holdMax > 0) {
-            walker.holdUntil = now + Math.random() * patternSettings.holdMax * 1000;
+          const holdSeconds = getHoldSeconds(walker.target);
+          if (holdSeconds > 0) {
+            walker.holdUntil = now + holdSeconds * 1000;
             walker.phase = 'holding';
           } else {
-            walker.target = pickRandomTarget(walker.level);
+            walker.target = pickFollowingTarget(walker.target, walker.level);
           }
         }
       } else if (walker.phase === 'holding' && now >= walker.holdUntil) {
-        walker.target = pickRandomTarget(walker.level);
+        walker.target = pickFollowingTarget(walker.target, walker.level);
         walker.phase = 'ramping';
       }
     }
@@ -3837,19 +3964,19 @@
           currentPatternLevel = nextTarget;
           applyPatternLevel(currentPatternLevel);
 
-          if (patternSettings.holdMax > 0) {
-            const holdDuration = Math.random() * patternSettings.holdMax;
-            holdUntil = now + (holdDuration * 1000);
+          const holdSeconds = getHoldSeconds(nextTarget);
+          if (holdSeconds > 0) {
+            holdUntil = now + (holdSeconds * 1000);
             patternPhase = 'holding';
           } else {
-            pickNextTarget();
+            advancePatternTarget();
           }
         }
         updatePatternStatus();
 
       } else if (patternPhase === 'holding') {
         if (now >= holdUntil) {
-          pickNextTarget();
+          advancePatternTarget();
         } else {
           updatePatternStatus();
         }
@@ -4134,7 +4261,9 @@
         lastSentPatternLevel = Math.round(currentPatternLevel);
         lastTickTime = performance.now();
 
-        if (Math.abs(nextTarget - currentPatternLevel) < Math.max(1, patternSettings.minJump)) {
+        // A pending zero step is kept so it still ramps down and holds
+        const zeroPending = patternSettings.returnToZero && nextTarget === 0;
+        if (!zeroPending && Math.abs(nextTarget - currentPatternLevel) < Math.max(1, patternSettings.minJump)) {
           pickNextTarget();
         } else {
           patternPhase = 'ramping';
@@ -4143,7 +4272,9 @@
         // Independent mode: every motor walker resumes from the released level and diverges again
         motorWalkers.forEach(walker => {
           walker.level = currentPatternLevel;
-          walker.target = pickRandomTarget(walker.level);
+          if (!(patternSettings.returnToZero && walker.target === 0)) {
+            walker.target = pickRandomTarget(walker.level);
+          }
           walker.phase = 'ramping';
         });
         updatePatternStatus();
