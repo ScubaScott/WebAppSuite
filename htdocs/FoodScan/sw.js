@@ -1,10 +1,10 @@
-// FoodScan service worker v0.2
+// FoodScan service worker v0.3
 // Caches only the static app shell, network-first so updates always arrive when online.
 // api/ requests are never handled here (network-only), and a response is never stored when it is
 // the InfinityFree security-challenge page (it contains "aes.js") or HTML delivered in place of a
 // script, stylesheet, wasm or JSON file.
 
-const SW_VERSION = '0.2';
+const SW_VERSION = '0.3';
 const CACHE_NAME = `foodscan-shell-v${SW_VERSION}`;
 
 // Static shell pre-cached on install. Paths are relative to this file's folder.

@@ -1,4 +1,4 @@
-// FoodScan lookup API client v0.2.
+// FoodScan lookup API client v0.3.
 // Calls api/lookup.php and turns every failure into a message a person can act on.
 // InfinityFree answers with a JavaScript challenge page (it contains "aes.js") when its cookie has
 // expired; that page is detected by content type, the page reloads once, and then asks for a manual reload.
@@ -45,7 +45,8 @@
         try { data = JSON.parse(text); } catch (e) { throw new LookupError('The server answer could not be read.', 'error'); }
         if (res.status === 429) throw new LookupError('Too many lookups. Wait a minute and try again.', 'rate');
         if (res.status === 400) throw new LookupError(data.message || 'That code was not accepted.', 'bad_code');
-        if (!res.ok || !data.sources) throw new LookupError(data.message || 'The lookup failed (HTTP ' + res.status + ').', 'error');
+        // A server error carries a technical detail line; it is shown so a failure can be reported precisely
+        if (!res.ok || !data.sources) throw new LookupError((data.message || 'The lookup failed (HTTP ' + res.status + ').') + (data.detail ? ' ' + data.detail : ''), 'error');
         return data;
       });
     }, function () {
