@@ -1,6 +1,6 @@
 # FoodScan POC
 
-Scans a food UPC and compares Open Food Facts (OFF) with USDA FoodData Central. Requirements are in [docs/SPEC.md](docs/SPEC.md). **Current build: Phase 1**: connection checks (`diag.html`) plus manual barcode lookup and the two-source result view (`index.html`). Camera scanning, the test log and the CSV export come in later phases.
+Scans a food UPC and compares Open Food Facts (OFF) with USDA FoodData Central. Requirements are in [docs/SPEC.md](docs/SPEC.md). **Current build: Phase 2**: connection checks (`diag.html`), camera scanning, manual barcode lookup and the two-source result view (`index.html`). The test log, coverage report and CSV export come in the next phase.
 
 ## Deploy to InfinityFree
 
@@ -33,6 +33,17 @@ Branch pushes other than `main` deploy to `/dev/`, so the same page can be tried
 - The USDA key stays in `config.php`; every outgoing string is passed through a redaction step, and `lookup.php` accepts only `code`, `format` and `refresh`.
 
 Open questions to settle with the real 50-item test: Open Food Facts calls its `carbohydrates` value "excluding fiber", but the US label fixtures here look like total carbohydrate (the page tags those rows "check fiber"); and per-serving values from Open Food Facts come from the label's own per-serving set when it exists, otherwise they are scaled from per-100 and tagged "scaled".
+
+## Camera scanning (Phase 2)
+
+`js/scanner.js` runs the camera and decoder. Tap **Scan barcode** (the camera never starts on its own), point the rear camera at the code, and it is accepted after **two identical reads in a row** with a valid check digit; then the camera stops, the phone vibrates if it can, and the lookup runs. The result shows how long the scan took.
+
+- Decoder: the `barcode-detector` ponyfill (ZXing-C++ WebAssembly) on every device, with `vendor/zxing_reader.wasm` loaded from this site (no CDN). Formats: UPC-A, UPC-E, EAN-13, EAN-8. About 7 decode attempts a second.
+- Camera: rear camera preferred, about 1280x720, continuous autofocus when the phone supports it. A **Light on** button appears only when the camera reports a torch.
+- The camera is released when you cancel, after a scan, when the page goes into the background, and when you start a typed lookup.
+- If permission is denied, no camera exists, or the camera is busy, the card says how to fix it and typing the number keeps working.
+- A UPC-A barcode is often read as a 13-digit EAN-13 with a leading zero (and a UPC-E may come back expanded); the page treats those as the same product and shows the 12-digit UPC-A.
+- Tested with a fake camera in headless Chrome (all four formats, permission denied, no camera, camera busy, page hidden, cancel, scan next, torch). Real phones are the remaining test: scan a UPC-A and an EAN-13 on each phone.
 
 ## Versions
 

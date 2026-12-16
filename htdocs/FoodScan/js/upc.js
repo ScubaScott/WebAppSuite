@@ -1,11 +1,11 @@
-// FoodScan UPC handling v0.1: pure functions, no DOM and no network.
+// FoodScan UPC handling v0.2: pure functions, no DOM and no network.
 // Cleans, validates and normalizes barcodes, and builds the GTIN-14 used as the internal key for
 // caching, logging and comparison. api/lib/gtin.php implements the same rules for the server; both
 // are tested against the same vectors (tools/foodscan-tests).
 (function (root) {
   'use strict';
 
-  var UPC_VERSION = '0.1';
+  var UPC_VERSION = '0.2';
 
   /** Strips spaces and dashes; returns { ok, digits, error }. Anything else besides digits is rejected. */
   function clean(input) {
@@ -92,6 +92,9 @@
     var format = formats[code.length];
     if (!format) return { ok: false, error: 'A barcode has 8, 12, 13 or 14 digits; this has ' + code.length + '.' };
     if (!checkDigitValid(code)) return { ok: false, error: 'Bad check digit: that number is not a valid barcode. Check for a typo.' };
+    // A UPC-A is an EAN-13 with a leading zero (scanners often report it that way); it is the same product,
+    // so it is shown and looked up as the 12-digit UPC-A
+    if (format === 'ean_13' && code.charAt(0) === '0') return { ok: true, code: code.slice(1), format: 'upc_a', gtin14: toGtin14(code), expanded: false };
     return { ok: true, code: code, format: format, gtin14: toGtin14(code), expanded: false };
   }
 

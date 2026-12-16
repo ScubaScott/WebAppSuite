@@ -9,7 +9,7 @@ This document defines the agent parameters specific to the **FoodScan** proof of
 A measuring tool, not a tracker: scan a food UPC, query Open Food Facts (API v3) and USDA FoodData Central in parallel, show both results side by side and log what came back. No stored nutrition data beyond a server file cache and a browser test log.
 
 ### Primary Files
-- `index.html` / `js/app.js` / `js/api.js`: manual barcode entry and the two-source result view; `js/upc.js` holds the pure validation functions.
+- `index.html` / `js/app.js` / `js/api.js`: manual barcode entry and the two-source result view; `js/upc.js` holds the pure validation functions; `js/scanner.js` runs the camera and barcode decoder.
 - `api/lookup.php` and `api/lib/` (`gtin`, `nutrients`, `off`, `usda`, `lookup_core`, `cache`, `common`): the lookup endpoint, mappers and file cache.
 - `diag.html` / `js/diag.js` / `api/diag.php`: Phase 0 connection checks and the routing decision.
 - `app.css`: all styling via CSS custom properties.

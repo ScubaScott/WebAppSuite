@@ -1,9 +1,9 @@
-// FoodScan scan page (index.html) v0.3: manual barcode entry and the two-source result view.
+// FoodScan scan page (index.html) v0.4: camera scanning, manual barcode entry and the two-source result view.
 // A typed code is validated and normalized by UPC (js/upc.js), looked up through FoodScanApi
 // (js/api.js), then shown as a side-by-side nutrient table. All API text is inserted with
 // textContent, never innerHTML, because Open Food Facts text is written by the public.
 
-const APP_VERSION = '0.3';
+const APP_VERSION = '0.4';
 
 (function () {
   'use strict';
@@ -30,11 +30,20 @@ const APP_VERSION = '0.3';
     message: document.getElementById('formMessage'),
     choice: document.getElementById('formatChoice'),
     result: document.getElementById('result'),
-    version: document.getElementById('appVersion')
+    version: document.getElementById('appVersion'),
+    scanBtn: document.getElementById('scanBtn'),
+    scanner: document.getElementById('scanner'),
+    video: document.getElementById('scanVideo'),
+    scanStatus: document.getElementById('scanStatus'),
+    scanMessage: document.getElementById('scanMessage'),
+    torchBtn: document.getElementById('torchBtn'),
+    stopBtn: document.getElementById('stopBtn')
   };
   els.version.textContent = 'v' + APP_VERSION;
 
   let lastNorm = null;      // last normalized code, reused by the refresh button
+  let lastMeta = { method: 'manual', seconds: null };   // how the code was entered; seconds = camera time to decode
+  let scanner = null;       // camera scanner (null when scanner.js did not load)
   let basis = 'serving';    // 'serving' or '100'
 
   // ---- Small DOM and formatting helpers ----------------------------------------------------
@@ -89,8 +98,10 @@ const APP_VERSION = '0.3';
 
   /** Validates the typed code and starts the lookup, asking about 8-digit ambiguity when needed. */
   function startLookup(formatHint, refresh) {
+    if (scanner && scanner.isRunning()) scanner.stop('manual');
     els.choice.hidden = true;
     showMessage('');
+    showScanMessage('');
     const norm = UPC.normalize(els.input.value, formatHint);
     if (norm.ambiguous) {
       showMessage(norm.error, 'info');
@@ -98,12 +109,13 @@ const APP_VERSION = '0.3';
       return;
     }
     if (!norm.ok) { showMessage(norm.error, 'error'); return; }
-    runLookup(norm, refresh);
+    runLookup(norm, refresh, { method: 'manual', seconds: null });
   }
 
   /** Sends a normalized code to the server and renders the answer. */
-  function runLookup(norm, refresh) {
+  function runLookup(norm, refresh, meta) {
     lastNorm = norm;
+    if (meta) lastMeta = meta;
     els.submit.disabled = true;
     els.submit.textContent = 'Looking up…';
     els.result.hidden = true;
@@ -274,7 +286,7 @@ const APP_VERSION = '0.3';
     const anyFound = [off, usda].some(function (s) { return s && (s.status === 'found' || s.status === 'found_no_nutrition'); });
     info.appendChild(el('h2', 'product__name', first.name || (anyFound ? 'Unnamed product' : 'No product found')));
     if (first.brand) info.appendChild(el('p', 'muted', first.brand));
-    info.appendChild(el('p', 'muted', 'Code ' + data.code + (data.cached ? ' · cached' : '') + ' · ' + data.elapsed_ms + ' ms'));
+    info.appendChild(el('p', 'muted', 'Code ' + data.code + (lastMeta.method === 'scan' ? ' · scanned in ' + lastMeta.seconds.toFixed(1) + ' s' : '') + (data.cached ? ' · cached' : '') + ' · ' + data.elapsed_ms + ' ms'));
     header.appendChild(info);
     els.result.appendChild(header);
 
@@ -328,14 +340,14 @@ const APP_VERSION = '0.3';
 
     // Actions
     const actions = el('div', 'btn-row');
-    const next = el('button', 'btn btn--primary', 'Look up another');
+    const next = el('button', 'btn btn--primary', scanner && !els.scanBtn.disabled ? 'Scan next' : 'Look up another');
     next.type = 'button';
     next.addEventListener('click', function () {
       els.result.hidden = true;
       els.input.value = '';
       showMessage('');
-      els.input.focus();
       window.scrollTo(0, 0);
+      if (scanner && !els.scanBtn.disabled) startScan(); else els.input.focus();
     });
     const fresh = el('button', 'btn', 'Refresh (skip cache)');
     fresh.type = 'button';
@@ -345,6 +357,66 @@ const APP_VERSION = '0.3';
 
     els.result.hidden = false;
   }
+
+  // ---- Camera scanning -------------------------------------------------------------------------
+
+  /** Shows or clears a message in the scanner card (camera problems and fixes). */
+  function showScanMessage(text) {
+    els.scanMessage.textContent = text || '';
+    els.scanMessage.hidden = !text;
+  }
+
+  /** Hides the viewfinder and shows the Scan button again. */
+  function closeScannerUi() {
+    els.scanner.hidden = true;
+    els.scanBtn.hidden = false;
+    els.torchBtn.hidden = true;
+    els.torchBtn.textContent = 'Light on';
+    els.scanStatus.textContent = '';
+  }
+
+  /** Opens the viewfinder and starts the camera (called from a button tap). */
+  function startScan() {
+    if (!scanner) return;
+    showScanMessage('');
+    showMessage('');
+    els.choice.hidden = true;
+    els.result.hidden = true;
+    els.scanBtn.hidden = true;
+    els.scanner.hidden = false;
+    els.scanner.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    scanner.start().catch(function () { /* the scanner already reported the reason */ });
+  }
+
+  /** A code was read twice in a row with a valid check digit: look it up. */
+  function onScanned(r) {
+    closeScannerUi();
+    els.input.value = r.raw;
+    if (!r.norm.ok) { startLookup(r.format, false); return; }
+    runLookup(r.norm, false, { method: 'scan', seconds: r.seconds });
+  }
+
+  if (window.FoodScanner) {
+    scanner = FoodScanner.createScanner(els.video, {
+      onResult: onScanned,
+      onStatus: function (text) { els.scanStatus.textContent = text; },
+      onError: function (text) { closeScannerUi(); showScanMessage(text); },
+      onStopped: function () { closeScannerUi(); },
+      onTorch: function (available) { els.torchBtn.hidden = !available; }
+    });
+    const reason = FoodScanner.unsupportedReason();
+    if (reason) { els.scanBtn.disabled = true; showScanMessage(reason); }
+  } else {
+    els.scanBtn.disabled = true;
+    showScanMessage('The scanner did not load. Reload the page, or type the number.');
+  }
+
+  els.scanBtn.addEventListener('click', startScan);
+  els.stopBtn.addEventListener('click', function () { if (scanner) scanner.stop('cancelled'); closeScannerUi(); });
+  els.torchBtn.addEventListener('click', function () {
+    const turnOn = els.torchBtn.textContent === 'Light on';
+    scanner.setTorch(turnOn).then(function (on) { els.torchBtn.textContent = on ? 'Light off' : 'Light on'; });
+  });
 
   // ---- Wiring --------------------------------------------------------------------------------------
 
