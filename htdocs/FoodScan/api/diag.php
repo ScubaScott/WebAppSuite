@@ -4,53 +4,16 @@
 // The USDA key is read from config.php and is never written to any output; every string that
 // leaves this script passes through fs_redact().
 
-const FS_DIAG_VERSION = '0.1';
+const FS_DIAG_VERSION = '0.2';
 const FS_DIAG_OFF_CODE = '3017620422003';    // Test code for Open Food Facts
 const FS_DIAG_USDA_CODE = '019022128593';    // Test code for the USDA search
 const FS_DIAG_SNIPPET_LEN = 500;             // Characters of response body shown on the diagnostics page
 
+require_once __DIR__ . '/lib/common.php';
+
 // Warnings and notices must never reach the output; this endpoint always answers with JSON.
-ini_set('display_errors', '0');
-error_reporting(0);
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store');
-header('X-Content-Type-Options: nosniff');
-
-// Load the real configuration when it exists; check "env" still works without it.
-$configPath = __DIR__ . '/config.php';
-$hasConfig = is_file($configPath);
-if ($hasConfig) {
-    require_once $configPath;
-}
-
-/** Returns the configured USDA key, or '' when it is missing or still the placeholder. */
-function fs_usda_key() {
-    if (!defined('FOODSCAN_USDA_API_KEY')) return '';
-    $key = (string) FOODSCAN_USDA_API_KEY;
-    return ($key === '' || $key === 'PASTE_YOUR_USDA_KEY_HERE') ? '' : $key;
-}
-
-/** Returns the contact string for the Open Food Facts User-Agent. */
-function fs_off_contact() {
-    return defined('FOODSCAN_OFF_CONTACT') ? (string) FOODSCAN_OFF_CONTACT : 'OWNER_EMAIL';
-}
-
-/** Removes the USDA key (plain and URL-encoded) from any text before it is returned. */
-function fs_redact($text) {
-    $key = fs_usda_key();
-    $text = (string) $text;
-    if ($key !== '') {
-        $text = str_replace([$key, rawurlencode($key), urlencode($key)], '[key hidden]', $text);
-    }
-    return $text;
-}
-
-/** Sends the result as JSON and ends the request. */
-function fs_respond($payload, $status = 200) {
-    http_response_code($status);
-    echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
-    exit;
-}
+fs_json_endpoint_setup();
+$hasConfig = is_file(__DIR__ . '/config.php');
 
 /**
  * Performs one GET request with TLS verification on, 4 s connect and 10 s total timeouts.
@@ -137,7 +100,7 @@ function fs_check_off() {
     // API v3.5 is required: /api/v3/ answers with the old flat "nutriments" object and no "nutrition" block.
     $url = 'https://world.openfoodfacts.org/api/v3.5/product/' . FS_DIAG_OFF_CODE
          . '?fields=code,product_name,brands,quantity,serving_size,nutrition';
-    $ua = 'FoodScanPOC/' . FS_DIAG_VERSION . ' (' . fs_off_contact() . ')';
+    $ua = fs_off_user_agent();
     [$http, $ms, $body, $err] = fs_http_get($url, ['Accept: application/json', 'User-Agent: ' . $ua]);
 
     $json = json_decode($body, true);

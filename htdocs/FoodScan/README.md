@@ -1,6 +1,6 @@
 # FoodScan POC
 
-Scans a food UPC and compares Open Food Facts (OFF) with USDA FoodData Central. Requirements are in [docs/SPEC.md](docs/SPEC.md). **Current build: Phase 0, connection checks only** (`diag.html`).
+Scans a food UPC and compares Open Food Facts (OFF) with USDA FoodData Central. Requirements are in [docs/SPEC.md](docs/SPEC.md). **Current build: Phase 1**: connection checks (`diag.html`) plus manual barcode lookup and the two-source result view (`index.html`). Camera scanning, the test log and the CSV export come in later phases.
 
 ## Deploy to InfinityFree
 
@@ -19,6 +19,20 @@ Scans a food UPC and compares Open Food Facts (OFF) with USDA FoodData Central. 
 | Check 3 fails | Stop and report. The USDA key never moves to browser code |
 
 Branch pushes other than `main` deploy to `/dev/`, so the same page can be tried at `/dev/FoodScan/diag.html` (the key file must be uploaded there too).
+
+## How a lookup works (Phase 1)
+
+`index.html` validates the typed code with `js/upc.js` (check digit, UPC-E expansion, GTIN-14) and calls `api/lookup.php?code=...&format=...[&refresh=1]`. The server re-validates, then queries **both** sources every time, in parallel, and returns each source's result separately (never merged):
+
+- **Open Food Facts:** `api/v3.5/product/{12 or 13 digit code}`. Not found is HTTP 404 (also `invalid_code` and `product_found_with_a_different_product_type` for non-food items). A missing `nutrition` block is reported as `error` ("unexpected structure"), an empty one as `found_no_nutrition`.
+- **USDA:** text search for the 12-, 13-, 14-digit code and the code without leading zeros, one after another, until a result whose `gtinUpc` (padded to 14 digits) equals the scanned GTIN-14. Near matches are rejected. Then the detail record is fetched. Per serving is `amount x servingSize / 100`, checked against `labelNutrients` (more than 10% apart, allowing for label rounding, adds a warning).
+- Source `status` is `found`, `found_no_nutrition`, `not_found`, `rate_limited`, `timeout` or `error`. One source failing never hides the other.
+- Per nutrient the response carries `per_serving`, `per_100`, `unit`, `computed`, `serving_basis` (`label`, `scaled` or `aggregated`), `origin` (for example `packaging` or `estimate`) and an optional `modifier` (`<`, `~`). Missing is `null`, never 0. Everything that is not one of the 15 canonical nutrients is in `other_nutrients` with the source's own name.
+- **Cache:** one file per GTIN-14 in `cache/`, holding each source separately. `found` is kept 30 days; `not_found` and `found_no_nutrition` 1 day (nutrition may be added later); errors, timeouts and rate limits are never stored. `refresh=1` skips the cache.
+- **Limits:** 30 lookups a minute per visitor IP (tiny counter file in `cache/`), HTTP 429 beyond that. Requests time out after 4 s to connect and 10 s in total, with one retry for timeouts and 5xx answers.
+- The USDA key stays in `config.php`; every outgoing string is passed through a redaction step, and `lookup.php` accepts only `code`, `format` and `refresh`.
+
+Open questions to settle with the real 50-item test: Open Food Facts calls its `carbohydrates` value "excluding fiber", but the US label fixtures here look like total carbohydrate (the page tags those rows "check fiber"); and per-serving values from Open Food Facts come from the label's own per-serving set when it exists, otherwise they are scaled from per-100 and tagged "scaled".
 
 ## Versions
 

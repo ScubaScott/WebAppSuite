@@ -28,19 +28,31 @@
 
   <main class="page">
     <section class="card">
-      <h2>Proof of concept</h2>
-      <p>FoodScan will scan a food UPC and compare what Open Food Facts and USDA FoodData Central return. The scanner and lookup screens come after the connection checks are reviewed.</p>
-      <div class="btn-row">
-        <a class="btn btn--primary" href="diag.html">Run connection checks</a>
-      </div>
+      <h2>Look up a barcode</h2>
+      <form id="lookupForm" novalidate>
+        <label class="field-label" for="codeInput">UPC or EAN number</label>
+        <div class="entry-row">
+          <input id="codeInput" class="text-input" type="text" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. 019022128593" maxlength="24">
+          <button id="lookupBtn" class="btn btn--primary" type="submit">Look up</button>
+        </div>
+        <p id="formMessage" class="form-message" role="alert" hidden></p>
+        <div id="formatChoice" class="format-choice" hidden></div>
+      </form>
+      <p class="muted small">Spaces and dashes are fine. Camera scanning is added in the next phase. <a href="diag.html">Connection checks</a></p>
     </section>
+
+    <!-- Result view is built by js/app.js -->
+    <div id="result" hidden></div>
   </main>
 
   <footer class="app-footer">
     <span class="attribution"><small>Data from <a href="https://world.openfoodfacts.org/" rel="noopener">Open Food Facts</a> (ODbL) and <a href="https://fdc.nal.usda.gov/" rel="noopener">USDA FoodData Central</a>.</small></span>
-    <small>v0.1</small>
+    <small id="appVersion">v0.2</small>
   </footer>
 
   <script src="js/pwa.js"></script>
+  <script src="js/upc.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>
