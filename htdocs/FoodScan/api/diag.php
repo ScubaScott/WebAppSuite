@@ -74,7 +74,7 @@ function fs_check_env() {
         'config_present' => is_file(__DIR__ . '/config.php'),
         'usda_key_set' => fs_usda_key() !== '',
         'off_contact_set' => fs_off_contact() !== 'OWNER_EMAIL',
-        'multi_curl' => function_exists('curl_multi_init'),
+        'multi_curl' => fs_multi_available(),
     ];
     $ok = $curlLoaded && $writable;
     $problems = [];
@@ -82,6 +82,7 @@ function fs_check_env() {
     if (!$detail['cache_dir_exists']) $problems[] = 'cache/ folder missing';
     elseif (!$writable) $problems[] = 'cache/ not writable';
     $summary = 'PHP ' . PHP_VERSION . ($curlLoaded ? ', cURL ' . $detail['curl_version'] : '')
+        . ', parallel requests ' . ($detail['multi_curl'] ? 'available' : 'unavailable (lookups run one at a time)')
         . ($problems ? ' - ' . implode('; ', $problems) : '');
 
     return [

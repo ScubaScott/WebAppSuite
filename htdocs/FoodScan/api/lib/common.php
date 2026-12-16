@@ -98,23 +98,50 @@ function fs_http_multi(array $requests) {
     return $results;
 }
 
-/** One parallel round of requests without retry. TLS verification stays on. */
+/** Builds one configured cURL handle (TLS verification on). */
+function fs_curl_handle(array $req) {
+    $ch = curl_init($req['url']);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS => 3,
+        CURLOPT_CONNECTTIMEOUT => FS_CONNECT_TIMEOUT,
+        CURLOPT_TIMEOUT => FS_TOTAL_TIMEOUT,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+        CURLOPT_HTTPHEADER => $req['headers'] ?? [],
+        CURLOPT_ENCODING => '',
+    ]);
+    return $ch;
+}
+
+/** Reads the result fields from a finished handle (and the body, which differs between multi and single use). */
+function fs_curl_result($ch, $body) {
+    return [
+        'http' => (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE),
+        'ms' => (int) round(curl_getinfo($ch, CURLINFO_TOTAL_TIME) * 1000),
+        'body' => is_string($body) ? $body : '',
+        'err' => fs_redact(curl_error($ch)),
+        'errno' => curl_errno($ch),
+        'retried' => 0,
+    ];
+}
+
+/** True when this host allows the curl_multi functions (some free hosts disable them). */
+function fs_multi_available() {
+    return function_exists('curl_multi_init') && function_exists('curl_multi_exec')
+        && function_exists('curl_multi_add_handle') && function_exists('curl_multi_select')
+        && function_exists('curl_multi_getcontent') && function_exists('curl_multi_remove_handle')
+        && function_exists('curl_multi_close');
+}
+
+/** One round of requests without retry: in parallel when curl_multi is available, one after another otherwise. */
 function fs_http_multi_once(array $requests) {
+    if (!fs_multi_available()) return fs_http_sequential($requests);
     $mh = curl_multi_init();
     $handles = [];
     foreach ($requests as $key => $req) {
-        $ch = curl_init($req['url']);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS => 3,
-            CURLOPT_CONNECTTIMEOUT => FS_CONNECT_TIMEOUT,
-            CURLOPT_TIMEOUT => FS_TOTAL_TIMEOUT,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_SSL_VERIFYHOST => 2,
-            CURLOPT_HTTPHEADER => $req['headers'] ?? [],
-            CURLOPT_ENCODING => '',
-        ]);
+        $ch = fs_curl_handle($req);
         curl_multi_add_handle($mh, $ch);
         $handles[$key] = $ch;
     }
@@ -126,18 +153,22 @@ function fs_http_multi_once(array $requests) {
 
     $results = [];
     foreach ($handles as $key => $ch) {
-        $body = curl_multi_getcontent($ch);
-        $results[$key] = [
-            'http' => (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE),
-            'ms' => (int) round(curl_getinfo($ch, CURLINFO_TOTAL_TIME) * 1000),
-            'body' => is_string($body) ? $body : '',
-            'err' => fs_redact(curl_error($ch)),
-            'errno' => curl_errno($ch),
-            'retried' => 0,
-        ];
+        $results[$key] = fs_curl_result($ch, curl_multi_getcontent($ch));
         curl_multi_remove_handle($mh, $ch);
         curl_close($ch);
     }
     curl_multi_close($mh);
+    return $results;
+}
+
+/** Fallback for hosts without curl_multi: the same requests, run one at a time with curl_exec. */
+function fs_http_sequential(array $requests) {
+    $results = [];
+    foreach ($requests as $key => $req) {
+        $ch = fs_curl_handle($req);
+        $body = curl_exec($ch);
+        $results[$key] = fs_curl_result($ch, $body === false ? '' : $body);
+        curl_close($ch);
+    }
     return $results;
 }

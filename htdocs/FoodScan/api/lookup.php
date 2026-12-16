@@ -67,5 +67,10 @@ try {
     ]);
 } catch (Throwable $e) {
     // Unexpected failure: still JSON, with no paths or key material.
-    fs_respond(['error' => 'server_error', 'message' => 'Unexpected server error (' . get_class($e) . ').'], 500);
+    // The detail is the exception text with the file name only (no folders) and the key removed.
+    fs_respond([
+        'error' => 'server_error',
+        'message' => 'Unexpected server error (' . get_class($e) . ').',
+        'detail' => fs_redact($e->getMessage()) . ' [' . basename($e->getFile()) . ':' . $e->getLine() . ']',
+    ], 500);
 }
