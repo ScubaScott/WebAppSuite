@@ -4,6 +4,24 @@
 // Queries Open Food Facts and USDA FoodData Central for one barcode and returns each source's result
 // separately (never merged). Only code, format and refresh are accepted; no URL is ever taken from the request.
 
+// Safety net registered before anything else is loaded: a PHP fatal error (including a missing or
+// damaged include file) is returned as JSON naming the file and line instead of a blank page.
+register_shutdown_function(function () {
+    $e = error_get_last();
+    if ($e === null || !in_array($e['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) return;
+    if (!headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+    }
+    $text = str_replace([__DIR__, dirname(__DIR__)], '', (string) $e['message']);   // no server folders in the output
+    echo json_encode([
+        'ok' => false, 'error' => 'php_fatal', 'http' => 500, 'ms' => 0,
+        'summary' => 'PHP fatal error: ' . substr($text, 0, 300) . ' [' . basename($e['file']) . ':' . $e['line'] . ']',
+        'snippet' => '',
+    ], JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+});
+
 require_once __DIR__ . '/lib/common.php';
 require_once __DIR__ . '/lib/lookup_core.php';
 require_once __DIR__ . '/lib/cache.php';
