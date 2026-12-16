@@ -1,0 +1,140 @@
+/* FoodScan styles v0.1: dark theme driven by CSS custom properties, shared by every FoodScan page */
+:root {
+  --bg: #0f1720;
+  --surface: #17212d;
+  --surface-hi: #1f2c3b;
+  --text: #e8eef5;
+  --muted: #9bacbf;
+  --border: rgba(255, 255, 255, 0.10);
+  --accent: #34c38f;
+  --on-accent: #06251a;
+  --danger: #ff6b6b;
+  --warn: #f2b84b;
+  --ok: #34c38f;
+  --radius: 14px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Suite header tokens (see media/suite-header.css) */
+  --hdr-bg: #0b1119;
+  --hdr-fg: #e8eef5;
+  --hdr-muted: #9bacbf;
+  --hdr-accent: #34c38f;
+  --hdr-border: rgba(255, 255, 255, 0.08);
+  --hdr-font: var(--font);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 1rem;              /* 16px minimum body text */
+  line-height: 1.45;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Main column grows to push the footer to the bottom edge (see media/suite-footer.css) */
+.page {
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px 14px 24px;
+  box-sizing: border-box;
+}
+
+h2 { font-size: 1.2rem; margin: 0 0 8px; }
+p { margin: 0 0 12px; }
+a { color: var(--accent); }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  margin-bottom: 14px;
+}
+
+.muted { color: var(--muted); }
+
+/* Buttons: 44px minimum touch target with a visible pressed state */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 10px 18px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-hi);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.1s ease, background-color 0.15s ease;
+}
+.btn:active { transform: scale(0.97); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn--primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+
+/* One diagnostics check: title row, status badge, summary, details */
+.check__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.check__title { font-weight: 700; margin: 0; }
+.check__meta { color: var(--muted); font-size: 0.9rem; margin: 4px 0 0; }
+.check__summary { margin: 8px 0 0; overflow-wrap: anywhere; }
+
+.badge {
+  flex-shrink: 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  background: var(--surface-hi);
+  color: var(--muted);
+}
+.badge--pass { background: rgba(52, 195, 143, 0.16); color: var(--ok); }
+.badge--fail { background: rgba(255, 107, 107, 0.16); color: var(--danger); }
+.badge--run  { background: rgba(242, 184, 75, 0.16); color: var(--warn); }
+
+/* Collapsible response preview */
+.check__more { margin-top: 8px; }
+.check__more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--muted); }
+.snippet {
+  margin: 0;
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Verdict card colored by outcome */
+.verdict { border-left: 4px solid var(--muted); }
+.verdict--go { border-left-color: var(--ok); }
+.verdict--stop { border-left-color: var(--danger); }
+.verdict--alt { border-left-color: var(--warn); }
+.verdict ul { margin: 0; padding-left: 20px; }
+
+.report {
+  width: 100%;
+  min-height: 160px;
+  box-sizing: border-box;
+  padding: 10px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+}
+
+.app-footer { padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px)); }
+.app-footer small { display: block; }
+.app-footer .attribution { display: block; margin-bottom: 4px; }

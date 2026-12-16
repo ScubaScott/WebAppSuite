@@ -1,0 +1,2 @@
+# Serve WebAssembly with the MIME type browsers require for streaming compilation
+AddType application/wasm .wasm
