@@ -9,7 +9,9 @@ This document defines the agent parameters specific to **Plate**, which lives in
 A measuring tool, not a tracker: scan a food UPC, query Open Food Facts (API v3) and USDA FoodData Central in parallel, show both results side by side and log what came back. No stored nutrition data beyond a server file cache and a browser test log.
 
 ### Primary Files
-- `index.html` / `js/app.js` / `js/api.js`: manual barcode entry and the two-source result view; `js/upc.js` holds the pure validation functions; `js/scanner.js` runs the camera and barcode decoder.
+- `index.html` / `js/shell.js` / `js/lookup.js`: the app shell (hash router, bottom navigation, Settings, module registry) and the Lookup module (one search box for barcodes and menu items, camera scan).
+- `js/units.js` / `js/nutrients.js` / `js/food.js` / `js/nutrient-view.js`: unit parsing and conversion, the canonical nutrient list, the Food shape with the portion converter, and the standard nutrient display. Pure modules are tested in `tools/plate-tests/`.
+- `compare.html` / `js/app.js` / `js/api.js`: the POC two-source side-by-side view and the API client; `js/upc.js` holds the pure validation functions; `js/scanner.js` runs the camera and barcode decoder.
 - `api/lookup.php` and `api/lib/` (`gtin`, `nutrients`, `off`, `usda`, `lookup_core`, `cache`, `common`): the lookup endpoint, mappers and file cache.
 - `restaurant.html` / `js/restaurant.js` / `api/restaurant.php`: restaurant menu search and full item detail from the fatsecret Platform API (owner-approved third data source). `api/lib/fatsecret.php` is the client (cached OAuth token), `api/lib/restaurant_search.php` the pure fuzzy matching (search variants, scoring).
 - `diag.html` / `js/diag.js` / `api/diag.php`: Phase 0 connection checks and the routing decision.

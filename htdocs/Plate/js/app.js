@@ -1,9 +1,9 @@
-// Plate scan page (index.html) v0.8: camera scanning, manual barcode entry and the two-source result view.
+// Plate source comparison page (compare.html) v0.9: camera scanning, manual barcode entry and the two-source result view.
 // A typed code is validated and normalized by UPC (js/upc.js), looked up through PlateApi
 // (js/api.js), then shown as a side-by-side nutrient table. All API text is inserted with
 // textContent, never innerHTML, because Open Food Facts text is written by the public.
 
-const APP_VERSION = '0.8';
+const APP_VERSION = '0.9';
 
 (function () {
   'use strict';
@@ -440,7 +440,7 @@ const APP_VERSION = '0.8';
     startLookup('', false);
   });
 
-  // index.html?code=... runs a lookup straight away (handy for testing and bookmarks)
+  // compare.html?code=... runs a lookup straight away (handy for testing and bookmarks)
   const preset = new URLSearchParams(location.search).get('code');
   if (preset) {
     els.input.value = preset;

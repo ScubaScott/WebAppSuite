@@ -1,4 +1,4 @@
-/* Plate styles v0.6: dark theme driven by CSS custom properties, shared by every Plate page */
+/* Plate styles v0.8: dark theme driven by CSS custom properties, shared by every Plate page */
 :root {
   --bg: #0f1720;
   --surface: #17212d;
@@ -281,3 +281,86 @@ a { color: var(--accent); }
 .check-list { list-style: none; margin: 10px 0 0; padding: 0; }
 .check-step { padding: 10px 0; border-top: 1px solid var(--border); }
 code { font-family: var(--mono); font-size: 0.9em; }
+
+/* ---- Nutrient view (js/nutrient-view.js) ------------------------------------------------------------ */
+:root {
+  --macro-protein: #5aa9ff;
+  --macro-carbs_total: #f2b84b;
+  --macro-fat: #ff8f6b;
+  --dv-fill: var(--accent);
+  --dv-over: var(--warn);
+}
+.nv-head .product__name { margin: 2px 0 6px; }
+.nv-source { display: inline-block; font-size: 0.85rem; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; }
+
+/* Portion converter: amount box and unit chips */
+.nv-amount { width: 100%; flex: none; font-size: 1.2rem; font-weight: 600; letter-spacing: normal; }
+.nv-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.nv-chip {
+  min-height: 44px; min-width: 44px; padding: 8px 14px; border-radius: 999px; font: inherit; font-size: 0.95rem;
+  background: var(--surface-hi); color: var(--text); border: 1px solid var(--border); cursor: pointer;
+}
+.nv-chip:active { transform: scale(0.97); }
+.nv-chip.is-selected { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; }
+.nv-chip.is-unavailable { opacity: 0.45; }
+.nv-how { margin: 10px 0 0; font-size: 0.9rem; }
+.nv-how--estimate { color: var(--warn); }
+.nv-reason { margin: 8px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--surface-hi); font-size: 0.9rem; }
+
+/* Key facts */
+.nv-cal { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.nv-cal__value { font-size: 2.6rem; font-weight: 800; line-height: 1; }
+.nv-cal__unit { color: var(--muted); }
+.nv-cal__missing { color: var(--muted); font-size: 0.9rem; }
+.nv-split { margin-top: 12px; }
+.nv-split__bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--surface-hi); }
+.nv-split__seg { display: block; width: var(--w, 0); }
+.nv-split__seg--protein { background: var(--macro-protein); }
+.nv-split__seg--carbs_total { background: var(--macro-carbs_total); }
+.nv-split__seg--fat { background: var(--macro-fat); }
+.nv-split__text { margin: 6px 0 0; font-size: 0.85rem; }
+.nv-macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.nv-macro { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 10px; background: var(--surface-hi); border-top: 3px solid var(--border); }
+.nv-macro--protein { border-top-color: var(--macro-protein); }
+.nv-macro--carbs_total { border-top-color: var(--macro-carbs_total); }
+.nv-macro--fat { border-top-color: var(--macro-fat); }
+.nv-macro__value { font-size: 1.25rem; font-weight: 700; }
+.nv-macro__label { color: var(--muted); font-size: 0.9rem; }
+.nv-macro__pct { color: var(--muted); font-size: 0.8rem; }
+.nv-keyrows { margin-top: 10px; }
+
+/* Rows with a Daily Value bar */
+.nv-row { display: grid; grid-template-columns: 1fr auto auto; column-gap: 10px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--border); }
+.nv-row:first-child { border-top: 0; }
+.nv-row__value { font-weight: 600; text-align: right; }
+.nv-row__pct { min-width: 3em; text-align: right; color: var(--muted); font-size: 0.9rem; }
+.nv-row--missing .nv-row__label, .nv-row--missing .nv-row__value { color: var(--muted); font-weight: 400; }
+.nv-bar { grid-column: 1 / -1; display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: var(--surface-hi); overflow: hidden; }
+.nv-bar__fill { display: block; height: 100%; width: var(--w, 0); background: var(--dv-fill); }
+.nv-bar--over .nv-bar__fill { background: var(--dv-over); }
+
+/* Collapsible sections */
+.nv-section { padding: 0 14px; }
+.nv-section__title { display: flex; align-items: center; min-height: 44px; font-weight: 700; font-size: 1.05rem; cursor: pointer; list-style: none; }
+.nv-section__title::-webkit-details-marker { display: none; }
+.nv-section__title::after { content: "+"; margin-left: auto; color: var(--muted); font-size: 1.3rem; }
+.nv-section[open] > .nv-section__title::after { content: "\2212"; }
+.nv-section__body { padding-bottom: 8px; }
+.nv-foot { margin-bottom: 14px; }
+
+/* ---- Shell: bottom navigation and Lookup extras (js/shell.js, js/lookup.js) ---------------------------- */
+.bottom-nav {
+  position: sticky; bottom: 0; z-index: 5; display: flex; background: var(--hdr-bg); border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.bottom-nav__item {
+  flex: 1; display: flex; align-items: center; justify-content: center; min-height: 52px; color: var(--muted);
+  text-decoration: none; font-weight: 600; border-top: 3px solid transparent;
+}
+.bottom-nav__item.is-active { color: var(--accent); border-top-color: var(--accent); }
+.module[hidden] { display: none; }
+.btn--block { display: flex; width: 100%; box-sizing: border-box; margin-top: 8px; }
+.lookup-sources { margin: 0 0 12px; }
+.lookup-detail .brand-line { margin-bottom: 0; }
+.card > .btn--scan { margin-top: 12px; }
+.lookup-detail > .btn { margin-bottom: 12px; }
