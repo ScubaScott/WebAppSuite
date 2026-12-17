@@ -4,3 +4,4 @@ tools/*
 htdocs/Plate/api/config.php
 htdocs/Plate/cache/*.json
 htdocs/Plate/cache/*.tmp
+.github/scripts/node_modules/

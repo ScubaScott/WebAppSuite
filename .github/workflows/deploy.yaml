@@ -5,6 +5,14 @@ on:
     branches:
       - '**'   # every branch; main goes to the site root, all others to /dev/
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "deploy: upload what changed. verify: download every file, compare with the repository and repair differences."
+        type: choice
+        options:
+          - deploy
+          - verify
+        default: deploy
 
 # One deploy at a time per target, so two uploads never write the same server folder together
 concurrency:
@@ -15,6 +23,7 @@ jobs:
   web-deploy:
     name: 🎉 Deploy
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
     - name: 🚚 Get latest code
       uses: actions/checkout@v6 # Upgraded to v6 for Node 24 support
@@ -24,23 +33,29 @@ jobs:
       id: set-dir
       run: |
         if [ "${{ github.ref_name }}" = "main" ]; then
-          echo "target_dir=./htdocs/" >> $GITHUB_OUTPUT
+          echo "target_dir=htdocs/" >> $GITHUB_OUTPUT
         else
-          echo "target_dir=./htdocs/dev/" >> $GITHUB_OUTPUT
+          echo "target_dir=htdocs/dev/" >> $GITHUB_OUTPUT
         fi
 
-    - name: 🚀 Sync files via FTP
-      uses: SamKirkland/FTP-Deploy-Action@v4.4.0 # Upgraded to v4.4.0 for Node 24 support
+    - name: 🟢 Set up Node
+      uses: actions/setup-node@v4
       with:
-        server: ${{ secrets.FTP_SERVER }}
-        username: ${{ secrets.FTP_USERNAME }}
-        password: ${{ secrets.FTP_PASSWORD }}
-        local-dir: ./htdocs/                  
-        server-dir: ${{ steps.set-dir.outputs.target_dir }} # 👈 Dynamically injected
-        # Never upload the API config (it holds the server's real DB credentials). The exclude list
-        # replaces the action's defaults, so the default entries are repeated here.
-        exclude: |
-          **/.git*
-          **/.git*/**
-          **/node_modules/**
-          api/config.php
+        node-version: 22
+
+    - name: 📦 Install deploy tooling
+      run: npm ci --no-audit --no-fund --prefix .github/scripts
+
+    # Uploads each changed file under a temporary name, renames it, downloads it again and compares SHA-256 with the
+    # repository copy; mismatches are re-uploaded (reconnecting when the host drops the connection) and the job fails if
+    # any file is still wrong. Details are in .github/scripts/ftp-deploy.mjs. The API config (api/config.php) is never uploaded.
+    - name: 🚀 Upload and verify files via FTP
+      run: node .github/scripts/ftp-deploy.mjs
+      env:
+        FTP_SERVER: ${{ secrets.FTP_SERVER }}
+        FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+        FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        FTP_SECURE: ${{ vars.FTP_SECURE }}
+        TARGET_DIR: ${{ steps.set-dir.outputs.target_dir }}
+        LOCAL_DIR: htdocs
+        MODE: ${{ github.event.inputs.mode || 'deploy' }}

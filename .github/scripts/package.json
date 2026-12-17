@@ -1,0 +1,9 @@
+{
+  "name": "webappsuite-deploy-tools",
+  "private": true,
+  "description": "Tooling for the GitHub Actions FTP deploy; never deployed (the workflow publishes only htdocs/).",
+  "type": "module",
+  "dependencies": {
+    "basic-ftp": "6.2.6"
+  }
+}

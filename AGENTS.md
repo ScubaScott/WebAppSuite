@@ -73,6 +73,13 @@ When modifying any specific sub-app, always refer to and follow both this root `
 
 ---
 
-## 4. Suite-wide Follow-ups (not started)
+## 4. Deploy Integrity (whole suite)
 
-- **Deploy integrity check**: the FTP deploy uploads only changed files, so a file damaged or missing on the server (seen with `off.php`, `gtin.php` and `survey-list.js` on InfinityFree) is never repaired by a redeploy and fails at runtime with confusing errors. Add a suite-level check that compares the size or hash of every deployed file with a manifest produced by the deploy, reports mismatches, and ideally repairs them. It belongs to the whole suite, not to one app. The FTP issue is considered resolved for now.
+The free host drops FTP connections and has left truncated or empty files on the server (seen with `off.php`, `gtin.php` and `survey-list.js`). The old sync action uploaded only changed files and never re-checked them, so a damaged file stayed damaged. `.github/workflows/deploy.yaml` now runs `.github/scripts/ftp-deploy.mjs` (Node with `basic-ftp`, installed by the workflow; never deployed):
+
+- **Upload:** each file goes up under a temporary name and is renamed when complete. The host dropping the connection triggers an automatic reconnect and retry.
+- **Proof:** every uploaded file is downloaded again and its SHA-256 compared with the repository copy; mismatches are re-uploaded (3 rounds). The job fails (red) and names the files if any is still wrong.
+- **What gets uploaded:** files that are missing, differ in size from the server copy, or differ from the hash recorded in `.htdeploy-manifest.json` on the server (written only for verified files; the `.ht` name keeps the web server from serving it). The first run after this change uploads everything.
+- **Full check:** Actions > Deploy > Run workflow > mode `verify` downloads every file, compares it and repairs differences. Use it after manual FTP transfers or when something misbehaves. Same-size corruption is only found by this mode.
+- **Never uploaded:** `.git*` files, `node_modules`, `api/config.php`. Nothing is ever deleted on the server.
+- Branch pushes other than `main` deploy to `/dev/`, so changes to the deploy tooling can be tried there first. Optional repository variable `FTP_SECURE` (`true` or `implicit`) turns on FTPS. The old `.ftp-deploy-sync-state.json` on the server is no longer used and can be deleted.
