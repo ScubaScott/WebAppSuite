@@ -1,8 +1,8 @@
 <?php
 // FoodScan shared server helpers: configuration, key redaction, JSON output, parallel HTTP.
-// Included by diag.php and lookup.php. Nothing here prints the USDA key.
+// Included by diag.php, lookup.php and restaurant.php. Nothing here prints the USDA key or FatSecret credentials.
 
-const FS_VERSION = '0.2';
+const FS_VERSION = '0.3';
 const FS_CONNECT_TIMEOUT = 4;     // seconds to open a connection
 const FS_TOTAL_TIMEOUT = 10;      // seconds for one request in total
 const CURLE_TIMEOUT = 28;         // curl error number for "operation timed out"
@@ -36,12 +36,24 @@ function fs_off_user_agent() {
     return 'FoodScanPOC/0.1 (' . fs_off_contact() . ')';
 }
 
-/** Removes the USDA key (plain and URL-encoded) from any text before it is returned or stored. */
+/**
+ * Registers a secret value (FatSecret client secret or access token) so fs_redact removes it from any
+ * text. Returns the list of registered secrets when called without an argument.
+ */
+function fs_secrets($add = null) {
+    static $list = [];
+    if ($add !== null && (string) $add !== '' && !in_array((string) $add, $list, true)) $list[] = (string) $add;
+    return $list;
+}
+
+/** Removes every known secret (USDA key, FatSecret secret and token; plain and URL-encoded) from text before it is returned or stored. */
 function fs_redact($text) {
-    $key = fs_usda_key();
     $text = (string) $text;
-    if ($key !== '') {
-        $text = str_replace([$key, rawurlencode($key), urlencode($key)], '[key hidden]', $text);
+    $secrets = fs_secrets();
+    $key = fs_usda_key();
+    if ($key !== '') $secrets[] = $key;
+    foreach ($secrets as $secret) {
+        $text = str_replace([$secret, rawurlencode($secret), urlencode($secret)], '[key hidden]', $text);
     }
     return $text;
 }
@@ -112,6 +124,12 @@ function fs_curl_handle(array $req) {
         CURLOPT_HTTPHEADER => $req['headers'] ?? [],
         CURLOPT_ENCODING => '',
     ]);
+    // Optional POST body (token requests) and HTTP Basic credentials
+    if (isset($req['post'])) {
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $req['post']);
+    }
+    if (isset($req['userpwd'])) curl_setopt($ch, CURLOPT_USERPWD, $req['userpwd']);
     return $ch;
 }
 

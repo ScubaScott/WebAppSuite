@@ -11,10 +11,11 @@ A measuring tool, not a tracker: scan a food UPC, query Open Food Facts (API v3)
 ### Primary Files
 - `index.html` / `js/app.js` / `js/api.js`: manual barcode entry and the two-source result view; `js/upc.js` holds the pure validation functions; `js/scanner.js` runs the camera and barcode decoder.
 - `api/lookup.php` and `api/lib/` (`gtin`, `nutrients`, `off`, `usda`, `lookup_core`, `cache`, `common`): the lookup endpoint, mappers and file cache.
+- `restaurant.html` / `js/restaurant.js` / `api/restaurant.php`: restaurant menu search and full item detail from the fatsecret Platform API (owner-approved third data source). `api/lib/fatsecret.php` is the client (cached OAuth token), `api/lib/restaurant_search.php` the pure fuzzy matching (search variants, scoring).
 - `diag.html` / `js/diag.js` / `api/diag.php`: Phase 0 connection checks and the routing decision.
 - `app.css`: all styling via CSS custom properties.
 - `sw.js` / `manifest.webmanifest` / `js/pwa.js`: FoodScan's own PWA (scope `FoodScan/`). The root `sw.js` ignores `/FoodScan/` paths.
-- `api/config.php`: real USDA key, git-ignored, uploaded by hand. `api/config.sample.php` is the committed template.
+- `api/config.php`: real USDA key and fatsecret client ID/secret, git-ignored, uploaded by hand. `api/config.sample.php` is the committed template.
 - `vendor/`: self-hosted `barcode-detector` ponyfill and `zxing_reader.wasm` (version recorded in `README.md`).
 - Tests and saved API fixtures live in `tools/foodscan-tests/` (never deployed).
 
@@ -23,7 +24,8 @@ A measuring tool, not a tracker: scan a food UPC, query Open Food Facts (API v3)
 ## 2. Rules
 
 - Build phases and review stops follow `docs/SPEC.md` section 12. Do not continue past a review point without the owner's results.
-- Never put the USDA key in JS, responses, logs or git. Strip it from any error text.
+- Never put the USDA key or the fatsecret client secret/token in JS, responses, logs or git. Strip them from any error text (`fs_secrets()` / `fs_redact()`). fatsecret tokens are issued only to registered IP addresses; do not add a third-party proxy to get around that.
+- Do not store fatsecret search or item data on the server; only the access token is cached.
 - Never invent nutrition data or fixtures; fixtures are saved real responses.
 - Ask before adding a dependency, another data source, or anything the spec marks out of scope.
 - InfinityFree puts a JavaScript challenge (`aes.js`) in front of every URL: test the deployed API from a browser, never curl. The service worker must never cache a response containing `aes.js`.

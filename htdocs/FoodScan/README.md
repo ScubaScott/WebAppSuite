@@ -1,6 +1,6 @@
 # FoodScan POC
 
-Scans a food UPC and compares Open Food Facts (OFF) with USDA FoodData Central. Requirements are in [docs/SPEC.md](docs/SPEC.md). **Current build: Phase 2**: connection checks (`diag.html`), camera scanning, manual barcode lookup and the two-source result view (`index.html`). The test log, coverage report and CSV export come in the next phase.
+Scans a food UPC and compares Open Food Facts (OFF) with USDA FoodData Central. Requirements are in [docs/SPEC.md](docs/SPEC.md). **Current build: Phase 2 plus restaurant search**: connection checks (`diag.html`), camera scanning, manual barcode lookup and the two-source result view (`index.html`), and fatsecret restaurant menu search (`restaurant.html`). The test log, coverage report and CSV export come in the next phase.
 
 ## Deploy to InfinityFree
 
@@ -44,6 +44,24 @@ Open questions to settle with the real 50-item test: Open Food Facts calls its `
 - If permission is denied, no camera exists, or the camera is busy, the card says how to fix it and typing the number keeps working.
 - A UPC-A barcode is often read as a 13-digit EAN-13 with a leading zero (and a UPC-E may come back expanded); the page treats those as the same product and shows the 12-digit UPC-A.
 - Tested with a fake camera in headless Chrome (all four formats, permission denied, no camera, camera busy, page hidden, cancel, scan next, torch). Real phones are the remaining test: scan a UPC-A and an EAN-13 on each phone.
+
+## Restaurant search (fatsecret Platform)
+
+`restaurant.html` searches restaurant and brand menu items by name ("mcdonalds quarter pounder", "subway italian") and shows **every serving and every field** fatsecret returns for the chosen item, plus its raw JSON. It is separate from barcode lookups and uses its own data source: the **fatsecret Platform API** (US dataset). `api/restaurant.php` accepts `q` (+ `type=all` for generic foods too), `id` and `check`.
+
+**One-time setup**
+1. Create a free key at <https://platform.fatsecret.com/> (Basic edition: 5,000 calls a day, US data, attribution required).
+2. In the key's settings, **register the IP address the website calls from**. fatsecret issues tokens only to registered IPs. The server's outbound IP is not the same as the site's address: run the **Connection check** on `restaurant.html` once. If the IP is not registered, fatsecret's own error message names the IP it saw (for example `Invalid IP address detected: '1.2.3.4'`); register that one. Free hosting can change its outbound IP, so a "token request failed" error later usually means the IP changed.
+3. Add the Client ID and Client Secret to `api/config.php` (see `config.sample.php`: `FOODSCAN_FATSECRET_CLIENT_ID`, `FOODSCAN_FATSECRET_CLIENT_SECRET`, `FOODSCAN_FATSECRET_SCOPE` = `basic`). The secret stays server-side and is stripped from every message.
+4. Open `restaurant.html` and press **Run check**. It reports the token, a brand search, whether the chain name is part of fatsecret's searched text, and whether fatsecret forgives a misspelled item word.
+
+**How the fuzzy search works.** fatsecret's own autocomplete is a Premier feature, so the matching is done here:
+- The typed text becomes up to four searches: as typed; with the chain spelled the way fatsecret stores it (`mcdonalds` becomes `mcdonald's`, and a misspelled chain such as `subwya` is corrected from a list of common chains); without the first word (in case the chain name is not part of the searched text); and the first word alone (the chain's whole menu). Searches stop early once eight close matches are found.
+- Every returned item is scored against the typed words (brand and item name together): plural and possessive endings, a typed word start (`quar`), one or two wrong letters, swapped neighbouring letters, and `cheese burger` against `Cheeseburger` all count. Items covering fewer than 60% of the typed words are dropped; items from another chain that still match well are listed last and tagged **partial match**.
+- Results are grouped by restaurant. "With cheese", "double", "spicy" and so on appear as separate menu items because fatsecret stores each as its own item. **The "How this search ran" line shows what each search returned.**
+- A misspelled **item** word (not the chain) is only found if fatsecret's search forgives it; the connection check reports whether it does.
+
+Notes: the token is cached in `cache/fatsecret-token.json` (denied to web access, git-ignored). Search results and item data are **not** stored. Rate limit: 20 restaurant requests a minute per visitor. Units shown beside each value are the ones in fatsecret's documentation (calories kcal; fats, carbohydrate, fiber, sugar, protein g; cholesterol, sodium, potassium mg) and the vitamin and mineral units should be confirmed against the first real responses. Restaurant data is credited with the required "powered by fatsecret" link in the page footer.
 
 ## Versions
 

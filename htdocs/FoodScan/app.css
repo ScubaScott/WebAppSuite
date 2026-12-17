@@ -1,4 +1,4 @@
-/* FoodScan styles v0.4: dark theme driven by CSS custom properties, shared by every FoodScan page */
+/* FoodScan styles v0.5: dark theme driven by CSS custom properties, shared by every FoodScan page */
 :root {
   --bg: #0f1720;
   --surface: #17212d;
@@ -235,3 +235,49 @@ a { color: var(--accent); }
   pointer-events: none;
 }
 .scan-status { margin: 10px 0 0; min-height: 1.4em; }
+
+/* ---- Restaurant page ---- */
+.text-input--words { letter-spacing: normal; font-size: 1rem; }
+/* Checkbox row: whole row is the 44px touch target */
+.check-row { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 6px; color: var(--muted); font-size: 0.95rem; cursor: pointer; }
+.check-row input { width: 22px; height: 22px; flex-shrink: 0; accent-color: var(--accent); }
+.btn--chip { min-height: 44px; padding: 8px 14px; border-radius: 999px; font-weight: 500; font-size: 0.95rem; }
+.examples { margin-top: 10px; }
+
+.brand-group { margin-top: 14px; }
+.brand-group__name { margin: 0 0 6px; color: var(--accent); }
+.item-list { list-style: none; margin: 0; padding: 0; }
+.item-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-hi);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.item-btn:active { transform: scale(0.99); }
+.item-btn__name { font-weight: 600; overflow-wrap: anywhere; }
+.item-btn__meta { color: var(--muted); font-size: 0.9rem; }
+
+.report-list { margin: 8px 0 0; padding-left: 20px; font-size: 0.9rem; color: var(--muted); overflow-wrap: anywhere; }
+.brand-line { margin: 0 0 2px; }
+
+.serving { margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; padding: 0 10px 8px; }
+.serving summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
+.num--missing { color: var(--muted); font-style: italic; }
+.other-table th { width: 42%; }
+.other-table .val { overflow-wrap: anywhere; }
+
+.check-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.check-step { padding: 10px 0; border-top: 1px solid var(--border); }
+code { font-family: var(--mono); font-size: 0.9em; }
