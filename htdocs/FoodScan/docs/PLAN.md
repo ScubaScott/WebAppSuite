@@ -1,6 +1,6 @@
-# MyPlate: Project Plan and Working Agreement
+# Plate: Project Plan and Working Agreement
 
-**Name:** MyPlate is the display name (titles, header, manifest, launcher card). The folder, URL path (`/FoodScan/`) and service worker scope stay `FoodScan`, so installed copies and deploy paths are unaffected. Note: "MyPlate" is also the name of a USDA dietary-guidance program; the owner chose the name, and it should not use USDA branding or imply endorsement.
+**Name:** Plate is the display name (titles, header, manifest, launcher card). The folder, URL path (`/FoodScan/`) and service worker scope stay `FoodScan`, so installed copies and deploy paths are unaffected.
 
 **Status:** draft for owner review (2026-12-17)
 **Replaces:** the Phase 3 part of `SPEC.md`. `SPEC.md` stays as the record of the proof of concept (POC) and as the reference for data-source details (its sections 6 to 8).
@@ -137,14 +137,14 @@ Resolve each before the milestone named.
 | Servings | Cooked versus raw weight for recipes. | M4 |
 | Daily values | Use FDA adult labeling values. Confirm. | M1 |
 | Privacy | Health data is stored per user; users need export and delete-all. | M2 |
-| Name | Decided: MyPlate (display name only). Revisit the folder name only if the owner asks. | done |
+| Name | Decided: Plate (display name only). Revisit the folder name only if the owner asks. | done |
 
 ## 10. M1 spec: Foundation and Lookup (draft for owner approval)
 
-**Goal:** one MyPlate app shell with Settings, a single Lookup module, the standard nutrient display and the portion converter. Still no accounts, no storage and no logging (those start in M2 and M3). The POC's owner-level `config.php` keys keep working unchanged.
+**Goal:** one Plate app shell with Settings, a single Lookup module, the standard nutrient display and the portion converter. Still no accounts, no storage and no logging (those start in M2 and M3). The POC's owner-level `config.php` keys keep working unchanged.
 
 **Order of work** (each step is tested before the next):
-1. **Rename.** Display name MyPlate in `index.html`, `restaurant.html`, `diag.html` titles and headers, `manifest.webmanifest`, and the launcher card in `htdocs/index.html`. Folder, URL and SW scope unchanged. Bump versions.
+1. **Rename.** Display name Plate in `index.html`, `restaurant.html`, `diag.html` titles and headers, `manifest.webmanifest`, and the launcher card in `htdocs/index.html`. Folder, URL and SW scope unchanged. Bump versions.
 2. **Portion survey.** Show the portion fields each source returns (section 9, "Portion data") for a handful of real items, including Coke, Doritos and a restaurant item, using live responses. Result is written into this file before the converter is built. No fixtures are invented; any saved response is a real one.
 3. **Pure modules with tests** in `tools/foodscan-tests/`:
    - `js/units.js`: unit table, text parsing, base-unit conversion, density rules (section 5.3).

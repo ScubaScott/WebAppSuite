@@ -1,6 +1,6 @@
-# MyPlate (folder: FoodScan) - Sub-Application AI Agent Guidelines
+# Plate (folder: FoodScan) - Sub-Application AI Agent Guidelines
 
-This document defines the agent parameters specific to **MyPlate**, which lives in `htdocs/FoodScan/`. The folder, URL path and service worker scope keep the name FoodScan (renaming them would reset installed copies); MyPlate is the display name in titles, headers, the manifest and the launcher card. The code is currently the proof of concept. Follow it together with the root `AGENTS.md`. The governing plan is `docs/PLAN.md` (modules, data model, milestones, working agreement); `docs/SPEC.md` is the record of the completed POC and the reference for data-source details. If a live API response differs from the spec, trust the response, update the mapper, and note it in `README.md`.
+This document defines the agent parameters specific to **Plate**, which lives in `htdocs/FoodScan/`. The folder, URL path and service worker scope keep the name FoodScan (renaming them would reset installed copies); Plate is the display name in titles, headers, the manifest and the launcher card. The code is currently the proof of concept. Follow it together with the root `AGENTS.md`. The governing plan is `docs/PLAN.md` (modules, data model, milestones, working agreement); `docs/SPEC.md` is the record of the completed POC and the reference for data-source details. If a live API response differs from the spec, trust the response, update the mapper, and note it in `README.md`.
 
 ---
 

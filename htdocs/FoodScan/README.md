@@ -1,6 +1,6 @@
-# MyPlate (FoodScan folder)
+# Plate (FoodScan folder)
 
-MyPlate is the display name. The folder, URL path and service worker scope stay `FoodScan`. The code below is the proof of concept.
+Plate is the display name. The folder, URL path and service worker scope stay `FoodScan`. The code below is the proof of concept.
 
 Scans a food UPC and compares Open Food Facts (OFF) with USDA FoodData Central. The POC is complete; the plan for what comes next is in [docs/PLAN.md](docs/PLAN.md), and the POC requirements are in [docs/SPEC.md](docs/SPEC.md). **Current build: Phase 2 plus restaurant search**: connection checks (`diag.html`), camera scanning, manual barcode lookup and the two-source result view (`index.html`), and fatsecret restaurant menu search (`restaurant.html`). The old Phase 3 (test log, coverage report, CSV export) is superseded by the plan.
 

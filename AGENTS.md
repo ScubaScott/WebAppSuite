@@ -62,7 +62,7 @@ Each sub-application folder under `htdocs/` contains its own dedicated `AGENTS.m
 | `htdocs/Dominoes/` | Dominoes Score Keeper | `htdocs/Dominoes/AGENTS.md` | Low-score-wins domino rounds, 0\|0 blank value, line chart, camera pip scanner |
 | `htdocs/DriverScore/` | DriveScore Pro | `htdocs/DriverScore/AGENTS.md` | Telematics tracking, accelerometer/turn penalties, vehicle garage |
 | `htdocs/FarkleScore/` | Farkle 10,000 | `htdocs/FarkleScore/AGENTS.md` | 10k dice scoring, combo calculations, multi-player standings |
-| `htdocs/FoodScan/` | MyPlate (folder keeps the FoodScan name) | `htdocs/FoodScan/AGENTS.md` | Food lookup (UPC scan, restaurant menus), daily log, recipes, goals; Open Food Facts, USDA and fatsecret; own service worker; governed by `docs/PLAN.md` |
+| `htdocs/FoodScan/` | Plate (folder keeps the FoodScan name) | `htdocs/FoodScan/AGENTS.md` | Food lookup (UPC scan, restaurant menus), daily log, recipes, goals; Open Food Facts, USDA and fatsecret; own service worker; governed by `docs/PLAN.md` |
 | `htdocs/HarleyVinDecoder/` | Harley VIN Decoder | `htdocs/HarleyVinDecoder/AGENTS.md` | 17-digit VIN parsing, checksum validation, OCR image preprocessing |
 | `htdocs/cycle/` | Cycle Tracker | `htdocs/cycle/AGENTS.md` | Private local-first cycle tracker, predictions with uncertainty, stats, special group restricted |
 | `htdocs/QueenCount/` | QueenCount | `htdocs/QueenCount/AGENTS.md` | Head count guessing game, $1 pot, closest guess wins, IndexedDB history |
