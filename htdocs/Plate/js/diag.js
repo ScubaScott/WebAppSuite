@@ -4,7 +4,7 @@
 // Checks 1-3 call api/diag.php (server side); checks 4-6 run in this browser.
 // All text from servers is inserted with textContent, never innerHTML.
 
-const APP_VERSION = '0.2';
+const APP_VERSION = '0.3';
 
 (function () {
   'use strict';
