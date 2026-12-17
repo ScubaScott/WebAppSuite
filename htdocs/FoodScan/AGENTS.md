@@ -1,6 +1,6 @@
-# FoodScan - Sub-Application AI Agent Guidelines
+# MyPlate (folder: FoodScan) - Sub-Application AI Agent Guidelines
 
-This document defines the agent parameters specific to the **FoodScan** proof of concept under `htdocs/FoodScan/`. Follow it together with the root `AGENTS.md`. The full requirements are in `docs/SPEC.md`; if a live API response differs from the spec, trust the response, update the mapper, and note it in `README.md`.
+This document defines the agent parameters specific to **MyPlate**, which lives in `htdocs/FoodScan/`. The folder, URL path and service worker scope keep the name FoodScan (renaming them would reset installed copies); MyPlate is the display name in titles, headers, the manifest and the launcher card. The code is currently the proof of concept. Follow it together with the root `AGENTS.md`. The governing plan is `docs/PLAN.md` (modules, data model, milestones, working agreement); `docs/SPEC.md` is the record of the completed POC and the reference for data-source details. If a live API response differs from the spec, trust the response, update the mapper, and note it in `README.md`.
 
 ---
 
@@ -23,7 +23,9 @@ A measuring tool, not a tracker: scan a food UPC, query Open Food Facts (API v3)
 
 ## 2. Rules
 
-- Build phases and review stops follow `docs/SPEC.md` section 12. Do not continue past a review point without the owner's results.
+- Milestones and review stops follow `docs/PLAN.md` section 6. Do not continue past a review point without the owner's go-ahead.
+- Data rules: never mirror or store source data (OFF, USDA, fatsecret) as a food database; every lookup is fresh. A log entry or recipe ingredient stores a snapshot of what the user chose (name, amount, all nutrients, source, source id, fetch time), and snapshots are never used as lookup results. Store only the user's own data.
+- Per-user API keys (from M2) live encrypted on the server, are write-only in the browser, and are never kept in browser storage.
 - Never put the USDA key or the fatsecret client secret/token in JS, responses, logs or git. Strip them from any error text (`fs_secrets()` / `fs_redact()`). fatsecret tokens are issued only to registered IP addresses; do not add a third-party proxy to get around that.
 - Do not store fatsecret search or item data on the server; only the access token is cached.
 - Never invent nutrition data or fixtures; fixtures are saved real responses.

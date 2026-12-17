@@ -1,5 +1,7 @@
 # FoodScan POC: Technical Spec
 
+> **POC complete** (Phases 0 to 2 plus restaurant search). Phase 3 is superseded by [PLAN.md](PLAN.md), which governs future work. This file remains the reference for data-source details (sections 6 to 8).
+
 **Version:** 0.1 (2026-12-16)
 **Audience:** AI coding agent (Antigravity), reviewed by the project owner
 **Deploys to:** `htdocs/FoodScan/` on InfinityFree free hosting
