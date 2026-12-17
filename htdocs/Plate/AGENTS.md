@@ -11,6 +11,7 @@ A measuring tool, not a tracker: scan a food UPC, query Open Food Facts (API v3)
 ### Primary Files
 - `index.html` / `js/shell.js` / `js/lookup.js`: the app shell (hash router, bottom navigation, Settings, module registry) and the Lookup module (one search box for barcodes and menu items, camera scan).
 - `js/units.js` / `js/nutrients.js` / `js/food.js` / `js/nutrient-view.js`: unit parsing and conversion, the canonical nutrient list, the Food shape with the portion converter, and the standard nutrient display. Pure modules are tested in `tools/plate-tests/`.
+- `debug.html` / `js/survey.js` / `js/survey-list.js`: hidden developer tools (portion survey); reached by tapping the version line in Settings five times.
 - `compare.html` / `js/app.js` / `js/api.js`: the POC two-source side-by-side view and the API client; `js/upc.js` holds the pure validation functions; `js/scanner.js` runs the camera and barcode decoder.
 - `api/lookup.php` and `api/lib/` (`gtin`, `nutrients`, `off`, `usda`, `lookup_core`, `cache`, `common`): the lookup endpoint, mappers and file cache.
 - `restaurant.html` / `js/restaurant.js` / `api/restaurant.php`: restaurant menu search and full item detail from the fatsecret Platform API (owner-approved third data source). `api/lib/fatsecret.php` is the client (cached OAuth token), `api/lib/restaurant_search.php` the pure fuzzy matching (search variants, scoring).

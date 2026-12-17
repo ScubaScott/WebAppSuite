@@ -70,3 +70,9 @@ Each sub-application folder under `htdocs/` contains its own dedicated `AGENTS.m
 | `htdocs/Toys/` | Toys Lovense Controller | `htdocs/Toys/AGENTS.md` | Bluetooth remote, multi-toy vibration manager, special group restricted |
 
 When modifying any specific sub-app, always refer to and follow both this root `AGENTS.md` and the app-specific `AGENTS.md`.
+
+---
+
+## 4. Suite-wide Follow-ups (not started)
+
+- **Deploy integrity check**: the FTP deploy uploads only changed files, so a file damaged or missing on the server (seen with `off.php`, `gtin.php` and `survey-list.js` on InfinityFree) is never repaired by a redeploy and fails at runtime with confusing errors. Add a suite-level check that compares the size or hash of every deployed file with a manifest produced by the deploy, reports mismatches, and ideally repairs them. It belongs to the whole suite, not to one app. The FTP issue is considered resolved for now.

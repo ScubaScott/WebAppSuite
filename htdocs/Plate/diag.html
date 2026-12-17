@@ -37,19 +37,6 @@
     <!-- One card per check is created by js/diag.js -->
     <div id="checks"></div>
 
-    <section class="card">
-      <h2>Portion survey</h2>
-      <p class="muted">Shows the serving data each source really returns, so unit conversion can be designed from facts. One per line (up to 15): a barcode, a restaurant item such as a chain and item name, or <code>id 12345</code> for one specific fatsecret item. Items added with <strong>Add to survey</strong> on the scan and restaurant pages appear here; text after # is just a label.</p>
-      <textarea id="surveyInput" class="report" spellcheck="false" aria-label="Barcodes or menu items, one per line"></textarea>
-      <div class="btn-row">
-        <button id="surveyRunBtn" class="btn btn--primary" type="button">Run survey</button>
-        <button id="surveyCopyBtn" class="btn" type="button" disabled>Copy report</button>
-        <button id="surveyClearBtn" class="btn" type="button">Clear list</button>
-      </div>
-      <p id="surveyStatus" class="muted small" aria-live="polite"></p>
-      <textarea id="surveyOut" class="report" readonly aria-label="Survey report"></textarea>
-    </section>
-
     <section id="verdict" class="card verdict" hidden aria-live="polite">
       <h2 id="verdictTitle"></h2>
       <ul id="verdictList"></ul>
@@ -67,13 +54,10 @@
 
   <footer class="app-footer">
     <span class="attribution"><small>Data from <a href="https://world.openfoodfacts.org/" rel="noopener">Open Food Facts</a> (ODbL) and <a href="https://fdc.nal.usda.gov/" rel="noopener">USDA FoodData Central</a>.</small></span>
-    <small id="appVersion">v0.4</small>
+    <small id="appVersion">v0.5</small>
   </footer>
 
   <script src="js/pwa.js"></script>
   <script src="js/diag.js"></script>
-  <script src="js/api.js"></script>
-  <script src="js/survey-list.js"></script>
-  <script src="js/survey.js"></script>
 </body>
 </html>

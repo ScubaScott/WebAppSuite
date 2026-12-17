@@ -1,4 +1,4 @@
-/* Plate styles v0.8: dark theme driven by CSS custom properties, shared by every Plate page */
+/* Plate styles v0.9: dark theme driven by CSS custom properties, shared by every Plate page */
 :root {
   --bg: #0f1720;
   --surface: #17212d;
@@ -364,3 +364,8 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .lookup-detail .brand-line { margin-bottom: 0; }
 .card > .btn--scan { margin-top: 12px; }
 .lookup-detail > .btn { margin-bottom: 12px; }
+
+/* Settings view */
+.settings-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.settings-top h2 { margin: 0; }
+.version-line { display: block; width: 100%; min-height: 44px; background: none; border: 0; color: var(--muted); font: inherit; font-size: 0.85rem; cursor: default; }

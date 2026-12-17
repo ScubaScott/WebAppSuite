@@ -1,12 +1,12 @@
-// Plate portion survey v0.2 (card on diag.html).
+// Plate portion survey v0.3 (debug.html).
 // For each typed line it fetches the real serving data every source returns, so the unit converter can be
 // designed from facts: a barcode goes to api/lookup.php (Open Food Facts and USDA), any other text goes to
 // api/restaurant.php (first search result, then its full detail). "id 12345" fetches that fatsecret item directly.
-// The box is filled from the survey list built with the "Add to survey" buttons on the scan and restaurant pages;
+// The box is filled from the survey list built with the "Add to survey" buttons on the Compare and Restaurant pages;
 // text after "#" on a line is a label and is ignored. The result is a plain-text report to copy.
 // Nothing is stored, and all text is inserted with textContent.
 
-const SURVEY_VERSION = '0.2';
+const SURVEY_VERSION = '0.3';
 
 (function () {
   'use strict';
@@ -21,6 +21,8 @@ const SURVEY_VERSION = '0.2';
     clearBtn: document.getElementById('surveyClearBtn')
   };
   if (!els.input) return;
+  var versionEl = document.getElementById('appVersion');
+  if (versionEl) versionEl.textContent = 'v' + SURVEY_VERSION;
   if (!window.PlateSurveyList) {
     // Without the list module the box still works for typed lines
     window.PlateSurveyList = { read: function () { return []; }, clear: function () {} };

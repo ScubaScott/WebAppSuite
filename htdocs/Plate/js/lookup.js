@@ -5,7 +5,7 @@
 // Needs js/units.js, nutrients.js, food.js, nutrient-view.js, upc.js, scanner.js, api.js and shell.js.
 // All API text is inserted with textContent, because Open Food Facts text is written by the public.
 
-const LOOKUP_VERSION = '0.1';
+const LOOKUP_VERSION = '0.2';
 
 (function () {
   'use strict';
@@ -29,20 +29,6 @@ const LOOKUP_VERSION = '0.1';
       groups[index[name]].items.push(item);
     });
     return groups;
-  }
-
-  /** Builds an "Add to survey" button for the portion survey list; null when the list module is not loaded. */
-  function surveyButton(line, label) {
-    if (!window.PlateSurveyList) return null;
-    var b = el('button', 'btn', PlateSurveyList.has(line) ? 'In survey list' : 'Add to survey');
-    b.type = 'button';
-    b.disabled = PlateSurveyList.has(line);
-    b.addEventListener('click', function () {
-      var r = PlateSurveyList.add(line, label);
-      b.textContent = r.ok ? 'Added (' + r.count + ' in survey list)' : 'Could not save (browser storage is off)';
-      b.disabled = r.ok;
-    });
-    return b;
   }
 
   /** Builds the Lookup screen inside its container. */
@@ -139,14 +125,11 @@ const LOOKUP_VERSION = '0.1';
     }
 
     // ---- Showing one item ----
-    var shown = { foods: null, line: null, label: '', from: null };
-
+    
     /** Shows a Food in the nutrient view; fromResults adds a button back to the list of menu items. */
-    function showFood(food, line, fromResults) {
+    function showFood(food, fromResults) {
       view.setFood(food);
       actions.textContent = '';
-      var sb = surveyButton(line, food.brand ? food.brand + ' ' + food.name : food.name);
-      if (sb) actions.appendChild(sb);
       backBtn.hidden = !fromResults;
       detail.hidden = false;
       detail.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -176,11 +159,11 @@ const LOOKUP_VERSION = '0.1';
         b.addEventListener('click', function () {
           Array.prototype.forEach.call(sourceRow.children, function (c) { c.classList.remove('is-selected'); });
           b.classList.add('is-selected');
-          showFood(foods[k], norm.code, false);
+          showFood(foods[k], false);
         });
         sourceRow.appendChild(b);
       });
-      showFood(foods[first], norm.code, false);
+      showFood(foods[first], false);
       if (found.length > 1) {
         var note = el('p', 'muted small', 'Both sources found this item. Their numbers can differ; pick the one that matches your package.');
         actions.appendChild(note);
@@ -268,7 +251,7 @@ const LOOKUP_VERSION = '0.1';
         if (!food) { showMessage('fatsecret returned no servings for this item.', 'error'); return; }
         sourceRow.hidden = true;
         resultsBox.hidden = true;
-        showFood(food, 'id ' + item.food_id, true);
+        showFood(food, true);
       }).catch(function (err) {
         showMessage(err && err.message ? err.message : 'The item could not be loaded.', 'error');
       });

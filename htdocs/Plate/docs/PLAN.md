@@ -99,7 +99,7 @@ Each user brings their own keys, entered and updated in Settings > Setup.
 
 Each milestone ends at a review gate: the owner tests it live before the next one starts.
 
-- **M1 Foundation and Lookup.** App shell, Settings and module switching; one search box for barcode, product name or restaurant item plus the camera scan; results shown in the new nutrient display with the portion converter; the current `index.html` and `restaurant.html` flows merge into Lookup. Diagnostics move to a page reached from Settings and gain a file-integrity row (size or hash of each `api/lib` file).
+- **M1 Foundation and Lookup.** App shell, Settings and module switching; one search box for barcode, product name or restaurant item plus the camera scan; results shown in the new nutrient display with the portion converter; the current `index.html` and `restaurant.html` flows merge into Lookup. Settings opens from the header gear (with a Close button); the bottom navigation lists modules only and stays hidden while Lookup is the only one. Developer tools (Compare, classic Restaurant search, Connection checks, and the Debug page with the portion survey) are hidden until the version line in Settings is tapped five times.
 - **M2 Storage, accounts and API keys.** IndexedDB store with change tracking; suite sign-in using the existing `htdocs/api/auth.php` flow; a sync endpoint `htdocs/api/food.php` with tables in `htdocs/api/schema.sql` and `setup.php`; record-level last-write-wins with a per-user change cursor and soft deletes, modeled on `htdocs/cycle/sync.js`; settings sync; the per-user key Setup screen (section 5.4). Any signed-in profile can use it and its data stays private.
 - **M3 Daily log.** "Add to log" from a lookup result (meal, serving or unit, amount); day view with meals and daily totals in the nutrient display; date navigation, edit and delete; "log again" from history copies the snapshot without a lookup; CSV and JSON export.
 - **M4 Recipes.** Add ingredients through Lookup, set amounts in any unit, set the yield, show per-serving and whole-recipe nutrients, log one serving.
@@ -117,7 +117,7 @@ Each milestone ends at a review gate: the owner tests it live before the next on
 - Each milestone gets a short spec section in this file before coding starts, then build, tests, and a live check by the owner. The next milestone waits for the owner's go-ahead.
 - Tests live in `tools/plate-tests/`: pure-function tests for nutrient math, units and mappers; a sync test with a fake server (like `tools/cycle-sync-test.js`); browser runs at phone width. New files there need `git add -f`.
 - Commit, push and deploy only when the owner asks.
-- After a deploy that touches `api/lib`, run the diagnostics, because deploys upload only changed files.
+- After a deploy that touches `api/lib`, run the connection checks, because deploys upload only changed files (a suite-wide integrity check is a planned follow-up).
 - New data sources, dependencies and out-of-scope features need the owner's approval first.
 - Never invent nutrition data or fixtures. The density table is reference data, labeled as estimates, and the owner approves its entries.
 
@@ -153,7 +153,7 @@ Resolve each before the milestone named.
 4. **Nutrient display component** (`js/nutrient-view.js`, styles in `app.css`): key facts, macro bar, collapsible sections, hidden missing rows, % daily value bars, source badge, portion converter control. Text inserted with `textContent`.
 5. **App shell and Settings:** hash router, bottom nav (only Lookup is enabled in M1, so the bar shows Lookup and Settings), Settings sheet with the show-missing toggle, units, and a link to Diagnostics. Module registry so M3 to M5 plug in without changing the shell.
 6. **Lookup module:** one input that accepts a barcode or text; the camera scan button; barcode goes to `api/lookup.php`, text goes to `api/restaurant.php`; both end in the same nutrient display. The side-by-side OFF versus USDA comparison stays available as a toggle. Merge `index.html` and `restaurant.html` flows into it, keeping the old URLs working as redirects.
-7. **Diagnostics file-integrity row** (size and hash of each `api/lib` file against a list shipped with the deploy).
+7. ~~Diagnostics file-integrity row~~ Dropped from M1: a damaged upload is a whole-suite deploy problem, not a Plate one. It is tracked as a suite-wide follow-up in the root `AGENTS.md`.
 8. **Service worker and shell list** updated; README and `AGENTS.md` updated.
 
 **Acceptance (owner checks live on a phone):**

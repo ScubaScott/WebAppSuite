@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1720">
+  <title>Plate Debug</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="../media/suite-header.css">
+  <link rel="stylesheet" href="../media/suite-footer.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <!-- Sub-page header: Back returns to the Plate home page, which opened this page -->
+  <header class="suite-header">
+    <a href="index.html" class="suite-header__back" aria-label="Back to Plate">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="19" y1="12" x2="5" y2="12"></line>
+        <polyline points="12 19 5 12 12 5"></polyline>
+      </svg>
+      <span>Back</span>
+    </a>
+    <h1 class="suite-header__title">Debug</h1>
+    <span class="suite-header__spacer" aria-hidden="true"></span>
+  </header>
+
+  <main class="page">
+    <section class="card">
+      <h2>Portion survey</h2>
+      <p class="muted">Developer tool. Shows the serving data each source really returns, so unit conversion can be improved from facts. One per line (up to 15): a barcode, a restaurant item such as a chain and item name, or <code>id 12345</code> for one specific fatsecret item. Items added with <strong>Add to survey</strong> on the Compare and Restaurant pages appear here; text after # is just a label.</p>
+      <textarea id="surveyInput" class="report" spellcheck="false" aria-label="Barcodes or menu items, one per line"></textarea>
+      <div class="btn-row">
+        <button id="surveyRunBtn" class="btn btn--primary" type="button">Run survey</button>
+        <button id="surveyCopyBtn" class="btn" type="button" disabled>Copy report</button>
+        <button id="surveyClearBtn" class="btn" type="button">Clear list</button>
+      </div>
+      <p id="surveyStatus" class="muted small" aria-live="polite"></p>
+      <textarea id="surveyOut" class="report" readonly aria-label="Survey report"></textarea>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <span class="attribution"><small>Data from <a href="https://world.openfoodfacts.org/" rel="noopener">Open Food Facts</a> (ODbL), <a href="https://fdc.nal.usda.gov/" rel="noopener">USDA FoodData Central</a> and <a href="https://www.fatsecret.com" rel="noopener">fatsecret</a>.</small></span>
+    <small id="appVersion">v0.3</small>
+  </footer>
+
+  <script src="js/pwa.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/survey-list.js"></script>
+  <script src="js/survey.js"></script>
+</body>
+</html>
