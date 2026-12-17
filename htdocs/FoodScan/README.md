@@ -61,6 +61,8 @@ Open questions to settle with the real 50-item test: Open Food Facts calls its `
 - Results are grouped by restaurant. "With cheese", "double", "spicy" and so on appear as separate menu items because fatsecret stores each as its own item. **The "How this search ran" line shows what each search returned.**
 - A misspelled **item** word (not the chain) is only found if fatsecret's search forgives it; the connection check reports whether it does.
 
+**Which API version a key can use.** fatsecret's docs mark `foods.search` as needing the `premier` scope, while a Basic key is issued the `basic` scope, so a newer version can answer `error 14: Missing scope: scope 'premier'`. The server therefore falls back through older versions (search: v6, v3, v2, v1; item detail: v6 down to v1) and remembers the one that worked in the token cache file. Older versions return less: v1 search gives one text line per item ("Per 1 serving - Calories: ..."), and v1 item detail gives vitamin A, vitamin C, calcium and iron as % daily value (the page labels them so). The connection check lists which search versions the key can use and, if none, whether item detail by id still works.
+
 Notes: the token is cached in `cache/fatsecret-token.json` (denied to web access, git-ignored). Search results and item data are **not** stored. Rate limit: 20 restaurant requests a minute per visitor. Units shown beside each value are the ones in fatsecret's documentation (calories kcal; fats, carbohydrate, fiber, sugar, protein g; cholesterol, sodium, potassium mg) and the vitamin and mineral units should be confirmed against the first real responses. Restaurant data is credited with the required "powered by fatsecret" link in the page footer.
 
 ## Versions

@@ -38,9 +38,31 @@ function fs_restaurant_check() {
     $token = fs_fat_token(true);
     if (!$step('Access token', $token['ok'], $token['ok'] ? 'Token issued in ' . $token['ms'] . ' ms.' : $token['error'])) return $steps;
 
+    // Which API versions will this key's scope allow? Each search version is tried on its own and reported.
+    $lines = [];
+    $anySearch = false;
+    foreach (FS_FAT_SEARCH_VERSIONS as $v) {
+        $r = fs_fat_call('/foods/search/' . $v, ['search_expression' => 'big mac', 'max_results' => 5]);
+        $anySearch = $anySearch || $r['ok'];
+        $lines[] = $v . ': ' . ($r['ok'] ? 'works' : $r['error']);
+    }
+    $step('Search access by API version', $anySearch, ($anySearch ? '' : 'Search is refused for this key on every version. ') . implode(' | ', $lines));
+    if (!$anySearch) {
+        // Without search, can an item still be fetched by its id? (food id 1641 is the example in fatsecret's documentation)
+        $lines = [];
+        $anyFood = false;
+        foreach (FS_FAT_FOOD_VERSIONS as $v) {
+            $r = fs_fat_call('/food/' . $v, ['food_id' => '1641']);
+            $anyFood = $anyFood || $r['ok'];
+            $lines[] = $v . ': ' . ($r['ok'] ? 'works' : $r['error']);
+        }
+        $step('Item lookup by id (food.get)', $anyFood, implode(' | ', $lines));
+        return $steps;
+    }
+
     $brand = fs_fat_search('big mac', 'brand', 10);
     if (!$step('Brand search ("big mac")', $brand['ok'] && count($brand['foods']) > 0, $brand['ok']
-        ? count($brand['foods']) . ' items returned (API ' . ($brand['version'] ?? '?') . ', ' . $brand['ms'] . ' ms; ' . implode(', ', $brand['tried']) . ').'
+        ? count($brand['foods']) . ' brand items returned (API ' . ($brand['version'] ?? '?') . ', ' . $brand['ms'] . ' ms).'
         : $brand['error'])) return $steps;
 
     // Does the search text include the chain name? This decides how much the variants matter.

@@ -6,8 +6,11 @@
 // Service addresses; defined here unless a test harness defined them first.
 defined('FS_FAT_TOKEN_URL') or define('FS_FAT_TOKEN_URL', 'https://oauth.fatsecret.com/connect/token');
 defined('FS_FAT_API') or define('FS_FAT_API', 'https://platform.fatsecret.com/rest');
-const FS_FAT_SEARCH_VERSIONS = ['v6', 'v4'];     // newest first; the next one is tried when a version is refused
-const FS_FAT_FOOD_VERSIONS = ['v6', 'v5'];
+// Newest first; the next version is tried when one is refused (for example "missing scope"). A version that
+// worked is remembered in the token cache file and tried first from then on.
+const FS_FAT_SEARCH_VERSIONS = ['v6', 'v3', 'v2', 'v1'];
+const FS_FAT_FOOD_VERSIONS = ['v6', 'v5', 'v4', 'v3', 'v2', 'v1'];
+const FS_FAT_FILTER_VERSIONS = ['v4', 'v5', 'v6'];   // versions whose search accepts the food_type filter
 const FS_FAT_TOKEN_MARGIN = 300;                 // renew a token this many seconds before it expires
 
 function fs_fat_id() {
@@ -57,6 +60,22 @@ function fs_fat_token_path() {
     return fs_cache_dir() . '/fatsecret-token.json';
 }
 
+/** Reads the token cache file (token plus remembered working versions) as an array; empty when absent. */
+function fs_fat_state_read() {
+    $path = fs_fat_token_path();
+    $data = is_file($path) ? json_decode((string) @file_get_contents($path), true) : null;
+    return is_array($data) ? $data : [];
+}
+
+/** Merges values into the token cache file (atomic write). Failures are ignored: the file is only an optimisation. */
+function fs_fat_state_write(array $values) {
+    if (!is_dir(fs_cache_dir())) return;
+    $path = fs_fat_token_path();
+    $state = $values + fs_fat_state_read();
+    $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (@file_put_contents($tmp, json_encode($state)) !== false && !@rename($tmp, $path)) @unlink($tmp);
+}
+
 /**
  * Returns a valid access token, from the cache file or newly requested.
  * Result: ['ok' => bool, 'token' => string, 'cached' => bool, 'error' => string, 'http' => int, 'ms' => int].
@@ -88,10 +107,7 @@ function fs_fat_token($forceNew = false) {
     $token = (string) $data['access_token'];
     fs_secrets($token);
     $expires = time() + (int) ($data['expires_in'] ?? 3600);
-    if (is_dir(fs_cache_dir())) {
-        $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        if (@file_put_contents($tmp, json_encode(['stamp' => $stamp, 'token' => $token, 'expires_at' => $expires])) !== false && !@rename($tmp, $path)) @unlink($tmp);
-    }
+    fs_fat_state_write(['stamp' => $stamp, 'token' => $token, 'expires_at' => $expires]);
     return ['ok' => true, 'token' => $token, 'cached' => false, 'error' => '', 'http' => $http['http'], 'ms' => $http['ms']];
 }
 
@@ -115,7 +131,7 @@ function fs_fat_call($path, array $params) {
         if ($attempt === 0 && ($http['http'] === 401 || $code === 13)) continue;     // token expired or revoked: get a new one and retry
         $failed = $http['errno'] !== 0 || $http['http'] !== 200 || !is_array($data) || isset($data['error']);
         if ($failed) {
-            $final = in_array($code, [13, 21, 14], true) || $http['http'] === 401 || $http['http'] === 429 || $http['errno'] !== 0 || $http['http'] >= 500;
+            $final = in_array($code, [13, 21], true) || $http['http'] === 401 || $http['http'] === 429 || $http['errno'] !== 0 || $http['http'] >= 500;
             return ['ok' => false, 'http' => $http['http'], 'ms' => $ms, 'data' => is_array($data) ? $data : null, 'error' => fs_fat_error_text($http, $data), 'retryable' => !$final];
         }
         return ['ok' => true, 'http' => $http['http'], 'ms' => $ms, 'data' => $data, 'error' => '', 'retryable' => false];
@@ -130,32 +146,51 @@ function fs_fat_list($value) {
     return is_array($value) ? $value : [$value];
 }
 
-/** Calls a versioned method, trying older versions only when a version is refused. Adds 'version' and 'tried' to the result. */
-function fs_fat_call_versions($pathBase, array $versions, array $params) {
+/**
+ * Calls a versioned method, trying other versions when one is refused (missing scope, unknown method).
+ * $paramsFor is called with the version and returns that version's parameters. The version that worked
+ * last time ($kind: 'search' or 'food') is tried first and remembered. Adds 'version' and 'tried' to the result.
+ */
+function fs_fat_call_versions($kind, $pathBase, array $versions, callable $paramsFor) {
+    $state = fs_fat_state_read();
+    $first = $state['versions'][$kind] ?? '';
+    if ($first !== '' && in_array($first, $versions, true)) $versions = array_merge([$first], array_diff($versions, [$first]));
     $tried = [];
     $result = null;
     foreach ($versions as $v) {
-        $result = fs_fat_call($pathBase . '/' . $v, $params);
-        $tried[] = $v . ($result['ok'] ? ' ok' : ' failed');
-        if ($result['ok'] || !$result['retryable']) { $result['version'] = $v; break; }
+        $result = fs_fat_call($pathBase . '/' . $v, $paramsFor($v));
         $result['version'] = $v;
+        $tried[] = $v . ($result['ok'] ? ' ok' : ' failed (' . substr($result['error'], 0, 80) . ')');
+        if ($result['ok']) {
+            if ($first !== $v) fs_fat_state_write(['versions' => [$kind => $v] + ($state['versions'] ?? [])]);
+            break;
+        }
+        if (!$result['retryable']) break;
     }
     $result['tried'] = $tried;
+    // Every version refused: another search expression would be refused the same way
+    if (!$result['ok']) $result['retryable'] = false;
     return $result;
 }
 
 /** Search: ['ok','error','ms','http','version','foods' => list of raw food objects,'total' => int]. $type is 'brand', 'generic' or 'none'. */
 function fs_fat_search($expression, $type = 'brand', $max = 50, $page = 0) {
-    $params = ['search_expression' => $expression, 'max_results' => $max, 'page_number' => $page];
-    if ($type === 'brand' || $type === 'generic') $params['food_type'] = $type;
-    $r = fs_fat_call_versions('/foods/search', FS_FAT_SEARCH_VERSIONS, $params);
+    $r = fs_fat_call_versions('search', '/foods/search', FS_FAT_SEARCH_VERSIONS, function ($version) use ($expression, $type, $max, $page) {
+        $params = ['search_expression' => $expression, 'max_results' => $max, 'page_number' => $page];
+        // Only the newer versions accept the filter; for the others it is applied below
+        if (($type === 'brand' || $type === 'generic') && in_array($version, FS_FAT_FILTER_VERSIONS, true)) $params['food_type'] = $type;
+        return $params;
+    });
     $r['foods'] = [];
     $r['total'] = 0;
     if ($r['ok']) {
         $d = $r['data'];
         // v4 and v6 answer {foods_search: {results: {food}}}; older versions {foods: {food}}
         $list = $d['foods_search']['results']['food'] ?? $d['foods']['food'] ?? [];
-        $r['foods'] = fs_fat_list($list);
+        $r['foods'] = array_values(array_filter(fs_fat_list($list), function ($f) use ($type) {
+            if (!is_array($f) || ($type !== 'brand' && $type !== 'generic')) return is_array($f);
+            return strtolower((string) ($f['food_type'] ?? '')) === $type;
+        }));
         $r['total'] = (int) ($d['foods_search']['total_results'] ?? $d['foods']['total_results'] ?? count($r['foods']));
         unset($r['data']);
     }
@@ -164,12 +199,15 @@ function fs_fat_search($expression, $type = 'brand', $max = 50, $page = 0) {
 
 /** One food with every serving: ['ok','error','ms','version','food' => the food as returned, with 'servings' as a plain list]. */
 function fs_fat_food($foodId) {
-    $params = ['food_id' => $foodId];
-    // Optional extras exist only for Premier scopes; the Basic scope would refuse them
-    if (strpos(fs_fat_scope(), 'premier') !== false) {
-        $params += ['include_food_images' => 'true', 'include_food_attributes' => 'true', 'include_sub_categories' => 'true', 'flag_default_serving' => 'true'];
-    }
-    $r = fs_fat_call_versions('/food', FS_FAT_FOOD_VERSIONS, $params);
+    $premier = strpos(fs_fat_scope(), 'premier') !== false;
+    $r = fs_fat_call_versions('food', '/food', FS_FAT_FOOD_VERSIONS, function ($version) use ($foodId, $premier) {
+        $params = ['food_id' => $foodId];
+        // Optional extras exist only for Premier scopes (and only on some versions); the Basic scope would refuse them
+        if ($premier && in_array($version, ['v6', 'v5', 'v4'], true)) {
+            $params += ['include_food_images' => 'true', 'include_food_attributes' => 'true', 'include_sub_categories' => 'true', 'flag_default_serving' => 'true'];
+        }
+        return $params;
+    });
     $r['food'] = null;
     if ($r['ok']) {
         $food = $r['data']['food'] ?? null;
@@ -206,6 +244,8 @@ function fs_fat_summary(array $food) {
             'protein' => $pick['protein'] ?? null,
         ],
         'serving_count' => count($servings),
+        // Older API versions return one text line ("Per 1 serving - Calories: 540kcal | Fat: ...") instead of servings
+        'description' => (string) ($food['food_description'] ?? ''),
     ];
 }
 

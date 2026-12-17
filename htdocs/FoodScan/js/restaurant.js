@@ -1,9 +1,9 @@
-// FoodScan restaurant page (restaurant.html) v0.1: fuzzy menu-item search and a full-detail item view.
+// FoodScan restaurant page (restaurant.html) v0.2: fuzzy menu-item search and a full-detail item view.
 // Search and detail come from api/restaurant.php through FoodScanApi (js/api.js). Results are grouped by
 // restaurant; opening an item shows every serving with every field fatsecret returned, plus the raw JSON.
 // All API text is inserted with textContent, never innerHTML.
 
-const APP_VERSION = '0.1';
+const APP_VERSION = '0.2';
 
 (function () {
   'use strict';
@@ -19,6 +19,8 @@ const APP_VERSION = '0.1';
     ['calcium', 'Calcium', 'mg'], ['iron', 'Iron', 'mg']
   ];
   const NUTRIENT_KEYS = NUTRIENT_FIELDS.map(function (f) { return f[0]; });
+  // fatsecret's first food.get version reports these as a percentage of the daily value
+  const PERCENT_DV_KEYS = ['vitamin_a', 'vitamin_c', 'calcium', 'iron'];
 
   const els = {
     form: document.getElementById('searchForm'),
@@ -126,6 +128,8 @@ const APP_VERSION = '0.1';
         if (item.serving) {
           if (item.serving.description) bits.push(item.serving.description);
           if (item.serving.calories !== null && item.serving.calories !== undefined) bits.push(item.serving.calories + ' kcal');
+        } else if (item.description) {
+          bits.push(item.description);      // older API versions send one text line instead of servings
         }
         if (!item.exact) bits.push('partial match');
         if (bits.length) btn.appendChild(el('span', 'item-btn__meta', bits.join(' · ')));
@@ -195,7 +199,7 @@ const APP_VERSION = '0.1';
   }
 
   /** One serving: nutrition rows (known fields, "not provided" when absent) and every other field. */
-  function servingSection(serving, open) {
+  function servingSection(serving, open, apiVersion) {
     const details = el('details', 'serving');
     details.open = open;
     const description = serving.serving_description || 'Serving';
@@ -208,7 +212,8 @@ const APP_VERSION = '0.1';
     const nutrition = NUTRIENT_FIELDS.map(function (f) {
       const v = serving[f[0]];
       const present = v !== undefined && v !== null && v !== '';
-      return [f[1], present ? valueText(v) + ' ' + f[2] : 'not provided', f[0], !present];
+      const unit = (apiVersion === 'v1' && PERCENT_DV_KEYS.indexOf(f[0]) !== -1) ? '% daily value' : f[2];
+      return [f[1], present ? valueText(v) + ' ' + unit : 'not provided', f[0], !present];
     });
     details.appendChild(rowsTable(nutrition));
 
@@ -252,7 +257,7 @@ const APP_VERSION = '0.1';
     const servings = el('section', 'card');
     servings.appendChild(el('h2', null, 'Servings'));
     if (!food.servings.length) servings.appendChild(el('p', 'muted', 'fatsecret returned no servings for this item.'));
-    food.servings.forEach(function (s, i) { servings.appendChild(servingSection(s, i === 0)); });
+    food.servings.forEach(function (s, i) { servings.appendChild(servingSection(s, i === 0, data.api_version)); });
     els.detail.appendChild(servings);
 
     const raw = el('section', 'card raw');
