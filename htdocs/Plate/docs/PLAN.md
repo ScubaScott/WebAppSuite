@@ -127,7 +127,7 @@ Resolve each before the milestone named.
 
 | Topic | Question | Before |
 | :--- | :--- | :--- |
-| Portion data | What do OFF (`serving_size`, `serving_quantity`), USDA (`servingSize`, `servingSizeUnit`, `householdServingFullText`) and fatsecret (`metric_serving_amount`, `measurement_description`) actually return, and how often does a "can", "bag" or "piece" serving come without a weight? | M1 |
+| Portion data | Partly answered, see section 11 (barcode items done; restaurant items and a weightless "piece" serving still to survey). What do OFF (`serving_size`, `serving_quantity`), USDA (`servingSize`, `servingSizeUnit`, `householdServingFullText`) and fatsecret (`metric_serving_amount`, `measurement_description`) actually return, and how often does a "can", "bag" or "piece" serving come without a weight? | M1 |
 | Density table | Which entries, and from what sources? | M1 or M4 |
 | Cipher | Does the host have libsodium or OpenSSL for key encryption? | M2 |
 | Key storage | Keys sit encrypted in the shared database with the master secret on the same host, so a full server compromise exposes them. Acceptable for free-tier keys; the Setup screen should say so. | M2 |
@@ -165,3 +165,24 @@ Resolve each before the milestone named.
 - No console errors, no controls under 44 px, no horizontal scroll at 390 px width.
 
 **Out of scope for M1:** sign-in, per-user keys, IndexedDB, sync, log, recipes, goals, density from USDA portions (unless the survey shows it is needed to meet the acceptance checks).
+
+## 11. Portion survey findings (2026-12-17, live items)
+
+Six barcode items were surveyed (an espresso drink, a sports drink, an energy drink, an orange drink, a coffee creamer, a seed bar). Restaurant items, a Coke can, Doritos and a weightless "piece" serving have not been surveyed yet.
+
+**Facts observed**
+- Every item came back with a usable weight or volume (`amount` plus `unit` of g or ml). No item lacked one, so the base conversion (amount x factor x nutrients per base unit) works for all six.
+- Household text is present but messy: "1 portion (325 g)", "1 bottle (591 g)", "1 can (473ml)" (no space), "8 OZA (240 ml)" ("OZA" is a garbled fluid ounce), "11 fl oz (325 ml)", "1 BAR (45 g)" (upper case), "15 g" (no household unit at all).
+- **Drinks are sometimes stored in grams.** The same espresso is "325 g" in Open Food Facts and "11 fl oz (325 ml)" in USDA, and a 20 fl oz sports drink is "591 g". A drink's grams cannot be assumed to be millilitres without saying so.
+- **Sources disagree on the numbers**, not only the format: the espresso is 110 kcal (OFF) versus 169 kcal (USDA) for the same 325 g or ml, an orange drink 50 versus 60, a bar 190 versus 180. Per 100 g values therefore differ between sources as well.
+- USDA found 4 of 6 items; Open Food Facts found all 6.
+- Creamer: 15 g and nothing else, so a tablespoon chip has no density to work from.
+
+**Decisions for the converter (units.js and the Food mappers)**
+1. Parse unit words case-insensitively and with or without a space before the unit, with aliases: `oz`, `fl oz`, `floz`, `fl. oz.`, `oza` (read as fl oz only when a ml amount accompanies it, otherwise treated as unknown), `ml`, `g`, `tbsp`, `tsp`, `cup`.
+2. A serving's grams or ml come from the parenthesised metric amount first, then the plain amount and unit, never from the household word ("bottle", "can", "bar", "portion").
+3. Volume chips (fl oz, cup, tbsp, tsp, ml) for an item whose serving is only in grams are shown only when the item is known to be a beverage (Open Food Facts `categories_tags` contains `en:beverages`, or a USDA beverage category), and are tagged "estimate: assumes 1 g is about 1 ml". For anything else they stay disabled with the reason. This needs the category added to the OFF and USDA mappers. When any source gives a real ml volume for the same barcode, that volume is used and no estimate tag is shown.
+4. Lookup shows one source's numbers at a time (the user picks, defaulting to the source that has a per-serving value and a volume or weight), with the other source one tap away, because the two disagree.
+5. The portion converter never mixes sources: a snapshot records which source's numbers it used.
+
+**Still to survey:** a Coke can, Doritos, a candy bar or frozen pizza with a "piece" style serving, and restaurant items (fatsecret servings).
