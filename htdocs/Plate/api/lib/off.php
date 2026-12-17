@@ -6,7 +6,13 @@
 
 require_once __DIR__ . '/nutrients.php';
 
-const FS_OFF_FIELDS = 'code,product_name,brands,quantity,serving_size,serving_quantity,nutrition,ingredients_text,allergens_tags,image_front_small_url,completeness,last_modified_t';
+const FS_OFF_FIELDS = 'code,product_name,brands,quantity,serving_size,serving_quantity,nutrition,ingredients_text,allergens_tags,image_front_small_url,completeness,last_modified_t,categories_tags';
+
+/** True when the category tags say the product is a drink, false when they say otherwise, null when there are no tags. */
+function fs_off_is_beverage($tags) {
+    if (!is_array($tags) || !$tags) return null;
+    return in_array('en:beverages', $tags, true);
+}
 
 /** Builds the request for one product code (12 or 13 digits). */
 function fs_off_request($offCode) {
@@ -114,6 +120,7 @@ function fs_off_map($http, $body, $err = '', $errno = 0) {
         'other_nutrients' => [],
         'ingredients' => isset($product['ingredients_text']) ? (string) $product['ingredients_text'] : null,
         'allergens' => (isset($product['allergens_tags']) && is_array($product['allergens_tags'])) ? array_values($product['allergens_tags']) : [],
+        'beverage' => fs_off_is_beverage($product['categories_tags'] ?? null),
         'completeness' => isset($product['completeness']) && is_numeric($product['completeness']) ? (float) $product['completeness'] : null,
         'last_updated' => (isset($product['last_modified_t']) && is_numeric($product['last_modified_t'])) ? gmdate('Y-m-d', (int) $product['last_modified_t']) : null,
         'warnings' => [],

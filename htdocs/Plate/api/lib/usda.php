@@ -73,6 +73,14 @@ function fs_usda_pick_match($http, $body, $gtin14) {
     return ['matches' => count($exact), 'record' => $exact[0]];
 }
 
+/** True when a USDA branded food category names a liquid drink, false for other categories, null when there is none. Powders and mixes are not drinks. */
+function fs_usda_is_beverage($category) {
+    $c = trim((string) $category);
+    if ($c === '') return null;
+    if (preg_match('/powder|mix|concentrate/i', $c)) return false;
+    return preg_match('/\b(drinks?|beverages?|juices?|soda|water|coffee|tea|kombucha|smoothies?)\b|plant based milk/i', $c) === 1;
+}
+
 /** Converts a USDA m/d/Y or Y-m-d date to Y-m-d; other values return null. */
 function fs_usda_date($text) {
     if (is_string($text) && preg_match('#^(\d{1,2})/(\d{1,2})/(\d{4})$#', $text, $m)) {
@@ -111,6 +119,8 @@ function fs_usda_map_detail($http, $body, $searchRecord, $matches) {
         'brand' => !empty($detail['brandName']) ? (string) $detail['brandName'] : (!empty($detail['brandOwner']) ? (string) $detail['brandOwner'] : null),
         'quantity' => isset($detail['packageWeight']) ? (string) $detail['packageWeight'] : null,
         'image' => null,
+        'category' => !empty($detail['brandedFoodCategory']) ? (string) $detail['brandedFoodCategory'] : null,
+        'beverage' => fs_usda_is_beverage($detail['brandedFoodCategory'] ?? ''),
         'serving' => ['text' => $servingText, 'amount' => $servingAmount === null ? null : fs_clean_num($servingAmount), 'unit' => $servingUnit],
         'nutrients' => [],
         'other_nutrients' => [],

@@ -2,7 +2,7 @@
 // Plate shared server helpers: configuration, key redaction, JSON output, parallel HTTP.
 // Included by diag.php, lookup.php and restaurant.php. Nothing here prints the USDA key or FatSecret credentials.
 
-const FS_VERSION = '0.4';
+const FS_VERSION = '0.5';
 const FS_CONNECT_TIMEOUT = 4;     // seconds to open a connection
 const FS_TOTAL_TIMEOUT = 10;      // seconds for one request in total
 const CURLE_TIMEOUT = 28;         // curl error number for "operation timed out"
