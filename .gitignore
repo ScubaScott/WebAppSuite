@@ -1,6 +1,6 @@
 htdocs/Bingo/example/*
 htdocs/ScoreBoard/Change Specs/
 tools/*
-htdocs/FoodScan/api/config.php
-htdocs/FoodScan/cache/*.json
-htdocs/FoodScan/cache/*.tmp
+htdocs/Plate/api/config.php
+htdocs/Plate/cache/*.json
+htdocs/Plate/cache/*.tmp

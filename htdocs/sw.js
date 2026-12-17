@@ -1,7 +1,7 @@
 // Service Worker version identifier
 // Bump this version string with every deployment to force
 // all PWA clients to evict the old cache and start fresh.
-const SW_VERSION = '7.8';
+const SW_VERSION = '7.9';
 const CACHE_NAME = `scuba-app-suite-v${SW_VERSION}`;
 
 // Scanner engine files (OCR/image libraries and models) live in their own cache that has no version
@@ -231,8 +231,8 @@ self.addEventListener('fetch', event => {
   // Bypass service worker cache completely for live database API endpoints
   if (reqUrl.pathname.includes('/api/')) return;
 
-  // FoodScan has its own service worker (scope FoodScan/); this worker never stores its files
-  if (reqUrl.pathname.includes('/FoodScan/')) return;
+  // Plate has its own service worker (scope Plate/); this worker never stores its files
+  if (reqUrl.pathname.includes('/Plate/')) return;
 
   if (isNetworkFirst(request.url, request)) {
     // Network-first: always fetch latest code from the server when online.
