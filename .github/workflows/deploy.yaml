@@ -37,3 +37,10 @@ jobs:
         password: ${{ secrets.FTP_PASSWORD }}
         local-dir: ./htdocs/                  
         server-dir: ${{ steps.set-dir.outputs.target_dir }} # 👈 Dynamically injected
+        # Never upload the API config (it holds the server's real DB credentials). The exclude list
+        # replaces the action's defaults, so the default entries are repeated here.
+        exclude: |
+          **/.git*
+          **/.git*/**
+          **/node_modules/**
+          api/config.php
