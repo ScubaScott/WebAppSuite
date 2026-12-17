@@ -1,9 +1,9 @@
-// Plate scan page (index.html) v0.7: camera scanning, manual barcode entry and the two-source result view.
+// Plate scan page (index.html) v0.8: camera scanning, manual barcode entry and the two-source result view.
 // A typed code is validated and normalized by UPC (js/upc.js), looked up through PlateApi
 // (js/api.js), then shown as a side-by-side nutrient table. All API text is inserted with
 // textContent, never innerHTML, because Open Food Facts text is written by the public.
 
-const APP_VERSION = '0.7';
+const APP_VERSION = '0.8';
 
 (function () {
   'use strict';
@@ -353,7 +353,8 @@ const APP_VERSION = '0.7';
     fresh.type = 'button';
     fresh.addEventListener('click', function () { if (lastNorm) runLookup(lastNorm, true); });
     actions.append(next, fresh);
-    if (lastNorm) actions.appendChild(surveyButton(lastNorm.code, first.name || ''));
+    // The survey list is a debugging aid: without js/survey-list.js the page simply has no button
+    if (lastNorm && window.PlateSurveyList) actions.appendChild(surveyButton(lastNorm.code, first.name || ''));
     els.result.appendChild(actions);
 
     els.result.hidden = false;

@@ -1,9 +1,9 @@
-// Plate restaurant page (restaurant.html) v0.4: fuzzy menu-item search and a full-detail item view.
+// Plate restaurant page (restaurant.html) v0.5: fuzzy menu-item search and a full-detail item view.
 // Search and detail come from api/restaurant.php through PlateApi (js/api.js). Results are grouped by
 // restaurant; opening an item shows every serving with every field fatsecret returned, plus the raw JSON.
 // All API text is inserted with textContent, never innerHTML.
 
-const APP_VERSION = '0.4';
+const APP_VERSION = '0.5';
 
 (function () {
   'use strict';
@@ -264,7 +264,8 @@ const APP_VERSION = '0.4';
       link.target = '_blank';
       head.appendChild(link);
     }
-    head.appendChild(surveyButton('id ' + food.food_id, (food.brand_name ? food.brand_name + ' ' : '') + (food.food_name || '')));
+    // The survey list is a debugging aid: without js/survey-list.js the page simply has no button
+    if (window.PlateSurveyList) head.appendChild(surveyButton('id ' + food.food_id, (food.brand_name ? food.brand_name + ' ' : '') + (food.food_name || '')));
     head.appendChild(el('p', 'muted small', food.servings.length + ' serving' + (food.servings.length === 1 ? '' : 's') + ' returned (API ' + (data.api_version || '?') + ', ' + data.elapsed_ms + ' ms).'));
     els.detail.appendChild(head);
 

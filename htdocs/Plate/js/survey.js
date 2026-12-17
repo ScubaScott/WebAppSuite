@@ -21,6 +21,10 @@ const SURVEY_VERSION = '0.2';
     clearBtn: document.getElementById('surveyClearBtn')
   };
   if (!els.input) return;
+  if (!window.PlateSurveyList) {
+    // Without the list module the box still works for typed lines
+    window.PlateSurveyList = { read: function () { return []; }, clear: function () {} };
+  }
 
   /** True when the line is a barcode (8 to 14 digits). */
   function isCode(line) {
