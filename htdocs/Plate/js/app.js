@@ -1,9 +1,9 @@
-// Plate scan page (index.html) v0.6: camera scanning, manual barcode entry and the two-source result view.
+// Plate scan page (index.html) v0.7: camera scanning, manual barcode entry and the two-source result view.
 // A typed code is validated and normalized by UPC (js/upc.js), looked up through PlateApi
 // (js/api.js), then shown as a side-by-side nutrient table. All API text is inserted with
 // textContent, never innerHTML, because Open Food Facts text is written by the public.
 
-const APP_VERSION = '0.6';
+const APP_VERSION = '0.7';
 
 (function () {
   'use strict';
@@ -353,9 +353,23 @@ const APP_VERSION = '0.6';
     fresh.type = 'button';
     fresh.addEventListener('click', function () { if (lastNorm) runLookup(lastNorm, true); });
     actions.append(next, fresh);
+    if (lastNorm) actions.appendChild(surveyButton(lastNorm.code, first.name || ''));
     els.result.appendChild(actions);
 
     els.result.hidden = false;
+  }
+
+  /** Builds an "Add to survey" button for a survey line; it shows the list size once the line is saved. */
+  function surveyButton(line, label) {
+    const b = el('button', 'btn', PlateSurveyList.has(line) ? 'In survey list' : 'Add to survey');
+    b.type = 'button';
+    b.disabled = PlateSurveyList.has(line);
+    b.addEventListener('click', function () {
+      const r = PlateSurveyList.add(line, label);
+      b.textContent = r.ok ? 'Added (' + r.count + ' in survey list)' : 'Could not save (browser storage is off)';
+      b.disabled = r.ok;
+    });
+    return b;
   }
 
   // ---- Camera scanning -------------------------------------------------------------------------

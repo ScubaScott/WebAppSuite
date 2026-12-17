@@ -1,21 +1,24 @@
-// Plate portion survey v0.1 (card on diag.html).
+// Plate portion survey v0.2 (card on diag.html).
 // For each typed line it fetches the real serving data every source returns, so the unit converter can be
 // designed from facts: a barcode goes to api/lookup.php (Open Food Facts and USDA), any other text goes to
-// api/restaurant.php (first search result, then its full detail). The result is a plain-text report to copy.
+// api/restaurant.php (first search result, then its full detail). "id 12345" fetches that fatsecret item directly.
+// The box is filled from the survey list built with the "Add to survey" buttons on the scan and restaurant pages;
+// text after "#" on a line is a label and is ignored. The result is a plain-text report to copy.
 // Nothing is stored, and all text is inserted with textContent.
 
-const SURVEY_VERSION = '0.1';
+const SURVEY_VERSION = '0.2';
 
 (function () {
   'use strict';
 
-  const MAX_LINES = 8;                                 // keeps one run inside the per-minute request limits
+  const MAX_LINES = 15;                                // keeps one run inside the per-minute request limits
   const els = {
     input: document.getElementById('surveyInput'),
     runBtn: document.getElementById('surveyRunBtn'),
     status: document.getElementById('surveyStatus'),
     out: document.getElementById('surveyOut'),
-    copyBtn: document.getElementById('surveyCopyBtn')
+    copyBtn: document.getElementById('surveyCopyBtn'),
+    clearBtn: document.getElementById('surveyClearBtn')
   };
   if (!els.input) return;
 
@@ -56,8 +59,21 @@ const SURVEY_VERSION = '0.1';
     return lines;
   }
 
+  /** Fills the box from the survey list: one line per saved item, with its label after a #. */
+  function loadList() {
+    const list = PlateSurveyList.read();
+    els.input.value = list.map(function (e) { return e.line + (e.label ? '  # ' + e.label : ''); }).join('\n');
+    els.status.textContent = list.length ? list.length + ' item' + (list.length === 1 ? '' : 's') + ' loaded from the survey list.' : '';
+  }
+
   /** Surveys one input line and resolves with its report lines. */
   function surveyLine(line) {
+    const idMatch = /^id\s*(\d{1,12})$/i.exec(line);
+    if (idMatch) {
+      return PlateApi.restaurantFood(idMatch[1]).then(function (detail) {
+        return ['== ' + line + ' (fatsecret item) =='].concat(foodLines(detail));
+      });
+    }
     if (isCode(line)) {
       return PlateApi.lookup(line, '', { refresh: false }).then(function (data) {
         return ['== ' + line + ' (barcode) =='].concat(sourceLines('Open Food Facts', data.sources.off), sourceLines('USDA', data.sources.usda));
@@ -74,7 +90,7 @@ const SURVEY_VERSION = '0.1';
 
   /** Runs the lines one after another so the per-minute limits are respected. */
   async function run() {
-    const lines = els.input.value.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean).slice(0, MAX_LINES);
+    const lines = els.input.value.split(/\r?\n/).map(function (l) { return l.replace(/#.*$/, '').trim(); }).filter(Boolean).slice(0, MAX_LINES);
     if (!lines.length) { els.status.textContent = 'Type at least one barcode or menu item.'; return; }
     els.runBtn.disabled = true;
     els.copyBtn.disabled = true;
@@ -107,6 +123,12 @@ const SURVEY_VERSION = '0.1';
     }
   }
 
+  els.clearBtn.addEventListener('click', function () {
+    PlateSurveyList.clear();
+    els.input.value = '';
+    els.status.textContent = 'Survey list cleared.';
+  });
+  loadList();
   els.runBtn.addEventListener('click', run);
   els.copyBtn.addEventListener('click', copy);
 })();

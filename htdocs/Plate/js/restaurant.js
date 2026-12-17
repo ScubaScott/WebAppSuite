@@ -1,9 +1,9 @@
-// Plate restaurant page (restaurant.html) v0.3: fuzzy menu-item search and a full-detail item view.
+// Plate restaurant page (restaurant.html) v0.4: fuzzy menu-item search and a full-detail item view.
 // Search and detail come from api/restaurant.php through PlateApi (js/api.js). Results are grouped by
 // restaurant; opening an item shows every serving with every field fatsecret returned, plus the raw JSON.
 // All API text is inserted with textContent, never innerHTML.
 
-const APP_VERSION = '0.3';
+const APP_VERSION = '0.4';
 
 (function () {
   'use strict';
@@ -234,6 +234,19 @@ const APP_VERSION = '0.3';
     return Promise.resolve(false);
   }
 
+  /** Builds an "Add to survey" button for a survey line; it shows the list size once the line is saved. */
+  function surveyButton(line, label) {
+    const b = el('button', 'btn', PlateSurveyList.has(line) ? 'In survey list' : 'Add to survey');
+    b.type = 'button';
+    b.disabled = PlateSurveyList.has(line);
+    b.addEventListener('click', function () {
+      const r = PlateSurveyList.add(line, label);
+      b.textContent = r.ok ? 'Added (' + r.count + ' in survey list)' : 'Could not save (browser storage is off)';
+      b.disabled = r.ok;
+    });
+    return b;
+  }
+
   /** Builds the detail view for one food object. */
   function renderDetail(data) {
     const food = data.food;
@@ -251,6 +264,7 @@ const APP_VERSION = '0.3';
       link.target = '_blank';
       head.appendChild(link);
     }
+    head.appendChild(surveyButton('id ' + food.food_id, (food.brand_name ? food.brand_name + ' ' : '') + (food.food_name || '')));
     head.appendChild(el('p', 'muted small', food.servings.length + ' serving' + (food.servings.length === 1 ? '' : 's') + ' returned (API ' + (data.api_version || '?') + ', ' + data.elapsed_ms + ' ms).'));
     els.detail.appendChild(head);
 
