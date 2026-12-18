@@ -1,4 +1,4 @@
-/* Plate styles v0.9: dark theme driven by CSS custom properties, shared by every Plate page */
+/* Plate styles v1.0: dark theme driven by CSS custom properties, shared by every Plate page */
 :root {
   --bg: #0f1720;
   --surface: #17212d;
@@ -359,6 +359,7 @@ code { font-family: var(--mono); font-size: 0.9em; }
 }
 .bottom-nav__item.is-active { color: var(--accent); border-top-color: var(--accent); }
 .module[hidden] { display: none; }
+.warn-text { color: var(--warn); }
 .btn--block { display: flex; width: 100%; box-sizing: border-box; margin-top: 8px; }
 .lookup-sources { margin: 0 0 12px; }
 .lookup-detail .brand-line { margin-bottom: 0; }

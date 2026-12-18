@@ -272,3 +272,34 @@ CREATE TABLE IF NOT EXISTS `period_records` (
         ON DELETE CASCADE
         ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 6. Plate sync (per user, any signed-in profile). One row in plate_sync_state means the user's Plate
+-- records sync to the server. plate_records holds one row per record (JSON), last-write-wins by updated_at.
+-- change_seq is a per-user counter used as the pull cursor so device clocks never matter.
+CREATE TABLE IF NOT EXISTS `plate_sync_state` (
+    `user_id` INT UNSIGNED NOT NULL PRIMARY KEY,
+    `enabled_at` DATETIME NOT NULL,
+    `last_seq` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    CONSTRAINT `fk_plate_sync_state_user`
+        FOREIGN KEY (`user_id`)
+        REFERENCES `suite_users` (`id`)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `plate_records` (
+    `user_id` INT UNSIGNED NOT NULL,
+    `store` VARCHAR(32) NOT NULL,               -- settings, log_entries, recipes, goals
+    `record_id` VARCHAR(36) NOT NULL,           -- client UUID, or 'settings'
+    `data_json` MEDIUMTEXT NOT NULL,            -- the full client record
+    `client_updated_at` CHAR(24) NOT NULL,      -- record updated_at, fixed-format ISO UTC (compares as text)
+    `deleted` TINYINT(1) NOT NULL DEFAULT 0,
+    `change_seq` BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (`user_id`, `store`, `record_id`),
+    INDEX `idx_plate_records_seq` (`user_id`, `change_seq`),
+    CONSTRAINT `fk_plate_records_user`
+        FOREIGN KEY (`user_id`)
+        REFERENCES `suite_users` (`id`)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -82,25 +82,19 @@ Every module gets it, so any item can be changed to any unit without doing the m
 - **Recipes** use the same control per ingredient. Yield can be servings or total cooked weight, and a serving can be entered in any unit.
 - **Timing:** the math and the mass and volume units ship in M1 with the nutrient display. Densities from USDA portions and our table can come in M1 or M4, whichever comes first.
 
-### 5.4 Per-user API keys (Setup screen)
-Each user brings their own keys, entered and updated in Settings > Setup.
-- **Keys:** USDA FoodData Central key, fatsecret client ID and secret. OFF needs no key, so barcode lookup works for everyone, signed in or not.
-- **Each source row shows:** status (not set, saved, last test result), where to get the key, a link to the source's terms, and Test, Save and Remove buttons.
-- **Storage:** a server table (for example `food_user_keys`: `user_id`, `provider`, `ciphertext`, `iv`, `last4`, `updated_at`, `last_ok_at`). Keys are encrypted with libsodium or OpenSSL AES-256-GCM using a master secret kept only in git-ignored server config. They are never stored in the browser, so cache clears, PWA timeouts and device changes cannot lose them, and any device signed in to the profile can use them.
-- **Write-only:** after saving, the screen shows "Saved" and the last 4 characters. Updating means entering a new value. A key is never returned in a response, logged, cached, or sent through sync.
-- **Sign-in is required** to save keys and to use sources that need one. Signed-out use is limited to OFF barcode lookup.
-- **Proxies use the caller's keys:** `lookup.php` and `restaurant.php` read the signed-in user's keys instead of `config.php`. Rate limits are keyed on user id, and USDA's hourly limit applies to each user's own key.
-- **fatsecret:** tokens are issued only to registered IP addresses, and the token request comes from the web host's outbound IP, not the phone. The Setup screen shows that IP and how to register it. The OAuth token and the working search version are cached per user, since Basic and Premier keys differ.
-- **Test button:** one call with the entered or saved key and a readable result. The owner-level connection checks stay on the diagnostics page.
-- **Hygiene:** `fs_secrets()` and `fs_redact()` register each user's keys for the request. Remove and delete-account wipe the key rows. A lost master secret means users re-enter keys.
-- **Migration:** until M2 the POC keeps using the owner's `config.php` keys. In M2 the owner enters their keys on the Setup screen, then the `config.php` key lookups are removed and there is no fallback.
+### 5.4 Source keys (one set, on the server)
+There is one set of source keys, owned by the app owner and kept in the git-ignored `api/config.php`. Users never enter or see keys, and there is no Setup screen.
+- **Why:** the app is used by the owner and one or two family members, so a shared key stays far below the limits (fatsecret Basic 5,000 calls a day per key, USDA 1,000 requests an hour).
+- **Calls stay on the server:** the phone calls `lookup.php` and `restaurant.php`, which call OFF, USDA and fatsecret. fatsecret tokens are issued only to the web host's registered IP address, so these calls cannot move to the phone.
+- **Signed-out use:** Lookup keeps working without sign-in. Sign-in is needed only to save data (M3 onward).
+- **Deferred:** per-user keys, per-user rate limits and the terms-of-use questions for outside users wait until the app is opened to real users. Today's keys and the fs_secrets()/fs_redact() hygiene are unchanged.
 
 ## 6. Milestones
 
 Each milestone ends at a review gate: the owner tests it live before the next one starts.
 
 - **M1 Foundation and Lookup.** App shell, Settings and module switching; one search box for barcode, product name or restaurant item plus the camera scan; results shown in the new nutrient display with the portion converter; the current `index.html` and `restaurant.html` flows merge into Lookup. Settings opens from the header gear (with a Close button); the bottom navigation lists modules only and stays hidden while Lookup is the only one. Developer tools (Compare, classic Restaurant search, Connection checks, and the Debug page with the portion survey) are hidden until the version line in Settings is tapped five times.
-- **M2 Storage, accounts and API keys.** IndexedDB store with change tracking; suite sign-in using the existing `htdocs/api/auth.php` flow; a sync endpoint `htdocs/api/food.php` with tables in `htdocs/api/schema.sql` and `setup.php`; record-level last-write-wins with a per-user change cursor and soft deletes, modeled on `htdocs/cycle/sync.js`; settings sync; the per-user key Setup screen (section 5.4). Any signed-in profile can use it and its data stays private.
+- **M2 Storage and accounts.** IndexedDB store with change tracking; suite sign-in using the existing `htdocs/api/auth.php` flow; a sync endpoint `htdocs/api/food.php` with tables in `htdocs/api/schema.sql` and `setup.php`; record-level last-write-wins with a per-user change cursor and soft deletes, modeled on `htdocs/cycle/sync.js`; settings sync. Any signed-in profile can use it and its data stays private. Source keys stay in `config.php` (section 5.4).
 - **M3 Daily log.** "Add to log" from a lookup result (meal, serving or unit, amount); day view with meals and daily totals in the nutrient display; date navigation, edit and delete; "log again" from history copies the snapshot without a lookup; CSV and JSON export.
 - **M4 Recipes.** Add ingredients through Lookup, set amounts in any unit, set the yield, show per-serving and whole-recipe nutrients, log one serving.
 - **M5 Goals.** Daily targets per nutrient, progress on the day view, and the impact of any food on active goals ("+28% of your sodium limit").
@@ -129,9 +123,7 @@ Resolve each before the milestone named.
 | :--- | :--- | :--- |
 | Portion data | Partly answered, see section 11 (barcode items done; restaurant items and a weightless "piece" serving still to survey). What do OFF (`serving_size`, `serving_quantity`), USDA (`servingSize`, `servingSizeUnit`, `householdServingFullText`) and fatsecret (`metric_serving_amount`, `measurement_description`) actually return, and how often does a "can", "bag" or "piece" serving come without a weight? | M1 |
 | Density table | Which entries, and from what sources? | M1 or M4 |
-| Cipher | Does the host have libsodium or OpenSSL for key encryption? | M2 |
-| Key storage | Keys sit encrypted in the shared database with the master secret on the same host, so a full server compromise exposes them. Acceptable for free-tier keys; the Setup screen should say so. | M2 |
-| Terms of use | May other people use the owner's hosted proxy with their own fatsecret and USDA keys? | M2 |
+| Outside users | Per-user keys, per-user limits and the fatsecret and USDA terms for other people using the hosted proxy. Not needed for the owner plus one or two family members. | Before opening to real users |
 | fatsecret license | Does Basic allow keeping nutrient values in a user's personal log? If not, log entries for fatsecret items keep the name, id and serving and re-fetch the numbers. | M3 |
 | OFF license | ODbL: snapshots must keep attribution. USDA data is public domain. | M3 |
 | Servings | Cooked versus raw weight for recipes. | M4 |
@@ -164,7 +156,7 @@ Resolve each before the milestone named.
 - Chips that cannot be converted are disabled with a reason, never guessed.
 - No console errors, no controls under 44 px, no horizontal scroll at 390 px width.
 
-**Out of scope for M1:** sign-in, per-user keys, IndexedDB, sync, log, recipes, goals, density from USDA portions (unless the survey shows it is needed to meet the acceptance checks).
+**Out of scope for M1:** sign-in, IndexedDB, sync, log, recipes, goals, density from USDA portions (unless the survey shows it is needed to meet the acceptance checks).
 
 ## 11. Portion survey findings (2026-12-17, live items)
 
@@ -186,3 +178,69 @@ Six barcode items were surveyed (an espresso drink, a sports drink, an energy dr
 5. The portion converter never mixes sources: a snapshot records which source's numbers it used.
 
 **Still to survey:** a Coke can, Doritos, a candy bar or frozen pizza with a "piece" style serving, and restaurant items (fatsecret servings).
+
+## 12. M2 spec: Storage and accounts (approved; built, awaiting the owner's live check)
+
+**Goal:** Plate keeps the user's own records in an IndexedDB store on the phone and, when the user is signed in with their suite profile, copies them to MySQL so other devices see the same data. M2 stores and syncs only the user's settings, because nothing else exists to save yet. The store, the sync and the server tables are built generically so M3 (log), M4 (recipes) and M5 (goals) only add record types. Source keys do not change (section 5.4).
+
+### 12.1 Decisions
+- **Sign-in:** the suite profile that Cycle and the other apps already use (`media/suite-profile.js`, `api/auth.php` session tokens). No new accounts, passwords or screens of our own.
+- **Access:** any signed-in profile. There is no `suite_app_access` row for Plate, so no group restriction and no `setup.php` seeding beyond creating the tables.
+- **Signed-out use:** Lookup, Settings and the local store all work signed out. Records made signed out stay on the phone and are adopted by the first profile that signs in on that device.
+- **Sync is automatic while signed in** (the owner's "phone first, sync when signed in"), with a Settings switch to turn it off per device. Cycle's opt-in dialog is not copied, but the same honesty is kept: the server copy is readable by the site admin, and Settings says so.
+- **Sync code is copied from Cycle, not shared.** `js/sync.js` starts from `cycle/sync.js` with its own state key, store list and endpoint; Cycle is not touched. A shared module can replace both copies later.
+- **Endpoint name:** `htdocs/api/plate.php` (replaces the earlier `food.php` name, to match `cycle.php`).
+
+### 12.2 Phone store (`js/store.js`, `PlateStore`)
+- IndexedDB database `plate`, one object store per record type: `settings` (M2) and the reserved `log_entries`, `recipes`, `goals` (created now, empty until M3 to M5, so no migration is needed later).
+- Every record has `id` (UUID, or the fixed id `settings`), `updated_at` (fixed-format ISO UTC, `YYYY-MM-DDTHH:mm:ss.sssZ`) and `deleted` (soft delete). Hard deletes happen only in "Delete all my data".
+- API: `open()`, `getAll(name)`, `put`, `putMany(name, recs, { remote })`, `onChange(fn)`, `clearAll()`. Writes flagged `{ remote: true }` do not mark records dirty. When IndexedDB is unavailable, an in-memory fallback keeps the app working and Settings shows a "this device will not keep your data" note.
+- **Synced settings record:** the preferences the shell already has (enabled modules, home module, show-missing-nutrients). **Device-only, stay in `localStorage`:** `devTools`, the open or closed nutrient sections (`plateViewSections`), the last unit used (`plateLastUnit`) and the sync state.
+- The shell opens the store before its first render and reads settings from it.
+
+### 12.3 Sync (`js/sync.js`, `PlateSync.create(deps)`)
+Same design as `CycleSync`, injected parts so it runs in the browser and in Node tests:
+- Record-level last-write-wins by `updated_at`; soft deletes travel as records; a per-user server counter (`change_seq`) is the pull cursor, so device clocks never order changes.
+- Flow: pull, merge, push the dirty list, adopt the server's newer copy for anything rejected as stale. Runs about 2 s after a change, on page open, on tab focus, when back online, and every 60 s while the page is visible.
+- Device-local state in `localStorage` key `plate_sync_state`: enabled, owning username, cursor, dirty list, last synced time.
+- **Profile changes on a device:** signing out keeps the local data and pauses sync. A different profile signing in asks first (SuiteDialog): it names how many records the previous profile has on this device and offers "Remove them and continue" or "Cancel". Records the previous profile had not yet synced are listed in that count. Nothing from one profile is ever pushed under another.
+- Statuses shown in Settings: off, idle, syncing, error, signed-out, plus last synced time and the number of waiting changes.
+
+### 12.4 Server (`htdocs/api/plate.php`)
+- Requires `config.php` and `auth.php` like `cycle.php`; every action needs a valid session (`authenticateUser`) and nothing else.
+- Actions: `status`, `enable`, `push`, `pull`, `reset`, `delete_data`, same contracts as `cycle.php` (409 `notEnabled` when sync is off, 401 when the session is missing, validation of the whole batch before any write, a transaction with the counter row locked).
+- Allowed stores: `settings`, `log_entries`, `recipes`, `goals`. Limits: 200 records per push, 500 per pull page, 64 KB per record (recipes carry ingredient snapshots), 512 KB per request body. The client batches to stay under them.
+- Per-store record checks (id format, timestamp format, deleted flag) in M2; the field-level checks for log entries, recipes and goals are added with their milestones.
+- Tables in `api/schema.sql` (section 6): `plate_sync_state(user_id, enabled_at, last_seq)` and `plate_records(user_id, store, record_id, data_json, client_updated_at, deleted, change_seq)`, same keys and indexes as the Cycle tables, with `ON DELETE CASCADE` from `suite_users`. `api/setup.php` creates them; run it once after deploying and add the two table names to its success message.
+- Nothing from OFF, USDA or fatsecret is stored here, and no API key is ever sent through this endpoint (section 3 data rules).
+
+### 12.5 Settings screen additions
+- **Account:** who is signed in (or "Not signed in"), with the suite's sign-in and sign-out controls. Exactly how to open the suite sign-in from inside Plate is settled at build time by reading `suite-profile.js`; if it has no reusable dialog, Plate links to the launcher's sign-in.
+- **Sync:** the switch, the status line, "Sync now", and the plain note that the copy on the server can be read by the site admin.
+- **Your data:** "Delete the server copy" (calls `delete_data`, turns sync off) and "Delete all data on this device" (clears the store and sync state). Both use SuiteDialog with named buttons. Export arrives with the log in M3.
+
+### 12.6 Files
+- New: `js/store.js`, `js/sync.js`, `htdocs/api/plate.php`.
+- Changed: `js/shell.js` (open store, read and write settings, Account, Sync and Your data sections), `index.html` (suite-profile CSS and JS, new scripts, version), `sw.js` (add the new files to the shell list; never cache `api/plate.php`), `app.css`, `htdocs/api/schema.sql`, `htdocs/api/setup.php`, `Plate/AGENTS.md`, `Plate/README.md`, this plan.
+- Versions bump by 0.1 for every file touched, and the footer shows them.
+
+### 12.7 Tests
+- `tools/plate-tests/sync.test.js`: `PlateSync` with two simulated devices against an in-memory fake of `plate.php` (modeled on `tools/cycle-sync-test.js`): first sync merges, offline edits wait in the dirty list, newer-wins in both directions, soft deletes reach the other device, a rejected stale record is replaced, a different profile resets sync, a wrong or expired session pauses it.
+- `tools/plate-tests/php-tests.php` additions for `plate.php` validation and the push, pull and reset transaction logic, run against a local MySQL if available, otherwise against the validation functions only (stated in the report).
+- Browser run at 390 px against a stand-in server: Settings shows the new sections, signed-out Lookup still works, sign-in turns sync on, a settings change on one simulated device appears on the other, no console errors, controls at least 44 px.
+
+### 12.8 Acceptance (owner, live)
+1. Signed out, Plate works as in M1 and Settings says "Not signed in".
+2. Sign in with your profile, then change a setting (for example the enabled modules). Open Plate on a second device signed in as the same profile: the setting appears within a minute.
+3. Turn off the phone's connection, change a setting, reconnect: it reaches the other device.
+4. "Delete the server copy" empties the server side and turns sync off; the phone keeps its data. "Delete all data on this device" resets the phone.
+5. Signing in as a second profile (your wife's) on the same phone asks before removing the first profile's records, and neither profile ever sees the other's settings.
+6. Lookup is unaffected: scans and searches still work signed in and signed out.
+
+### 12.9 Out of scope for M2
+Log, recipe and goal screens and their field checks (M3 to M5), data export (M3), per-user source keys and limits (deferred, section 5.4), a shared sync module with Cycle, partner sharing.
+
+### 12.10 Owner decisions (all approved)
+- Sync on automatically after sign-in (12.1) rather than an opt-in dialog.
+- Copying Cycle's sync code rather than sharing it (12.1).
+- On a profile switch, the confirm-then-remove behavior (12.3) rather than keeping each profile's records on the device side by side.

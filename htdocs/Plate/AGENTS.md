@@ -9,7 +9,8 @@ This document defines the agent parameters specific to **Plate**, which lives in
 A measuring tool, not a tracker: scan a food UPC, query Open Food Facts (API v3) and USDA FoodData Central in parallel, show both results side by side and log what came back. No stored nutrition data beyond a server file cache and a browser test log.
 
 ### Primary Files
-- `index.html` / `js/shell.js` / `js/lookup.js`: the app shell (hash router, bottom navigation, Settings, module registry) and the Lookup module (one search box for barcodes and menu items, camera scan).
+- `index.html` / `js/shell.js` / `js/lookup.js`: the app shell (hash router, bottom navigation, Settings with Account, Sync and Your data, module registry) and the Lookup module (one search box for barcodes and menu items, camera scan).
+- `js/store.js` / `js/sync.js` / `../api/plate.php`: the user's own records. `PlateStore` is the IndexedDB store (settings now; log_entries, recipes and goals reserved). `PlateSync.create(deps)` copies it to the server for the signed-in suite profile (record-level last-write-wins, per-user `change_seq` cursor, soft deletes; modeled on `cycle/sync.js`, runs in Node for tests). `plate.php` needs any signed-in profile (no group restriction); tables `plate_sync_state` and `plate_records` are in `api/schema.sql` (run `api/setup.php` after deploying).
 - `js/units.js` / `js/nutrients.js` / `js/food.js` / `js/nutrient-view.js`: unit parsing and conversion, the canonical nutrient list, the Food shape with the portion converter, and the standard nutrient display. Pure modules are tested in `tools/plate-tests/`.
 - `debug.html` / `js/survey.js` / `js/survey-list.js`: hidden developer tools (portion survey); reached by tapping the version line in Settings five times.
 - `compare.html` / `js/app.js` / `js/api.js`: the POC two-source side-by-side view and the API client; `js/upc.js` holds the pure validation functions; `js/scanner.js` runs the camera and barcode decoder.
@@ -28,7 +29,9 @@ A measuring tool, not a tracker: scan a food UPC, query Open Food Facts (API v3)
 
 - Milestones and review stops follow `docs/PLAN.md` section 6. Do not continue past a review point without the owner's go-ahead.
 - Data rules: never mirror or store source data (OFF, USDA, fatsecret) as a food database; every lookup is fresh. A log entry or recipe ingredient stores a snapshot of what the user chose (name, amount, all nutrients, source, source id, fetch time), and snapshots are never used as lookup results. Store only the user's own data.
-- Per-user API keys (from M2) live encrypted on the server, are write-only in the browser, and are never kept in browser storage.
+- Source keys are one shared set in `api/config.php` (see `docs/PLAN.md` section 5.4); there are no per-user keys.
+- Synced settings live in the `settings` record of `PlateStore` (`SYNCED_KEYS` in `shell.js`); device-only settings stay in localStorage. Sync starts automatically when a suite profile is signed in unless the device switch (`plate_sync_on`) is off. `plate_data_owner` names the profile whose records are on the device; a different profile signing in is asked first (SuiteDialog) before those records are removed. Nothing is ever pushed under another profile. New record types add their name to `STORES` in `store.js`, `SYNC_STORES` in `sync.js` and `PLATE_STORES` in `plate.php`, plus field checks in `plateValidateRecord`.
+- `plate.php` never stores source data and no API key passes through it. Tests: `node tools/plate-tests/sync.test.js` (two simulated devices against a fake of the `plate.php` contract; keep the fake in step with the PHP) and `php tools/plate-tests/plate-sync-api-tests.php` (validation helpers).
 - Never put the USDA key or the fatsecret client secret/token in JS, responses, logs or git. Strip them from any error text (`fs_secrets()` / `fs_redact()`). fatsecret tokens are issued only to registered IP addresses; do not add a third-party proxy to get around that.
 - Do not store fatsecret search or item data on the server; only the access token is cached.
 - Never invent nutrition data or fixtures; fixtures are saved real responses.
