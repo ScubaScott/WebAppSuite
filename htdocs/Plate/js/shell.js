@@ -1,4 +1,4 @@
-// Plate shell v0.4: hash router, bottom navigation, Settings, the module registry and account sync wiring.
+// Plate shell v0.5: hash router, bottom navigation, Settings, the module registry and account sync wiring.
 // A module is { id, label, core, defaultOn, about, services, render(container, shell) }; it registers itself with
 // PlateShell.register() and gets one persistent container, so its state survives switching to Settings and back.
 // render() may return { onShow(context, info) }, called every time the module's route is shown (context is the one-shot
@@ -17,7 +17,7 @@
 // names the profile whose records are on this device; a different profile signing in is asked before the records are
 // removed.
 
-const SHELL_VERSION = '0.4';
+const SHELL_VERSION = '0.5';
 
 (function (root) {
   'use strict';
@@ -25,7 +25,7 @@ const SHELL_VERSION = '0.4';
   var SETTINGS_KEY = 'plateSettings';          // device-only settings (and the pre-sync copy of showMissing)
   var SYNC_SWITCH_KEY = 'plate_sync_on';       // "0" when the user turned sync off on this device
   var OWNER_KEY = 'plate_data_owner';          // username whose records are stored on this device
-  var DEFAULTS = { showMissing: false, devTools: false, enabledModules: {}, homeModule: 'lookup' };
+  var DEFAULTS = { showMissing: false, devTools: false, enabledModules: {}, homeModule: 'log' };
   var SYNCED_KEYS = ['showMissing', 'enabledModules', 'homeModule'];   // stored in the synced settings record
   var DEV_TAPS = 5;                            // taps on the version line that reveal the developer tools
   var EPOCH = '1970-01-01T00:00:00.000Z';      // updated_at for a migrated record, so a server copy always wins

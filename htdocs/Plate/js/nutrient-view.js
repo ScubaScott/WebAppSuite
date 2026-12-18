@@ -12,7 +12,8 @@
 (function (root) {
   'use strict';
 
-  var VIEW_VERSION = '0.3';
+  var VIEW_VERSION = '0.4';
+  var viewCount = 0;                                         // views created so far, for unique element ids
 
   var U = root.PlateUnits, N = root.PlateNutrients, F = root.PlateFood;
   var KEY_ROW = ['sodium', 'sugars', 'fiber'];                 // second line of key facts
@@ -106,9 +107,10 @@
 
     // Portion controls that persist while numbers update, so the amount box keeps focus while typing
     var amountLabel = el('label', 'field-label', 'Amount');
-    amountLabel.setAttribute('for', 'nvAmount');
+    var amountId = 'nvAmount' + (++viewCount);                // unique per view, because several views can be on the page
+    amountLabel.setAttribute('for', amountId);
     var amount = el('input', 'text-input nv-amount');
-    amount.id = 'nvAmount';
+    amount.id = amountId;
     amount.type = 'text';
     amount.inputMode = 'decimal';
     amount.autocomplete = 'off';
@@ -119,7 +121,23 @@
     how.setAttribute('aria-live', 'polite');
     var reason = el('p', 'nv-reason');
     reason.hidden = true;
-    portion.append(amountLabel, amount, chips, how, reason);
+    // The amount box and an optional action button (set by the host through setAction) share one row
+    var amountRow = el('div', 'nv-amount-row');
+    var actionBtn = el('button', 'btn btn--primary nv-add');
+    actionBtn.type = 'button';
+    actionBtn.hidden = true;
+    var actionFn = null;
+    actionBtn.addEventListener('click', function () { if (actionFn) actionFn(); });
+    amountRow.append(amount, actionBtn);
+    portion.append(amountLabel, amountRow, chips, how, reason);
+
+    /** Shows the action button for a food and enables it only while the amount resolves to numbers. */
+    function updateAction() {
+      if (!actionFn || !food) { actionBtn.hidden = true; return; }
+      actionBtn.hidden = false;
+      var cur = amountValid ? F.resolve(food, qty, unitId) : null;
+      actionBtn.disabled = !(cur && cur.ok);
+    }
 
     /** Remembers the current amount and unit for this item. */
     function remember() {
@@ -171,6 +189,10 @@
 
     /** Recomputes everything that depends on the amount: key facts, sections, explanation. */
     function drawNumbers() {
+      drawNumbersCore();
+      updateAction();
+    }
+    function drawNumbersCore() {
       facts.textContent = '';
       sectionBox.textContent = '';
       how.textContent = '';
@@ -254,6 +276,7 @@
         drawChips();
         facts.textContent = '';
         facts.appendChild(el('p', 'muted', 'This source gives no weight or volume for the item, so no amount can be chosen.'));
+        updateAction();
         return;
       }
       qty = start.qty; unitId = start.unit;
@@ -276,6 +299,7 @@
         sectionBox.textContent = '';
         how.textContent = '';
         facts.appendChild(el('p', 'muted', 'Enter an amount, for example 1 or 2.5.'));
+        updateAction();
         return;
       }
       amountValid = true;
@@ -285,6 +309,12 @@
     });
 
     return {
+      /** Puts a button beside the amount box (label null removes it); fn runs when it is tapped. It is disabled while the amount gives no numbers. */
+      setAction: function (label, fn) {
+        actionFn = label ? fn : null;
+        actionBtn.textContent = label || '';
+        updateAction();
+      },
       /** Shows a Food (from PlateFood) or clears the view when given null. */
       setFood: function (f) { fixed = null; food = f; drawFood(); },
       /** Shows fixed numbers: spec is { title, subtitle, nutrients, notes[], compact }; the amount box and unit chips are hidden, and compact folds the sections into one closed block. */

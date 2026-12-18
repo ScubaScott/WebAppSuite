@@ -1,15 +1,15 @@
-// Plate Log module v0.2: the daily food log.
+// Plate Log module v0.3: the daily food log.
 // A day pager (swipe left or right, or use the arrows) shows one day at a time with all four meals and the day's totals in
 // the standard nutrient display; a date picker jumps to any day and Today comes back. Each meal has an Add button that opens
 // Lookup (camera scanner started) aimed at that day and meal. Entries are one static point-in-time record each (see
 // js/log-core.js): there are no source ids and nothing stored here is ever used as lookup data. Tapping an entry opens its
 // detail with Move, Change amount (a new lookup that replaces it), Search again and Delete.
-// The module offers two services to Lookup through the shell: log.add (the Add to log sheet for a looked-up item) and
+// The module offers two services to Lookup through the shell: log.add (saves a looked-up item straight to the log) and
 // log.quick (the Quick add sheet). The selected day is kept in the address as #/log/YYYY-MM-DD.
 // Needs js/units.js, nutrients.js, food.js, nutrient-view.js, log-core.js, store.js and shell.js.
 // All text is inserted with textContent.
 
-const LOG_VERSION = '0.2';
+const LOG_VERSION = '0.3';
 
 (function () {
   'use strict';
@@ -124,41 +124,20 @@ const LOG_VERSION = '0.2';
 
   /* ---------------------------------------------------------------- services */
 
-  /** The Add to log sheet for a looked-up item. opts: { food, resolved, context }. Resolves true when saved. */
+  /** Saves a looked-up item straight to the log, with no dialog. opts: { food, resolved, date, meal, context }; a context of
+   *  mode "replace" keeps that entry's id and creation time. Opens the Log on the day and resolves true when saved. */
   function addService(opts) {
     var ctx = opts.context;
     var replacing = !!(ctx && ctx.mode === 'replace');
-    var defaultMeal = ctx && ctx.meal ? ctx.meal : C.mealForHour(new Date().getHours());
-    var defaultDay = ctx && ctx.date ? ctx.date : today();
-    return openSheet(replacing ? 'Save change' : 'Add to log', function (body, close) {
-      var name = field('Name', 'logName', { maxLength: C.NAME_MAX });
-      name.input.value = C.displayName(opts.food);
-      body.appendChild(name.wrap);
-      var kcal = opts.resolved.nutrients ? opts.resolved.nutrients.calories : null;
-      body.appendChild(el('p', 'muted small', opts.resolved.how + ' · ' + kcalText(kcal)));
-      if (opts.resolved.estimate) body.appendChild(el('p', 'muted small', 'This amount uses an estimate of the item\'s density, so the numbers are approximate.'));
-      var where = mealAndDay(defaultMeal, defaultDay, 'logAdd');
-      body.appendChild(where.node);
-      var message = el('p', 'form-message form-message--error');
-      message.hidden = true;
-      var row = el('div', 'log-sheet__actions');
-      var save = el('button', 'btn btn--primary', replacing ? 'Save change' : 'Add');
-      save.type = 'button';
-      var cancel = el('button', 'btn', 'Cancel');
-      cancel.type = 'button';
-      row.append(save, cancel);
-      body.append(message, row);
-      cancel.addEventListener('click', function () { close(false); });
-      save.addEventListener('click', function () {
-        var built = C.buildEntry(opts.food, opts.resolved, {
-          id: replacing ? ctx.entryId : PlateStore.uuid(), createdAt: replacing ? ctx.createdAt : undefined,
-          now: PlateStore.nowIso(), date: where.getDay(), meal: where.getMeal(), name: name.input.value
-        });
-        if (!built.ok) { message.textContent = built.error; message.hidden = false; return; }
-        save.disabled = true;
-        saveAndShow(built.entry).then(function () { close(true); });
-      });
-    }).then(function (done) { return !!done; });
+    var built = C.buildEntry(opts.food, opts.resolved, {
+      id: replacing ? ctx.entryId : PlateStore.uuid(), createdAt: replacing ? ctx.createdAt : undefined,
+      now: PlateStore.nowIso(), date: opts.date, meal: opts.meal, name: C.displayName(opts.food)
+    });
+    if (!built.ok) {
+      SuiteDialog.alert(built.error, { title: 'Cannot add yet' });
+      return Promise.resolve(false);
+    }
+    return saveAndShow(built.entry);
   }
 
   /**

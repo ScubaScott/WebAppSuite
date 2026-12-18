@@ -294,7 +294,10 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .nv-source { display: inline-block; font-size: 0.85rem; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; }
 
 /* Portion converter: amount box and unit chips */
-.nv-amount { width: 100%; flex: none; font-size: 1.2rem; font-weight: 600; letter-spacing: normal; }
+.nv-amount-row { display: flex; gap: 8px; align-items: stretch; }
+.nv-amount-row .nv-amount { flex: 1 1 auto; width: auto; min-width: 0; }
+.nv-add { flex: none; min-width: 88px; }
+.nv-amount { flex: none; font-size: 1.2rem; font-weight: 600; letter-spacing: normal; }
 .nv-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .nv-chip {
   min-height: 44px; min-width: 44px; padding: 8px 14px; border-radius: 999px; font: inherit; font-size: 0.95rem;
@@ -424,4 +427,8 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .log-field__error { margin: 4px 0 0; color: var(--danger); font-size: 0.9rem; }
 .log-quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
 .log-where { margin-top: 6px; }
-.log-banner__text { margin: 0; font-weight: 600; }
+.log-target { margin-bottom: 12px; }
+.log-target__row { display: flex; gap: 8px; }
+.log-target__row .text-input { flex: 1 1 0; min-width: 0; min-height: 44px; }
+.log-target__note { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.log-target__note p { margin: 0; font-weight: 600; }

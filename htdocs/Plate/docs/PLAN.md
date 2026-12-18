@@ -258,9 +258,9 @@ A log entry is one static record. It holds the name, what was eaten, and the nut
 Record in the `log_entries` store: `{ id (UUID), created_at (keeps entries in the order they were added), updated_at, deleted, date 'YYYY-MM-DD', meal 'breakfast|lunch|dinner|snack', name, portion (text such as "0.5 x 1 sandwich (6 in)"), source, estimate (true when a weight or volume conversion used a density estimate), nutrients { canonicalKey: number|null } }`. The store, sync list and server list already include `log_entries`.
 
 ### 13.2 Two ways to log
-1. **From a day:** every meal of every day has a small **Add** button that opens Lookup with the camera scanner started, aimed at that day and meal (a banner says "Adding to Lunch, Dec 17" with Cancel).
-2. **From Lookup:** once an item is shown, **Add to log** opens a sheet asking for the day and meal (name editable, meal chips defaulting by time of day, date defaulting to today).
-- **Quick add** (name, calories, protein, carbs, fat, saturated fat, sugar, fiber, sodium; at least one number) is reachable from a button next to the search box and from the banner, with the same day and meal prompt. It saves one static entry with source `manual`.
+1. **From a day:** every meal of every day has a small **Add** button that opens Lookup with the camera scanner started, aimed at that day and meal.
+2. **From Lookup:** the same screen either way. The top row holds the target day (date picker) and a meal drop-down, then the search box, then the results. Opened from a meal they are preset to that day and meal; opened directly they default to today and the meal for the time of day. The **Add** button sits beside the amount box and saves straight to the log with no dialog (the name is the brand plus the item name). When changing an entry it reads **Save change**.
+- **Quick add** (name, calories, protein, carbs, fat, saturated fat, sugar, fiber, sodium; at least one number) is reachable from the button under the search box, with its sheet starting on the target row's day and meal. It saves one static entry with source `manual`.
 - The amount comes from what the user chose in the portion converter; **Add** is disabled with the reason shown when no amount can be resolved.
 - After adding, Plate returns to the Log on that day.
 
@@ -287,7 +287,7 @@ Record in the `log_entries` store: `{ id (UUID), created_at (keeps entries in th
 - Browser run at 390 px on the stand-in server: swipe, prev and next, date picker, Today, per-meal Add (camera starts, day and meal pre-set), Add to log, Quick add, Move, Change amount (replaces in place), Delete, a second device receiving entries, exports, signed-out use, 44 px targets, no console errors, and a check that stored entries contain no source ids.
 
 ### 13.7 Acceptance (owner, live)
-1. After the update the bottom navigation shows Lookup and Log; Log can be switched off in Settings and the navigation follows.
+1. After the update the bottom navigation shows Log first, then Lookup, and Plate opens on Log; Log can be switched off in Settings and the navigation follows.
 2. From a meal's Add button, scan an item, enter half a serving, add it: it appears under that meal and day with halved numbers, and the day totals match.
 3. Look up a restaurant item and use Add to log; the JSON export shows only the name, portion, source label and numbers.
 4. Quick add an item.
