@@ -109,16 +109,17 @@
     if (!checked.ok) return checked;
     var source = SOURCES[food.source] ? food.source : null;
     if (!source) return { ok: false, error: 'Unknown source.' };
-    return {
-      ok: true,
-      entry: {
+    // The product barcode the item was found by (barcode sources only) so the same lookup can be repeated
+    var upc = (source === 'off' || source === 'usda') && /^\d{8,14}$/.test(String(opts.upc || '')) ? String(opts.upc) : null;
+    var entry = {
         id: opts.id, created_at: opts.createdAt || opts.now, updated_at: opts.now, deleted: false,
         date: opts.date, meal: opts.meal, name: checked.name,
         portion: String(resolved.how || '').slice(0, PORTION_MAX),
         source: source, estimate: !!resolved.estimate,
         nutrients: cleanNutrients(resolved.nutrients)
-      }
     };
+    if (upc) entry.upc = upc;
+    return { ok: true, entry: entry };
   }
 
   /** Validates the fields every entry shares (day, meal, name, id, time). Returns { ok, name } or { ok: false, error }. */
@@ -186,6 +187,24 @@
     return out;
   }
 
+  /** The first day of the week that holds the given day; startDow is 0 (Sunday) to 6 (Saturday). */
+  function weekStartKey(key, startDow) {
+    if (!isDayKey(key)) return null;
+    var dow = new Date(Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10))).getUTCDay();
+    var back = (dow - (startDow | 0) + 7) % 7;
+    return shiftDay(key, -back);
+  }
+
+  /** The number of different days that have a live entry, and the per-day average of each nutrient over those days (null when none reported it). */
+  function dailyAverage(entries) {
+    var days = {}, live = [];
+    (entries || []).forEach(function (e) { if (e && !e.deleted) { days[e.date] = true; live.push(e); } });
+    var count = Object.keys(days).length;
+    var sum = totals(live), avg = {};
+    N.LIST.forEach(function (n) { avg[n.key] = (sum[n.key] === null || !count) ? null : Math.round(sum[n.key] / count * 1e6) / 1e6; });
+    return { days: count, average: avg, total: sum };
+  }
+
   /** The live entries of one day, oldest first. */
   function entriesForDay(entries, day) {
     return (entries || []).filter(function (e) { return e && !e.deleted && e.date === day; }).sort(byCreated);
@@ -244,7 +263,9 @@
     var list = exportOrder(entries).map(function (e) {
       var nutrients = {};
       N.LIST.forEach(function (n) { if (e.nutrients && isNum(e.nutrients[n.key])) nutrients[n.key] = e.nutrients[n.key]; });
-      return { date: e.date, meal: e.meal, name: e.name, portion: e.portion, source: SOURCES[e.source] || e.source, estimate: !!e.estimate, nutrients: nutrients };
+      var out = { date: e.date, meal: e.meal, name: e.name, portion: e.portion, source: SOURCES[e.source] || e.source, estimate: !!e.estimate, nutrients: nutrients };
+      if (e.upc) out.upc = e.upc;
+      return out;
     });
     return JSON.stringify(list, null, 2) + '\n';
   }
@@ -252,7 +273,7 @@
   var api = {
     MEALS: MEALS, SOURCES: SOURCES, QUICK_FIELDS: QUICK_FIELDS, NAME_MAX: NAME_MAX,
     isDayKey: isDayKey, dayKey: dayKey, shiftDay: shiftDay, dayLabel: dayLabel, mealForHour: mealForHour, mealLabel: mealLabel,
-    displayName: displayName, buildEntry: buildEntry, quickEntry: quickEntry, totals: totals,
+    weekStartKey: weekStartKey, dailyAverage: dailyAverage, displayName: displayName, buildEntry: buildEntry, quickEntry: quickEntry, totals: totals,
     entriesForDay: entriesForDay, groupByMeal: groupByMeal, toCsv: toCsv, toJson: toJson, version: LOG_CORE_VERSION
   };
   root.PlateLogCore = api;

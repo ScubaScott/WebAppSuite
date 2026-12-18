@@ -88,6 +88,10 @@ function plateValidateLogEntry($record) {
     if (!isset($record['estimate']) || !is_bool($record['estimate'])) {
         return 'Invalid estimate flag.';
     }
+    // Optional product barcode, kept only so the same lookup can be repeated
+    if (isset($record['upc']) && (!is_string($record['upc']) || preg_match('/^\d{8,14}$/', $record['upc']) !== 1)) {
+        return 'Invalid barcode.';
+    }
     if (!isset($record['nutrients']) || !is_array($record['nutrients']) || count($record['nutrients']) > PLATE_LOG_MAX_NUTRIENTS) {
         return 'Invalid nutrients.';
     }

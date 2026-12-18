@@ -17,7 +17,7 @@
 // names the profile whose records are on this device; a different profile signing in is asked before the records are
 // removed.
 
-const SHELL_VERSION = '0.5';
+const SHELL_VERSION = '0.6';
 
 (function (root) {
   'use strict';
@@ -25,8 +25,8 @@ const SHELL_VERSION = '0.5';
   var SETTINGS_KEY = 'plateSettings';          // device-only settings (and the pre-sync copy of showMissing)
   var SYNC_SWITCH_KEY = 'plate_sync_on';       // "0" when the user turned sync off on this device
   var OWNER_KEY = 'plate_data_owner';          // username whose records are stored on this device
-  var DEFAULTS = { showMissing: false, devTools: false, enabledModules: {}, homeModule: 'log' };
-  var SYNCED_KEYS = ['showMissing', 'enabledModules', 'homeModule'];   // stored in the synced settings record
+  var DEFAULTS = { showMissing: false, devTools: false, enabledModules: {}, homeModule: 'log', weekStart: 0 };
+  var SYNCED_KEYS = ['showMissing', 'enabledModules', 'homeModule', 'weekStart'];   // stored in the synced settings record
   var DEV_TAPS = 5;                            // taps on the version line that reveal the developer tools
   var EPOCH = '1970-01-01T00:00:00.000Z';      // updated_at for a migrated record, so a server copy always wins
 
@@ -448,6 +448,18 @@ const SHELL_VERSION = '0.5';
     row.appendChild(el('span', null, 'Show nutrients the source did not provide'));
     card.appendChild(row);
     card.appendChild(el('p', 'muted small', 'Off by default: only nutrients the source actually reports are listed.'));
+    var weekLabel = el('label', 'field-label', 'Week starts on');
+    weekLabel.setAttribute('for', 'weekStartSelect');
+    var weekSelect = el('select', 'text-input');
+    weekSelect.id = 'weekStartSelect';
+    ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].forEach(function (name, i) {
+      var o = el('option', null, name);
+      o.value = String(i);
+      o.selected = (Number(settings.get('weekStart')) === i);
+      weekSelect.appendChild(o);
+    });
+    weekSelect.addEventListener('change', function () { settings.set('weekStart', Number(weekSelect.value)); });
+    card.append(weekLabel, weekSelect);
     container.appendChild(card);
 
     renderModulesCard(container);

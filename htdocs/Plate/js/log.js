@@ -1,15 +1,15 @@
-// Plate Log module v0.3: the daily food log.
+// Plate Log module v0.4: the daily food log.
 // A day pager (swipe left or right, or use the arrows) shows one day at a time with all four meals and the day's totals in
 // the standard nutrient display; a date picker jumps to any day and Today comes back. Each meal has an Add button that opens
 // Lookup (camera scanner started) aimed at that day and meal. Entries are one static point-in-time record each (see
 // js/log-core.js): there are no source ids and nothing stored here is ever used as lookup data. Tapping an entry opens its
-// detail with Move, Change amount (a new lookup that replaces it), Search again and Delete.
+// detail with Move, Change amount (a new lookup that replaces it), Copy to (the same lookup repeated as a new entry) and Delete.
 // The module offers two services to Lookup through the shell: log.add (saves a looked-up item straight to the log) and
 // log.quick (the Quick add sheet). The selected day is kept in the address as #/log/YYYY-MM-DD.
 // Needs js/units.js, nutrients.js, food.js, nutrient-view.js, log-core.js, store.js and shell.js.
 // All text is inserted with textContent.
 
-const LOG_VERSION = '0.3';
+const LOG_VERSION = '0.4';
 
 (function () {
   'use strict';
@@ -131,7 +131,7 @@ const LOG_VERSION = '0.3';
     var replacing = !!(ctx && ctx.mode === 'replace');
     var built = C.buildEntry(opts.food, opts.resolved, {
       id: replacing ? ctx.entryId : PlateStore.uuid(), createdAt: replacing ? ctx.createdAt : undefined,
-      now: PlateStore.nowIso(), date: opts.date, meal: opts.meal, name: C.displayName(opts.food)
+      now: PlateStore.nowIso(), date: opts.date, meal: opts.meal, name: C.displayName(opts.food), upc: opts.upc
     });
     if (!built.ok) {
       SuiteDialog.alert(built.error, { title: 'Cannot add yet' });
@@ -361,11 +361,11 @@ const LOG_VERSION = '0.3';
         } else {
           action('Change amount', function () {
             close();
-            shell.go('lookup', { mode: 'replace', entryId: entry.id, createdAt: entry.created_at, date: entry.date, meal: entry.meal, name: entry.name, source: entry.source });
+            shell.go('lookup', { mode: 'replace', entryId: entry.id, createdAt: entry.created_at, date: entry.date, meal: entry.meal, name: entry.name, source: entry.source, upc: entry.upc });
           });
         }
         if (entry.source !== 'manual') {
-          action(entry.source === 'fatsecret' ? 'Search again' : 'Scan again', function () { close(); shell.go('lookup', { mode: 'again', query: entry.name, source: entry.source }); });
+          action('Copy to…', function () { close(); shell.go('lookup', { mode: 'again', query: entry.name, source: entry.source, upc: entry.upc }); });
         }
         action('Delete', function () {
           SuiteDialog.confirm('"' + entry.name + '" is removed from ' + where + '.', {

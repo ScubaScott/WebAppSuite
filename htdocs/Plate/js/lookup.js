@@ -1,4 +1,4 @@
-// Plate Lookup module v0.4: one search box for barcodes and food or menu-item names, plus the camera scanner.
+// Plate Lookup module v0.5: one search box for barcodes and food or menu-item names, plus the camera scanner.
 // A barcode (8 to 14 digits) goes to api/lookup.php (Open Food Facts and USDA); any other text goes to
 // api/restaurant.php (fatsecret menu items, fuzzy matched). Every result is shown in the standard nutrient view
 // (js/nutrient-view.js) with the portion converter. Registers itself with PlateShell as the "Lookup" module.
@@ -9,7 +9,7 @@
 // also open Lookup with a context: add to a day and meal (the camera starts), replace an entry (its name is searched), or
 // just search a name again. All API text is inserted with textContent, because Open Food Facts text is written by the public.
 
-const LOOKUP_VERSION = '0.4';
+const LOOKUP_VERSION = '0.5';
 
 (function () {
   'use strict';
@@ -166,6 +166,7 @@ const LOOKUP_VERSION = '0.4';
     }
 
     // ---- Log hand-off ----
+    var currentUpc = null;                // barcode of the item now shown (barcode sources only), kept on the saved entry
     var logContext = null;                // { mode: 'add' | 'replace', date, meal, entryId, createdAt, name } from the Log module
 
     /** Saves the item and amount now shown under the target day and meal; the Log module opens on that day. */
@@ -175,7 +176,7 @@ const LOOKUP_VERSION = '0.4';
       if (!addToLog || !cur) return;
       if (!cur.resolved.ok) { SuiteDialog.alert(cur.resolved.reason || 'Choose an amount first.', { title: 'Cannot add yet' }); return; }
       if (!PlateLogCore.isDayKey(targetDate.value)) { SuiteDialog.alert('Choose a valid day at the top of the screen.', { title: 'Cannot add yet' }); return; }
-      addToLog({ food: cur.food, resolved: cur.resolved, date: targetDate.value, meal: targetMeal.value, context: logContext }).then(function (done) {
+      addToLog({ food: cur.food, resolved: cur.resolved, date: targetDate.value, meal: targetMeal.value, context: logContext, upc: currentUpc }).then(function (done) {
         if (done) setLogContext(null);
       });
     }
@@ -248,6 +249,7 @@ const LOOKUP_VERSION = '0.4';
     // ---- Barcode lookup ----
     function lookupBarcode(norm) {
       clearOutput();
+      currentUpc = norm.code;
       setBusy(true);
       showMessage('Looking up ' + norm.code + '…', 'info');
       PlateApi.lookup(norm.code, norm.format, {}).then(function (data) {
@@ -319,6 +321,7 @@ const LOOKUP_VERSION = '0.4';
     }
 
     function openMenuItem(item) {
+      currentUpc = null;
       showMessage('Loading ' + item.food_name + '…', 'info');
       PlateApi.restaurantFood(item.food_id).then(function (data) {
         showMessage('');
@@ -409,12 +412,16 @@ const LOOKUP_VERSION = '0.4';
       if (!ctx && info.fromSettings) { setLogContext(logContext); return; }   // back from Settings: keep the screen and target, refresh the buttons
       // Items found by barcode (Open Food Facts, USDA) keep no id, so they are looked up again by scanning; a menu item
       // (fatsecret) is searched again by its name
-      var scanAgain = !!ctx && (ctx.source === 'off' || ctx.source === 'usda');
+      var scanAgain = !!ctx && !ctx.upc && (ctx.source === 'off' || ctx.source === 'usda');
+      var byUpc = !!ctx && !!ctx.upc && (ctx.source === 'off' || ctx.source === 'usda');   // the saved barcode repeats the lookup
       setTarget(ctx && ctx.date, ctx && ctx.meal);      // no context: today and the meal for the time of day
       if (ctx && ctx.mode === 'again') {
         setLogContext(null);
         clearOutput();
-        if (scanAgain) {
+        if (byUpc) {
+          input.value = ctx.upc;
+          startBarcode(ctx.upc, '');
+        } else if (scanAgain) {
           input.value = '';
           showMessage('Scan the product\'s barcode again to look it up.', 'info');
           startScan();
@@ -428,7 +435,10 @@ const LOOKUP_VERSION = '0.4';
       if (!ctx) return;
       clearOutput();
       showMessage('');
-      if (ctx.mode === 'replace' && scanAgain) {
+      if (ctx.mode === 'replace' && byUpc) {
+        input.value = ctx.upc;
+        startBarcode(ctx.upc, '');
+      } else if (ctx.mode === 'replace' && scanAgain) {
         input.value = '';
         showMessage('Scan the product\'s barcode again to choose the new amount.', 'info');
         startScan();

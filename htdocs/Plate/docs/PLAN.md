@@ -51,7 +51,7 @@ A Settings screen turns modules on or off and chooses the home screen, so the ap
 Records are stored on the phone (IndexedDB) and mirrored to the server as JSON rows. Every record has `id`, `updatedAt` and `deleted` (soft delete).
 
 - **Food** (in memory only, never stored): the shape every source maps to. Fields: `source`, `sourceId`, `name`, `brand`, `servings[]` (each with `label`, `grams` or `ml`, and `nutrients{}`), `fetchedAt`, `attribution`. Nutrient keys and units come from `nutrients.php`.
-- **LogEntry**: `date`, `meal` (breakfast, lunch, dinner, snack), `name`, `portion` text, `source` label, `estimate` flag and the scaled `nutrients`. No source ids (see section 13.1).
+- **LogEntry**: `date`, `meal` (breakfast, lunch, dinner, snack), `name`, `portion` text, `source` label, `estimate` flag and the scaled `nutrients`. No source ids; barcode items also keep the `upc` they were found by (section 13.1).
 - **Recipe**: `name`, `ingredients[]` (each a snapshot with an amount), `yield` (number of servings or total cooked weight), computed per-serving nutrients. Logging a recipe stores a snapshot of one serving, so later recipe edits never change past logs.
 - **Goal**: `nutrient`, `target` (minimum, maximum or range), `period` (day), `activeFrom`, `activeTo`.
 - **Settings**: enabled modules, home module, units, key nutrients, show or hide "not provided" rows.
@@ -95,6 +95,7 @@ Each milestone ends at a review gate: the owner tests it live before the next on
 
 - **M1 Foundation and Lookup.** App shell, Settings and module switching; one search box for barcode, product name or restaurant item plus the camera scan; results shown in the new nutrient display with the portion converter; the current `index.html` and `restaurant.html` flows merge into Lookup. Settings opens from the header gear (with a Close button); the bottom navigation lists modules only and stays hidden while Lookup is the only one. Developer tools (Compare, classic Restaurant search, Connection checks, and the Debug page with the portion survey) are hidden until the version line in Settings is tapped five times.
 - **M2 Storage and accounts.** IndexedDB store with change tracking; suite sign-in using the existing `htdocs/api/auth.php` flow; a sync endpoint `htdocs/api/food.php` with tables in `htdocs/api/schema.sql` and `setup.php`; record-level last-write-wins with a per-user change cursor and soft deletes, modeled on `htdocs/cycle/sync.js`; settings sync. Any signed-in profile can use it and its data stays private. Source keys stay in `config.php` (section 5.4).
+- **Summary tab (added after M3).** Today's nutrient totals and this week's daily average (over logged days, with the week's calorie total); "Week starts on" in Settings > Display. Weekly and monthly reports and goal charts are still planned for later.
 - **M3 Daily log.** Two ways to log (an Add button on each meal of each day that opens the scanner, or Add to log from a lookup result), plus Quick add; a swipeable day view with all four meals and day totals in the nutrient display, a date picker and a Today button; move, change amount (a new lookup) and delete; CSV and JSON export. Spec in section 13.
 - **M4 Recipes.** Add ingredients through Lookup, set amounts in any unit, set the yield, show per-serving and whole-recipe nutrients, log one serving.
 - **M5 Goals.** Daily targets per nutrient, progress on the day view, and the impact of any food on active goals ("+28% of your sodium limit").
@@ -251,7 +252,7 @@ Log, recipe and goal screens and their field checks (M3 to M5), data export (M3)
 
 ### 13.1 Entry rule (point in time)
 A log entry is one static record. It holds the name, what was eaten, and the nutrient numbers already scaled to the portion eaten. Example: look up "Subway Italian sub", enter 0.5 of the serving, and only "Subway Italian sub" and the halved numbers are saved.
-- **No ids from any source** (Open Food Facts, USDA, fatsecret) are kept, and no per-100 data, servings, fetch time or separate brand field. A short source label (`off`, `usda`, `fatsecret`, `manual`) is kept only so the entry can show attribution.
+- **No ids from any source** (Open Food Facts, USDA, fatsecret) are kept, except that an Open Food Facts or USDA entry keeps the product barcode (`upc`, owner decision) so the same lookup can be repeated as a fresh lookup. No per-100 data, servings, fetch time or separate brand field. A short source label (`off`, `usda`, `fatsecret`, `manual`) is kept only so the entry can show attribution.
 - An entry is **never used as lookup data**. Changing an entry's food or amount means a new lookup that replaces the entry; repeating a food means searching again. There is no "log again from history".
 - Moving an entry to another meal or day and deleting it need no lookup.
 
@@ -269,8 +270,8 @@ Record in the `log_entries` store: `{ id (UUID), created_at (keeps entries in th
 - A toolbar with the date, a **date picker** to jump to any day, and a **Today** button shown whenever another day is on screen. The selected day is kept in the address (`#/log/2026-12-17`).
 - Each day shows a **summary area** at the top (the day's totals in the standard nutrient display now; room is kept for goal-progress charts and for week and month reports later), then all four meals, each with its entries (name, portion, kcal) and its Add button.
 - The day's totals show the key facts (calories, macro split, protein, carbs, fat, sodium, sugars, fiber) with the rest folded into a closed "All nutrients" block, so the meals stay near the top.
-- Tapping an entry opens its detail: the static nutrient display, the source label, an "estimate" note when flagged, and **Move**, **Change amount**, **Search again** and **Delete** (confirmation names the action). A Quick-add entry edits its numbers directly instead of Change amount and has no Search again.
-- Because no source id is kept, a barcode item (Open Food Facts, USDA) is looked up again by **scanning** its barcode (the camera starts); a menu item (fatsecret) is searched again by its name.
+- Tapping an entry opens its detail: the static nutrient display, the source label, an "estimate" note when flagged, and **Move**, **Change amount**, **Copy to…** and **Delete** (confirmation names the action). A Quick-add entry edits its numbers directly instead of Change amount and has no Copy to.
+- **Copy to…** and **Change amount** repeat the original lookup: a barcode item (Open Food Facts, USDA) looks up its saved barcode again (no camera); a menu item (fatsecret) is searched again by its name; an older barcode entry saved without a barcode falls back to scanning. Copy to opens the normal Lookup screen with the day and meal defaulting to now, and saves a new entry from the fresh result; no numbers are copied.
 
 ### 13.4 Modules and Settings
 - Settings gets a **Modules** card: Log on or off (Lookup is always on) and "Open Plate on" when more than one module is on. Both are synced settings (`enabledModules`, `homeModule`). The bottom navigation shows the enabled modules and appears once there are two.
