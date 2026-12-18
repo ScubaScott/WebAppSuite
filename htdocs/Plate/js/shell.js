@@ -1,6 +1,11 @@
-// Plate shell v0.3: hash router, bottom navigation, Settings, the module registry and account sync wiring.
-// A module is { id, label, icon, render(container, shell) }; it registers itself with PlateShell.register() and gets one
-// persistent container, so its state survives switching to Settings and back. Routes: #/<module id> and #/settings.
+// Plate shell v0.4: hash router, bottom navigation, Settings, the module registry and account sync wiring.
+// A module is { id, label, core, defaultOn, about, services, render(container, shell) }; it registers itself with
+// PlateShell.register() and gets one persistent container, so its state survives switching to Settings and back.
+// render() may return { onShow(context, info) }, called every time the module's route is shown (context is the one-shot
+// object passed to shell.go(), or null; info is { arg, fromSettings }). A core module (Lookup) is always on; the others are
+// switched on or off in Settings > Modules. A module may offer services ({ 'log.add': fn }) that other modules reach with
+// shell.service(name), which is undefined while the offering module is off, so modules never depend on each other directly.
+// Routes: #/<module id>[/<argument>] and #/settings.
 // Settings opens from the header gear and has a Close button that returns to the module the user came from. The bottom
 // navigation lists modules only and is hidden while there is just one. Developer tools (Compare, Restaurant, Checks,
 // Debug) are hidden until the version line in Settings is tapped five times. All text is inserted with textContent.
@@ -12,7 +17,7 @@
 // names the profile whose records are on this device; a different profile signing in is asked before the records are
 // removed.
 
-const SHELL_VERSION = '0.3';
+const SHELL_VERSION = '0.4';
 
 (function (root) {
   'use strict';
@@ -20,8 +25,8 @@ const SHELL_VERSION = '0.3';
   var SETTINGS_KEY = 'plateSettings';          // device-only settings (and the pre-sync copy of showMissing)
   var SYNC_SWITCH_KEY = 'plate_sync_on';       // "0" when the user turned sync off on this device
   var OWNER_KEY = 'plate_data_owner';          // username whose records are stored on this device
-  var DEFAULTS = { showMissing: false, devTools: false };
-  var SYNCED_KEYS = ['showMissing'];           // stored in the synced settings record
+  var DEFAULTS = { showMissing: false, devTools: false, enabledModules: {}, homeModule: 'lookup' };
+  var SYNCED_KEYS = ['showMissing', 'enabledModules', 'homeModule'];   // stored in the synced settings record
   var DEV_TAPS = 5;                            // taps on the version line that reveal the developer tools
   var EPOCH = '1970-01-01T00:00:00.000Z';      // updated_at for a migrated record, so a server copy always wins
 
@@ -36,6 +41,11 @@ const SHELL_VERSION = '0.3';
   var syncStatusEl = null;             // the status line in Settings, refreshed as sync changes
   var profileHold = false;             // true while the user declined to replace another profile's data on this device
   var reconciling = null;              // promise of the profile check in progress
+  var instances = {};                  // module id -> what its render() returned ({ onShow })
+  var services = {};                   // service name -> { module id, function }
+  var pendingContext = null;           // one-shot context handed to the next module shown (see go())
+  var shownRoute = '';                 // the route on screen
+  var dataListeners = [];              // functions called when stored records changed from outside the module (sync, profile switch)
 
   /** Creates an element with optional class and text. */
   function el(tag, className, text) {
@@ -165,6 +175,7 @@ const SHELL_VERSION = '0.3';
   /** Tells every listener the current value of every setting and redraws Settings if it is open (after the store changed). */
   function notifyAllSettings() {
     Object.keys(values).forEach(function (k) { listeners.forEach(function (fn) { fn(k, values[k]); }); });
+    dataListeners.forEach(function (fn) { fn(); });
     if (containers.settings && currentRoute() === 'settings') renderSettings(containers.settings);
   }
 
@@ -235,7 +246,124 @@ const SHELL_VERSION = '0.3';
   }
 
   /** Adds a module to the shell; it appears in the bottom navigation in registration order. */
-  function register(mod) { modules.push(mod); }
+  function register(mod) {
+    modules.push(mod);
+    Object.keys(mod.services || {}).forEach(function (name) { services[name] = { module: mod.id, fn: mod.services[name] }; });
+  }
+
+  /** True when the module is on: a core module always, any other by the synced enabledModules setting (default: its defaultOn). */
+  function isEnabled(id) {
+    var mod = modules.filter(function (m) { return m.id === id; })[0];
+    if (!mod) return false;
+    if (mod.core) return true;
+    var chosen = values.enabledModules;
+    if (chosen && typeof chosen[id] === 'boolean') return chosen[id];
+    return mod.defaultOn !== false;
+  }
+
+  /** The enabled modules in registration order. */
+  function enabledModules() { return modules.filter(function (m) { return isEnabled(m.id); }); }
+
+  /** The module to open when no valid route is given: the chosen home module when it is on, else the first enabled one. */
+  function homeId() {
+    var home = values.homeModule;
+    if (home && isEnabled(home)) return home;
+    var list = enabledModules();
+    return list.length ? list[0].id : 'settings';
+  }
+
+  /** A function offered by an enabled module, or undefined. */
+  function service(name) {
+    var s = services[name];
+    return (s && isEnabled(s.module)) ? s.fn : undefined;
+  }
+
+  /** Opens a module, handing it a one-shot context; arg becomes the route argument (#/log/2026-12-17). */
+  function go(id, context, arg) {
+    pendingContext = context || null;
+    var target = '#/' + id + (arg ? '/' + arg : '');
+    if (location.hash === target) show(); else location.hash = target;
+  }
+
+  /** Rebuilds the bottom navigation from the enabled modules; it is hidden while one module is on. */
+  function buildNav() {
+    if (!els.nav) return;
+    els.nav.textContent = '';
+    var list = enabledModules();
+    list.forEach(function (m) {
+      var a = el('a', 'bottom-nav__item', m.label);
+      a.href = '#/' + m.id;
+      a.setAttribute('data-route', m.id);
+      els.nav.appendChild(a);
+    });
+    els.nav.hidden = list.length < 2;
+  }
+
+  /** The Modules card of Settings: one switch per optional module and the home module choice. */
+  function renderModulesCard(container) {
+    var optional = modules.filter(function (m) { return !m.core; });
+    if (!optional.length) return;
+    var card = el('section', 'card');
+    card.appendChild(el('h2', null, 'Modules'));
+    modules.filter(function (m) { return m.core; }).forEach(function (m) {
+      var row = el('label', 'check-row');
+      var box = el('input');
+      box.type = 'checkbox';
+      box.checked = true;
+      box.disabled = true;
+      row.append(box, el('span', null, m.label + ' (always on)'));
+      card.appendChild(row);
+    });
+    optional.forEach(function (m) {
+      var row = el('label', 'check-row');
+      var box = el('input');
+      box.type = 'checkbox';
+      box.checked = isEnabled(m.id);
+      box.addEventListener('change', function () {
+        var next = Object.assign({}, values.enabledModules);
+        next[m.id] = box.checked;
+        settings.set('enabledModules', next);
+      });
+      row.append(box, el('span', null, m.label));
+      card.appendChild(row);
+      if (m.about) card.appendChild(el('p', 'muted small', m.about));
+    });
+    var on = enabledModules();
+    if (on.length > 1) {
+      var label = el('label', 'field-label', 'Open Plate on');
+      label.setAttribute('for', 'homeSelect');
+      var select = el('select', 'text-input');
+      select.id = 'homeSelect';
+      on.forEach(function (m) {
+        var o = el('option', null, m.label);
+        o.value = m.id;
+        o.selected = (m.id === homeId());
+        select.appendChild(o);
+      });
+      select.addEventListener('change', function () { settings.set('homeModule', select.value); });
+      card.append(label, select);
+    }
+    container.appendChild(card);
+  }
+
+  /** Downloads the live log entries as CSV or JSON. */
+  async function exportLog(kind) {
+    var entries = await PlateStore.getAll('log_entries');
+    if (!entries.some(function (e) { return !e.deleted; })) {
+      if (dialogs()) await dialogs().alert('There are no log entries to export yet.', { title: 'Nothing to export' });
+      return;
+    }
+    var csv = kind === 'csv';
+    var text = csv ? '\uFEFF' + PlateLogCore.toCsv(entries) : PlateLogCore.toJson(entries);
+    var blob = new Blob([text], { type: csv ? 'text/csv;charset=utf-8' : 'application/json' });
+    var link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'plate-log-' + PlateLogCore.dayKey(new Date()) + (csv ? '.csv' : '.json');
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(link.href); }, 10000);
+  }
 
   /** The Account, Sync and Your data cards of the Settings view. */
   function renderAccountCards(container) {
@@ -283,6 +411,14 @@ const SHELL_VERSION = '0.3';
       delServer.addEventListener('click', deleteServerCopy);
       data.appendChild(delServer);
     }
+    if (root.PlateLogCore) {
+      [['csv', 'Export log (CSV)'], ['json', 'Export log (JSON)']].forEach(function (x) {
+        var b = el('button', 'btn btn--block', x[1]);
+        b.type = 'button';
+        b.addEventListener('click', function () { exportLog(x[0]); });
+        data.appendChild(b);
+      });
+    }
     var delDevice = el('button', 'btn btn--block', 'Delete all data on this phone');
     delDevice.type = 'button';
     delDevice.addEventListener('click', deleteDeviceData);
@@ -297,7 +433,7 @@ const SHELL_VERSION = '0.3';
     top.appendChild(el('h2', null, 'Settings'));
     var close = el('button', 'btn', 'Close');
     close.type = 'button';
-    close.addEventListener('click', function () { location.hash = '#/' + (lastModule || (modules[0] && modules[0].id) || ''); });
+    close.addEventListener('click', function () { location.hash = '#/' + (lastModule && isEnabled(lastModule) ? lastModule : homeId()); });
     top.appendChild(close);
     container.appendChild(top);
 
@@ -314,12 +450,8 @@ const SHELL_VERSION = '0.3';
     card.appendChild(el('p', 'muted small', 'Off by default: only nutrients the source actually reports are listed.'));
     container.appendChild(card);
 
+    renderModulesCard(container);
     renderAccountCards(container);
-
-    var soon = el('section', 'card');
-    soon.appendChild(el('h2', null, 'Coming next'));
-    soon.appendChild(el('p', 'muted', 'Daily log, Recipes and Goals will appear here as modules you can turn on.'));
-    container.appendChild(soon);
 
     // Developer tools stay hidden until the version line is tapped DEV_TAPS times
     if (settings.get('devTools')) {
@@ -347,24 +479,38 @@ const SHELL_VERSION = '0.3';
     container.appendChild(ver);
   }
 
-  /** The route id for the current hash (defaults to the first module). */
+  /** Splits the current hash into { id, arg }: #/log/2026-12-17 gives { id: 'log', arg: '2026-12-17' }. */
+  function parseRoute() {
+    var m = /^#\/([a-z]+)(?:\/([^?]*))?/.exec(location.hash);
+    return { id: m ? m[1] : '', arg: m && m[2] ? decodeURIComponent(m[2]) : '' };
+  }
+
+  /** The route id for the current hash; an unknown or switched-off module falls back to the home module. */
   function currentRoute() {
-    var m = /^#\/([a-z]+)/.exec(location.hash);
-    var id = m ? m[1] : '';
-    if (id === 'settings' || modules.some(function (x) { return x.id === id; })) return id;
-    return modules.length ? modules[0].id : 'settings';
+    var id = parseRoute().id;
+    if (id === 'settings' || (id && isEnabled(id))) return id;
+    return homeId();
   }
 
   /** Shows the container for the current route, rendering a module the first time it is opened. */
   function show() {
     var route = currentRoute();
+    var arg = (parseRoute().id === route) ? parseRoute().arg : '';
+    var fromSettings = (shownRoute === 'settings');
     Object.keys(containers).forEach(function (id) { containers[id].hidden = (id !== route); });
     if (route === 'settings') {
       renderSettings(containers.settings);
-    } else if (!rendered[route]) {
-      rendered[route] = true;
-      modules.filter(function (m) { return m.id === route; })[0].render(containers[route], api);
+    } else {
+      lastModule = route;
+      if (!rendered[route]) {
+        rendered[route] = true;
+        instances[route] = modules.filter(function (m) { return m.id === route; })[0].render(containers[route], api) || {};
+      }
+      var context = pendingContext;
+      pendingContext = null;
+      if (instances[route].onShow) instances[route].onShow(context, { arg: arg, fromSettings: fromSettings });
     }
+    shownRoute = route;
     Array.prototype.forEach.call(els.nav.querySelectorAll('a'), function (a) {
       var on = a.getAttribute('data-route') === route;
       a.classList.toggle('is-active', on);
@@ -382,18 +528,19 @@ const SHELL_VERSION = '0.3';
     els.version = document.getElementById('appVersion');
     if (els.version) els.version.textContent = 'v' + SHELL_VERSION;
 
-    modules.concat([{ id: 'settings', label: 'Settings', hidden: true }]).forEach(function (m) {
+    // One persistent container per module (Settings included); the navigation lists only the enabled modules
+    modules.concat([{ id: 'settings' }]).forEach(function (m) {
       var c = el('div', 'module');
       c.hidden = true;
       els.view.appendChild(c);
       containers[m.id] = c;
-      if (m.hidden) return;                                  // Settings opens from the header gear, not the navigation
-      var a = el('a', 'bottom-nav__item', m.label);
-      a.href = '#/' + m.id;
-      a.setAttribute('data-route', m.id);
-      els.nav.appendChild(a);
     });
-    els.nav.hidden = modules.length < 2;                      // one module needs no navigation
+    buildNav();
+    settings.onChange(function (key) {
+      if (key !== 'enabledModules' && key !== 'homeModule') return;
+      buildNav();
+      if (currentRoute() === 'settings') renderSettings(containers.settings);
+    });
     var gear = document.getElementById('settingsGearBtn');
     if (gear) gear.addEventListener('click', function () { location.hash = '#/settings'; });
     window.addEventListener('hashchange', show);
@@ -415,7 +562,12 @@ const SHELL_VERSION = '0.3';
     if (root.SuiteProfile) root.SuiteProfile.renderFooterIndicator(document.querySelector('.app-footer'));
   }
 
-  var api = { register: register, settings: settings, version: SHELL_VERSION, store: PlateStore, getSync: function () { return sync; } };
+  var api = {
+    register: register, settings: settings, version: SHELL_VERSION, store: PlateStore, getSync: function () { return sync; },
+    service: service, go: go, isEnabled: isEnabled,
+    /** Registers fn to be called when stored records changed from outside the module (sync, profile switch, delete all). */
+    onDataChanged: function (fn) { dataListeners.push(fn); }
+  };
   root.PlateShell = api;
   document.addEventListener('DOMContentLoaded', start);
 })(window);

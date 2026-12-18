@@ -41,7 +41,7 @@ A Settings screen turns modules on or off and chooses the home screen, so the ap
 
 1. **Independent modules.** Each module works on its own. Modules share data only through the common Food shape and the shared store, never by reaching into each other's screens.
 2. **Sources stay the source of truth.** Data from OFF, USDA and fatsecret is never mirrored or kept as a food database. Every lookup is a fresh query. Past meals are never searched.
-3. **The snapshot rule.** Logging "Big Mac for lunch" saves a log entry that holds a snapshot: name, chosen serving and amount, every nutrient, the source, the source item id and the fetch time. A snapshot belongs to my record. It is not a food database and is never used as a lookup result. Recipe ingredients work the same way.
+3. **The point-in-time rule.** Logging "Big Mac for lunch" saves one static entry: the name, what was eaten, and the nutrient numbers already scaled to the portion eaten, plus a short source label for attribution. No id from any source is kept. An entry belongs to my record, is not a food database and is never used as a lookup result; changing its food or amount means a new lookup. Recipe ingredients work the same way.
 4. **Only my data is stored.** The database holds only what pertains to me: my log, recipes, goals, settings and keys.
 5. **Local first.** The app works offline on data already on the phone. Sync is optional, per signed-in profile, and private to that profile.
 6. **Suite rules apply.** Plain HTML, CSS and JS with no frameworks; versions bumped by 0.1 per change and shown in the footer; SuiteDialog instead of browser dialogs; 44 px touch targets; API text inserted with `textContent`; comments describe current behavior only.
@@ -51,7 +51,7 @@ A Settings screen turns modules on or off and chooses the home screen, so the ap
 Records are stored on the phone (IndexedDB) and mirrored to the server as JSON rows. Every record has `id`, `updatedAt` and `deleted` (soft delete).
 
 - **Food** (in memory only, never stored): the shape every source maps to. Fields: `source`, `sourceId`, `name`, `brand`, `servings[]` (each with `label`, `grams` or `ml`, and `nutrients{}`), `fetchedAt`, `attribution`. Nutrient keys and units come from `nutrients.php`.
-- **LogEntry**: `date`, `meal` (breakfast, lunch, dinner, snack), `snapshot`, `notes`. The snapshot holds the Food fields plus the entered amount and unit and the grams or ml it resolved to.
+- **LogEntry**: `date`, `meal` (breakfast, lunch, dinner, snack), `name`, `portion` text, `source` label, `estimate` flag and the scaled `nutrients`. No source ids (see section 13.1).
 - **Recipe**: `name`, `ingredients[]` (each a snapshot with an amount), `yield` (number of servings or total cooked weight), computed per-serving nutrients. Logging a recipe stores a snapshot of one serving, so later recipe edits never change past logs.
 - **Goal**: `nutrient`, `target` (minimum, maximum or range), `period` (day), `activeFrom`, `activeTo`.
 - **Settings**: enabled modules, home module, units, key nutrients, show or hide "not provided" rows.
@@ -95,7 +95,7 @@ Each milestone ends at a review gate: the owner tests it live before the next on
 
 - **M1 Foundation and Lookup.** App shell, Settings and module switching; one search box for barcode, product name or restaurant item plus the camera scan; results shown in the new nutrient display with the portion converter; the current `index.html` and `restaurant.html` flows merge into Lookup. Settings opens from the header gear (with a Close button); the bottom navigation lists modules only and stays hidden while Lookup is the only one. Developer tools (Compare, classic Restaurant search, Connection checks, and the Debug page with the portion survey) are hidden until the version line in Settings is tapped five times.
 - **M2 Storage and accounts.** IndexedDB store with change tracking; suite sign-in using the existing `htdocs/api/auth.php` flow; a sync endpoint `htdocs/api/food.php` with tables in `htdocs/api/schema.sql` and `setup.php`; record-level last-write-wins with a per-user change cursor and soft deletes, modeled on `htdocs/cycle/sync.js`; settings sync. Any signed-in profile can use it and its data stays private. Source keys stay in `config.php` (section 5.4).
-- **M3 Daily log.** "Add to log" from a lookup result (meal, serving or unit, amount); day view with meals and daily totals in the nutrient display; date navigation, edit and delete; "log again" from history copies the snapshot without a lookup; CSV and JSON export.
+- **M3 Daily log.** Two ways to log (an Add button on each meal of each day that opens the scanner, or Add to log from a lookup result), plus Quick add; a swipeable day view with all four meals and day totals in the nutrient display, a date picker and a Today button; move, change amount (a new lookup) and delete; CSV and JSON export. Spec in section 13.
 - **M4 Recipes.** Add ingredients through Lookup, set amounts in any unit, set the yield, show per-serving and whole-recipe nutrients, log one serving.
 - **M5 Goals.** Daily targets per nutrient, progress on the day view, and the impact of any food on active goals ("+28% of your sodium limit").
 - **Later (not scheduled):** favorites and quick-add, copy a day's meals to another day, weekly charts, side-by-side source comparison as an option.
@@ -124,8 +124,8 @@ Resolve each before the milestone named.
 | Portion data | Partly answered, see section 11 (barcode items done; restaurant items and a weightless "piece" serving still to survey). What do OFF (`serving_size`, `serving_quantity`), USDA (`servingSize`, `servingSizeUnit`, `householdServingFullText`) and fatsecret (`metric_serving_amount`, `measurement_description`) actually return, and how often does a "can", "bag" or "piece" serving come without a weight? | M1 |
 | Density table | Which entries, and from what sources? | M1 or M4 |
 | Outside users | Per-user keys, per-user limits and the fatsecret and USDA terms for other people using the hosted proxy. Not needed for the owner plus one or two family members. | Before opening to real users |
-| fatsecret license | Does Basic allow keeping nutrient values in a user's personal log? If not, log entries for fatsecret items keep the name, id and serving and re-fetch the numbers. | M3 |
-| OFF license | ODbL: snapshots must keep attribution. USDA data is public domain. | M3 |
+| fatsecret license | Decided by the owner: entries keep only the name and the numbers scaled to the portion eaten, with no fatsecret ids, and are never reused as lookup data. | done |
+| OFF license | ODbL: entries keep a source label so attribution can be shown. USDA data is public domain. | M3 |
 | Servings | Cooked versus raw weight for recipes. | M4 |
 | Daily values | Use FDA adult labeling values. Confirm. | M1 |
 | Privacy | Health data is stored per user; users need export and delete-all. | M2 |
@@ -179,7 +179,7 @@ Six barcode items were surveyed (an espresso drink, a sports drink, an energy dr
 
 **Still to survey:** a Coke can, Doritos, a candy bar or frozen pizza with a "piece" style serving, and restaurant items (fatsecret servings).
 
-## 12. M2 spec: Storage and accounts (approved; built, awaiting the owner's live check)
+## 12. M2 spec: Storage and accounts (approved, built and accepted by the owner live)
 
 **Goal:** Plate keeps the user's own records in an IndexedDB store on the phone and, when the user is signed in with their suite profile, copies them to MySQL so other devices see the same data. M2 stores and syncs only the user's settings, because nothing else exists to save yet. The store, the sync and the server tables are built generically so M3 (log), M4 (recipes) and M5 (goals) only add record types. Source keys do not change (section 5.4).
 
@@ -244,3 +244,58 @@ Log, recipe and goal screens and their field checks (M3 to M5), data export (M3)
 - Sync on automatically after sign-in (12.1) rather than an opt-in dialog.
 - Copying Cycle's sync code rather than sharing it (12.1).
 - On a profile switch, the confirm-then-remove behavior (12.3) rather than keeping each profile's records on the device side by side.
+
+## 13. M3 spec: Daily log (approved; built, awaiting the owner's live check)
+
+**Goal:** a second module, Log, where the user records what they ate each day, in four fixed meals, with daily totals in the standard nutrient display. It is switched on or off in Settings (on by default). Recipes (M4) and Goals (M5) are not part of M3.
+
+### 13.1 Entry rule (point in time)
+A log entry is one static record. It holds the name, what was eaten, and the nutrient numbers already scaled to the portion eaten. Example: look up "Subway Italian sub", enter 0.5 of the serving, and only "Subway Italian sub" and the halved numbers are saved.
+- **No ids from any source** (Open Food Facts, USDA, fatsecret) are kept, and no per-100 data, servings, fetch time or separate brand field. A short source label (`off`, `usda`, `fatsecret`, `manual`) is kept only so the entry can show attribution.
+- An entry is **never used as lookup data**. Changing an entry's food or amount means a new lookup that replaces the entry; repeating a food means searching again. There is no "log again from history".
+- Moving an entry to another meal or day and deleting it need no lookup.
+
+Record in the `log_entries` store: `{ id (UUID), created_at (keeps entries in the order they were added), updated_at, deleted, date 'YYYY-MM-DD', meal 'breakfast|lunch|dinner|snack', name, portion (text such as "0.5 x 1 sandwich (6 in)"), source, estimate (true when a weight or volume conversion used a density estimate), nutrients { canonicalKey: number|null } }`. The store, sync list and server list already include `log_entries`.
+
+### 13.2 Two ways to log
+1. **From a day:** every meal of every day has a small **Add** button that opens Lookup with the camera scanner started, aimed at that day and meal (a banner says "Adding to Lunch, Dec 17" with Cancel).
+2. **From Lookup:** once an item is shown, **Add to log** opens a sheet asking for the day and meal (name editable, meal chips defaulting by time of day, date defaulting to today).
+- **Quick add** (name, calories, protein, carbs, fat, saturated fat, sugar, fiber, sodium; at least one number) is reachable from a button next to the search box and from the banner, with the same day and meal prompt. It saves one static entry with source `manual`.
+- The amount comes from what the user chose in the portion converter; **Add** is disabled with the reason shown when no amount can be resolved.
+- After adding, Plate returns to the Log on that day.
+
+### 13.3 The Log screen
+- A **day pager**: swipe left or right from day to day (a horizontal scroll-snap strip with three day panels that re-centers after each swipe, so it is endless and light). Prev and next buttons and the arrow keys do the same.
+- A toolbar with the date, a **date picker** to jump to any day, and a **Today** button shown whenever another day is on screen. The selected day is kept in the address (`#/log/2026-12-17`).
+- Each day shows a **summary area** at the top (the day's totals in the standard nutrient display now; room is kept for goal-progress charts and for week and month reports later), then all four meals, each with its entries (name, portion, kcal) and its Add button.
+- The day's totals show the key facts (calories, macro split, protein, carbs, fat, sodium, sugars, fiber) with the rest folded into a closed "All nutrients" block, so the meals stay near the top.
+- Tapping an entry opens its detail: the static nutrient display, the source label, an "estimate" note when flagged, and **Move**, **Change amount**, **Search again** and **Delete** (confirmation names the action). A Quick-add entry edits its numbers directly instead of Change amount and has no Search again.
+- Because no source id is kept, a barcode item (Open Food Facts, USDA) is looked up again by **scanning** its barcode (the camera starts); a menu item (fatsecret) is searched again by its name.
+
+### 13.4 Modules and Settings
+- Settings gets a **Modules** card: Log on or off (Lookup is always on) and "Open Plate on" when more than one module is on. Both are synced settings (`enabledModules`, `homeModule`). The bottom navigation shows the enabled modules and appears once there are two.
+- Modules stay independent: Log registers a service (`log.add`) with the shell, and Lookup shows Add to log and Quick add only when that service exists. The shell passes one-shot context (target day and meal, entry being replaced) between modules.
+- Your data gets **Export log (CSV)** and **Export log (JSON)** (non-deleted entries; CSV has one column per canonical nutrient with its unit in the header).
+
+### 13.5 Files
+- New: `js/log-core.js` (pure, tested: entry building, quick-add validation, day totals, meal grouping, default meal by hour, day arithmetic, CSV and JSON), `js/log.js` (the module and its sheets), `tools/plate-tests/log-core.test.js`.
+- Changed: `js/nutrient-view.js` (a static mode for fixed numbers, and a way to read the current food, amount and unit), `js/shell.js` (modules, services, context, exports), `js/lookup.js` (Add to log, Quick add, banner), `index.html`, `sw.js`, `app.css`, `htdocs/api/plate.php` (field checks for `log_entries`: date format, meal and source sets, name and portion length caps, `nutrients` as an object of at most 80 keys named like `[a-z0-9_]{1,40}` with number-or-null values, `estimate` boolean), the READMEs and `AGENTS.md`.
+
+### 13.6 Tests
+- `log-core.test.js`: entries keep only the rule's fields and no ids; the 0.5-serving example; quick-add validation; totals with missing values; meal order and default meal by hour; day arithmetic across month and year ends; CSV quoting and headers; JSON export.
+- `plate-sync-api-tests.php` extended with `log_entries` cases; all earlier tests still pass.
+- Browser run at 390 px on the stand-in server: swipe, prev and next, date picker, Today, per-meal Add (camera starts, day and meal pre-set), Add to log, Quick add, Move, Change amount (replaces in place), Delete, a second device receiving entries, exports, signed-out use, 44 px targets, no console errors, and a check that stored entries contain no source ids.
+
+### 13.7 Acceptance (owner, live)
+1. After the update the bottom navigation shows Lookup and Log; Log can be switched off in Settings and the navigation follows.
+2. From a meal's Add button, scan an item, enter half a serving, add it: it appears under that meal and day with halved numbers, and the day totals match.
+3. Look up a restaurant item and use Add to log; the JSON export shows only the name, portion, source label and numbers.
+4. Quick add an item.
+5. Change an entry's amount (it is replaced in place), move another to a different meal and day, delete one.
+6. Swipe between days, jump with the date picker, return with Today.
+7. The entries appear on a second device within a minute.
+8. The CSV and JSON exports open.
+9. All of it works signed out, on the phone only.
+
+### 13.8 Out of scope for M3
+Recipes, goals and goal impact, week and month reports and goal charts (planned), copying a day, favorites, hand-editing the numbers of a looked-up entry, and any stored lookup data.

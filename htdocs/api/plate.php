@@ -6,7 +6,7 @@
 // USDA or fatsecret is never stored here, and no API key passes through this endpoint.
 
 // API endpoint version identifier
-$API_VERSION = '1.0';
+$API_VERSION = '1.1';
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
@@ -26,6 +26,11 @@ const PLATE_MAX_BODY_BYTES = 524288;      // 512 KB request limit
 const PLATE_MAX_RECORD_BYTES = 65536;     // 64 KB per record (recipes carry ingredient snapshots)
 const PLATE_MAX_PUSH_RECORDS = 200;       // records per push request
 const PLATE_PULL_PAGE = 500;              // records per pull page
+const PLATE_MEALS = ['breakfast', 'lunch', 'dinner', 'snack'];
+const PLATE_LOG_SOURCES = ['off', 'usda', 'fatsecret', 'manual'];
+const PLATE_LOG_NAME_MAX = 120;
+const PLATE_LOG_PORTION_MAX = 200;
+const PLATE_LOG_MAX_NUTRIENTS = 80;
 
 // Sends a JSON error and stops
 function plateFail($status, $error, $extra = []) {
@@ -47,6 +52,57 @@ function plateReadBody() {
 // True when the string is a fixed-format ISO UTC timestamp such as 2026-11-22T23:00:00.123Z
 function plateValidTimestamp($value) {
     return is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/', $value) === 1;
+}
+
+// Length of a string in characters (bytes when the mbstring extension is missing)
+function plateTextLength($text) {
+    return function_exists('mb_strlen') ? mb_strlen($text, 'UTF-8') : strlen($text);
+}
+
+// True when the string is a real calendar date written as YYYY-MM-DD
+function plateValidDay($value) {
+    if (!is_string($value) || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m) !== 1) {
+        return false;
+    }
+    return checkdate((int)$m[2], (int)$m[3], (int)$m[1]);
+}
+
+// Checks the fields of a log entry; returns an error message, or null when it is acceptable
+function plateValidateLogEntry($record) {
+    if (!isset($record['date']) || !plateValidDay($record['date'])) {
+        return 'Invalid log date.';
+    }
+    if (!isset($record['meal']) || !is_string($record['meal']) || !in_array($record['meal'], PLATE_MEALS, true)) {
+        return 'Invalid meal.';
+    }
+    if (!isset($record['source']) || !is_string($record['source']) || !in_array($record['source'], PLATE_LOG_SOURCES, true)) {
+        return 'Invalid source.';
+    }
+    if (!isset($record['name']) || !is_string($record['name']) || trim($record['name']) === ''
+        || plateTextLength($record['name']) > PLATE_LOG_NAME_MAX) {
+        return 'Invalid name.';
+    }
+    if (!isset($record['portion']) || !is_string($record['portion']) || plateTextLength($record['portion']) > PLATE_LOG_PORTION_MAX) {
+        return 'Invalid portion.';
+    }
+    if (!isset($record['estimate']) || !is_bool($record['estimate'])) {
+        return 'Invalid estimate flag.';
+    }
+    if (!isset($record['nutrients']) || !is_array($record['nutrients']) || count($record['nutrients']) > PLATE_LOG_MAX_NUTRIENTS) {
+        return 'Invalid nutrients.';
+    }
+    foreach ($record['nutrients'] as $key => $value) {
+        if (!is_string($key) || preg_match('/^[a-z0-9_]{1,40}$/', $key) !== 1) {
+            return 'Invalid nutrient name.';
+        }
+        if ($value !== null && !(is_int($value) || is_float($value))) {
+            return 'Invalid nutrient value.';
+        }
+        if (is_float($value) && !is_finite($value)) {
+            return 'Invalid nutrient value.';
+        }
+    }
+    return null;
 }
 
 // Checks one pushed record; returns an error message, or null when it is acceptable
@@ -72,6 +128,10 @@ function plateValidateRecord($store, $record) {
     }
     if (strlen(json_encode($record)) > PLATE_MAX_RECORD_BYTES) {
         return 'Record too large.';
+    }
+    if ($store === 'log_entries' && !$record['deleted']) {
+        // A deleted entry may be sent in a reduced form; a live one must carry every field
+        return plateValidateLogEntry($record);
     }
     return null;
 }

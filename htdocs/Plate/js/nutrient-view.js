@@ -1,5 +1,7 @@
-// Plate nutrient view v0.1: the standard nutrient display with the portion converter.
-// PlateNutrientView.create(container) returns { setFood(food), setShowMissing(bool) }.
+// Plate nutrient view v0.2: the standard nutrient display with the portion converter.
+// PlateNutrientView.create(container) returns { setFood(food), setValues(spec), getCurrent(), setShowMissing(bool) }.
+//   - setFood shows a looked-up food with the portion converter; setValues shows fixed numbers with no amount box or
+//     unit chips (a day's totals, a saved log entry); getCurrent reports the food, amount and unit the user chose
 //   - header: name, brand, source
 //   - portion converter: amount box plus unit chips (the source's servings, then g, oz, lb, ml, fl oz, cup, tbsp, tsp)
 //   - key facts: calories, macro split bar, protein / carbs / fat, then sodium / sugars / fiber
@@ -10,7 +12,7 @@
 (function (root) {
   'use strict';
 
-  var VIEW_VERSION = '0.1';
+  var VIEW_VERSION = '0.2';
 
   var U = root.PlateUnits, N = root.PlateNutrients, F = root.PlateFood;
   var KEY_ROW = ['sodium', 'sugars', 'fiber'];                 // second line of key facts
@@ -88,6 +90,8 @@
   /** Creates the view inside a container element. */
   function create(container) {
     var food = null, qty = 1, unitId = null, showMissing = false;
+    var fixed = null;                                        // { title, subtitle, nutrients, notes[] } in fixed-numbers mode
+    var amountValid = true;                                  // false while the amount box holds something that is not a number
     var sections = readStore('plateViewSections');          // { sectionId: true when closed }
     var lastUnits = readStore('plateLastUnit');              // { "source:id": { qty, unit } }
 
@@ -171,6 +175,18 @@
       sectionBox.textContent = '';
       how.textContent = '';
       how.classList.remove('nv-how--estimate');
+      if (fixed) {
+        drawValues(fixed.nutrients);
+        if (fixed.compact && sectionBox.children.length) {        // compact: the sections fold into one closed "All nutrients" block
+          var more = el('details', 'card nv-section nv-more');
+          more.appendChild(el('summary', 'nv-section__title', 'All nutrients'));
+          var moreBody = el('div', 'nv-section__body');
+          while (sectionBox.firstChild) moreBody.appendChild(sectionBox.firstChild);
+          more.appendChild(moreBody);
+          sectionBox.appendChild(more);
+        }
+        return;
+      }
       if (!food) return;
       var r = F.resolve(food, qty, unitId);
       if (!r.ok) {
@@ -179,7 +195,11 @@
       }
       how.textContent = r.how;
       if (r.estimate) how.classList.add('nv-how--estimate');
-      var v = r.nutrients;
+      drawValues(r.nutrients);
+    }
+
+    /** Draws key facts and the collapsible sections for a set of nutrient values ({ key: number | null }). */
+    function drawValues(v) {
 
       // Key facts: calories, macro split, protein / carbs / fat, then sodium / sugars / fiber
       var cal = el('div', 'nv-cal');
@@ -220,6 +240,7 @@
       head.textContent = '';
       foot.textContent = '';
       amount.value = '';
+      amountValid = true;
       if (!food) { portion.hidden = true; return; }
       portion.hidden = false;
       if (food.brand) head.appendChild(el('p', 'muted brand-line', food.brand));
@@ -250,12 +271,14 @@
     amount.addEventListener('input', function () {
       var n = U.parseAmount(amount.value);
       if (n === null || n < 0) {                                 // not a number yet: say so instead of showing stale values
+        amountValid = false;
         facts.textContent = '';
         sectionBox.textContent = '';
         how.textContent = '';
         facts.appendChild(el('p', 'muted', 'Enter an amount, for example 1 or 2.5.'));
         return;
       }
+      amountValid = true;
       qty = n;
       remember();
       drawNumbers();
@@ -263,7 +286,24 @@
 
     return {
       /** Shows a Food (from PlateFood) or clears the view when given null. */
-      setFood: function (f) { food = f; drawFood(); },
+      setFood: function (f) { fixed = null; food = f; drawFood(); },
+      /** Shows fixed numbers: spec is { title, subtitle, nutrients, notes[], compact }; the amount box and unit chips are hidden, and compact folds the sections into one closed block. */
+      setValues: function (spec) {
+        food = null;
+        fixed = spec;
+        head.textContent = '';
+        foot.textContent = '';
+        portion.hidden = true;
+        if (spec.subtitle) head.appendChild(el('p', 'muted brand-line', spec.subtitle));
+        head.appendChild(el('h2', 'product__name', spec.title || 'Totals'));
+        (spec.notes || []).forEach(function (n) { foot.appendChild(el('p', 'muted small', n)); });
+        drawNumbers();
+      },
+      /** The food, amount and unit now shown and what they resolve to ({ ok, ... } from PlateFood.resolve), or null in fixed mode. */
+      getCurrent: function () {
+        if (!food) return null;
+        return { food: food, qty: qty, unitId: unitId, resolved: amountValid ? F.resolve(food, qty, unitId) : { ok: false, reason: 'Enter an amount, for example 1 or 2.5.' } };
+      },
       /** Turns the "not provided" rows on or off. */
       setShowMissing: function (on) { showMissing = !!on; drawNumbers(); },
       version: VIEW_VERSION

@@ -1,10 +1,10 @@
-// Plate service worker v1.2
+// Plate service worker v1.3
 // Caches only the static app shell, network-first so updates always arrive when online.
 // api/ requests are never handled here (network-only), and a response is never stored when it is
 // the InfinityFree security-challenge page (it contains "aes.js") or HTML delivered in place of a
 // script, stylesheet, wasm or JSON file.
 
-const SW_VERSION = '1.2';
+const SW_VERSION = '1.3';
 const CACHE_NAME = `plate-shell-v${SW_VERSION}`;
 
 // Static shell pre-cached on install. Paths are relative to this file's folder.
@@ -24,10 +24,12 @@ const APP_SHELL = [
   './js/nutrients.js',
   './js/food.js',
   './js/nutrient-view.js',
+  './js/log-core.js',
   './js/store.js',
   './js/sync.js',
   './js/shell.js',
   './js/lookup.js',
+  './js/log.js',
   './js/api.js',
   './js/app.js',
   './js/diag.js',

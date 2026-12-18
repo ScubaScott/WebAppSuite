@@ -1,4 +1,4 @@
-/* Plate styles v1.0: dark theme driven by CSS custom properties, shared by every Plate page */
+/* Plate styles v1.1: dark theme driven by CSS custom properties, shared by every Plate page */
 :root {
   --bg: #0f1720;
   --surface: #17212d;
@@ -370,3 +370,58 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .settings-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .settings-top h2 { margin: 0; }
 .version-line { display: block; width: 100%; min-height: 44px; background: none; border: 0; color: var(--muted); font: inherit; font-size: 0.85rem; cursor: default; }
+
+/* Log module: toolbar, day pager, meal cards, entry rows, sheets and the Lookup banner */
+.btn--danger { color: var(--danger); }
+.log-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.log-toolbar__nav { padding: 0; font-size: 1.5rem; line-height: 1; }
+.log-toolbar__date { flex: 1 1 auto; min-width: 0; min-height: 44px; margin: 0; }
+.log-toolbar__today { flex-shrink: 0; padding: 10px 14px; }
+.log-pager { overflow: hidden; }
+.log-strip {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.log-strip::-webkit-scrollbar { display: none; }
+.log-day { flex: 0 0 100%; box-sizing: border-box; scroll-snap-align: start; scroll-snap-stop: always; padding: 0 2px; min-width: 0; }
+.log-day__head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.log-day__head h2 { margin: 0; }
+.log-summary { margin-bottom: 14px; }
+.log-summary .nv-head { margin-bottom: 10px; }
+.log-empty { margin: 0 0 14px; }
+.log-meal__head { display: flex; align-items: center; gap: 10px; }
+.log-meal__head h3 { margin: 0; flex: 1 1 auto; }
+.log-meal__kcal { font-size: 0.95rem; }
+.log-add { padding: 8px 16px; }
+.log-entries { list-style: none; margin: 10px 0 0; padding: 0; }
+.log-entry {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px;
+  padding: 8px 4px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--text);
+  font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.log-entry:active { background: var(--surface-hi); }
+.log-entry__text { display: flex; flex-direction: column; min-width: 0; }
+.log-entry__name { font-weight: 600; overflow-wrap: anywhere; }
+.log-entry__meta { font-size: 0.85rem; overflow-wrap: anywhere; }
+.log-entry__kcal { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+
+.log-sheet {
+  width: min(94vw, 460px); max-height: 90vh; padding: 0; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); color: var(--text);
+}
+.log-sheet::backdrop { background: rgba(0, 0, 0, 0.6); }
+.log-sheet__body { padding: 16px; max-height: calc(90vh - 2px); overflow-y: auto; box-sizing: border-box; }
+.log-sheet__title { margin: 0 0 10px; overflow-wrap: anywhere; }
+.log-sheet__actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.log-sheet .nv .card { background: var(--surface-hi); }
+.log-sheet .text-input { width: 100%; box-sizing: border-box; }
+.nv-more > .nv-section__body > .nv-section { border: 0; background: none; padding: 0; margin: 0 0 8px; }
+.log-field { margin-bottom: 10px; }
+.log-field__error { margin: 4px 0 0; color: var(--danger); font-size: 0.9rem; }
+.log-quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+.log-where { margin-top: 6px; }
+.log-banner__text { margin: 0; font-weight: 600; }

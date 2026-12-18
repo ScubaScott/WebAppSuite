@@ -1,11 +1,14 @@
-// Plate Lookup module v0.1: one search box for barcodes and food or menu-item names, plus the camera scanner.
+// Plate Lookup module v0.3: one search box for barcodes and food or menu-item names, plus the camera scanner.
 // A barcode (8 to 14 digits) goes to api/lookup.php (Open Food Facts and USDA); any other text goes to
 // api/restaurant.php (fatsecret menu items, fuzzy matched). Every result is shown in the standard nutrient view
 // (js/nutrient-view.js) with the portion converter. Registers itself with PlateShell as the "Lookup" module.
 // Needs js/units.js, nutrients.js, food.js, nutrient-view.js, upc.js, scanner.js, api.js and shell.js.
-// All API text is inserted with textContent, because Open Food Facts text is written by the public.
+// When the Log module is on, a shown item has an "Add to log" button and a "Quick add" button sits under the search box;
+// both call the log.add and log.quick services (the Log module owns the sheets and the saving). The Log module can also
+// open Lookup with a context: add to a day and meal (the camera starts), replace an entry (its name is searched), or just
+// search a name again. All API text is inserted with textContent, because Open Food Facts text is written by the public.
 
-const LOOKUP_VERSION = '0.2';
+const LOOKUP_VERSION = '0.3';
 
 (function () {
   'use strict';
@@ -82,7 +85,22 @@ const LOOKUP_VERSION = '0.2';
     var scanMessage = el('p', 'form-message form-message--error');
     scanMessage.setAttribute('role', 'alert');
     scanMessage.hidden = true;
-    searchCard.append(form, scanBtn, scanBox, scanMessage);
+    var quickBtn = el('button', 'btn btn--block', 'Quick add (type the numbers yourself)');
+    quickBtn.type = 'button';
+    quickBtn.hidden = true;
+    searchCard.append(form, scanBtn, scanBox, scanMessage, quickBtn);
+
+    // Banner shown while the Log module has sent the user here to add to a day and meal, or to replace an entry
+    var banner = el('section', 'card log-banner');
+    banner.hidden = true;
+    var bannerText = el('p', 'log-banner__text');
+    var bannerRow = el('div', 'btn-row');
+    var bannerQuick = el('button', 'btn', 'Quick add');
+    bannerQuick.type = 'button';
+    var bannerCancel = el('button', 'btn', 'Cancel');
+    bannerCancel.type = 'button';
+    bannerRow.append(bannerQuick, bannerCancel);
+    banner.append(bannerText, bannerRow);
 
     var resultsBox = el('div', 'lookup-results');
     resultsBox.hidden = true;
@@ -98,7 +116,7 @@ const LOOKUP_VERSION = '0.2';
     var viewHost = el('div');
     var actions = el('div', 'btn-row');
     detail.append(backBtn, sourceRow, viewHost, actions);
-    container.append(searchCard, resultsBox, detail);
+    container.append(banner, searchCard, resultsBox, detail);
 
     var view = PlateNutrientView.create(viewHost);
     view.setShowMissing(shell.settings.get('showMissing'));
@@ -130,10 +148,58 @@ const LOOKUP_VERSION = '0.2';
     function showFood(food, fromResults) {
       view.setFood(food);
       actions.textContent = '';
+      var addToLog = shell.service('log.add');
+      if (addToLog) {
+        var addBtn = el('button', 'btn btn--primary', 'Add to log');
+        addBtn.type = 'button';
+        addBtn.addEventListener('click', function () { addCurrentToLog(addToLog); });
+        actions.appendChild(addBtn);
+      }
       backBtn.hidden = !fromResults;
       detail.hidden = false;
       detail.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+
+    // ---- Log hand-off ----
+    var logContext = null;                // { mode: 'add' | 'replace', date, meal, entryId, createdAt, name } from the Log module
+
+    /** Hands the item and amount now shown to the Log module's sheet; says why when no amount can be resolved. */
+    function addCurrentToLog(addToLog) {
+      var cur = view.getCurrent();
+      if (!cur || !cur.resolved.ok) {
+        SuiteDialog.alert((cur && cur.resolved.reason) || 'Choose an amount first.', { title: 'Cannot add yet' });
+        return;
+      }
+      addToLog({ food: cur.food, resolved: cur.resolved, context: logContext }).then(function (done) {
+        if (done) setLogContext(null);
+      });
+    }
+
+    /** Shows or hides the banner and the Quick add buttons to match the Log hand-off state. */
+    function setLogContext(ctx) {
+      logContext = ctx;
+      var quick = shell.service('log.quick');
+      banner.hidden = !ctx;
+      if (ctx) {
+        bannerText.textContent = ctx.mode === 'replace'
+          ? 'Changing: ' + ctx.name
+          : 'Adding to ' + PlateLogCore.mealLabel(ctx.meal) + ', ' + PlateLogCore.dayLabel(ctx.date, PlateLogCore.dayKey(new Date()));
+      }
+      bannerQuick.hidden = !quick || (ctx && ctx.mode === 'replace');
+      quickBtn.hidden = !quick || !!ctx;
+    }
+
+    quickBtn.addEventListener('click', function () { var q = shell.service('log.quick'); if (q) q({ context: null }); });
+    bannerQuick.addEventListener('click', function () {
+      var q = shell.service('log.quick');
+      if (q) q({ context: logContext }).then(function (done) { if (done) setLogContext(null); });
+    });
+    bannerCancel.addEventListener('click', function () {
+      var back = logContext;
+      setLogContext(null);
+      clearOutput();
+      if (back) shell.go('log', null, back.date);
+    });
 
     /** Shows the lookup answer for a barcode: both sources when both found it, one at a time. */
     function showBarcodeResult(data, norm) {
@@ -327,6 +393,45 @@ const LOOKUP_VERSION = '0.2';
       showScanMessage('The scanner did not load. Reload the page, or type the number.');
     }
     scanBtn.addEventListener('click', startScan);
+
+    /** Called each time Lookup is shown. A context from the Log module sets the target day and meal (and starts the camera
+     *  for an add, or searches the entry's name for a replace); a plain visit clears any earlier context. */
+    function onShow(ctx, info) {
+      if (!ctx && info.fromSettings) { setLogContext(logContext); return; }   // back from Settings: keep the screen, refresh the Quick add button
+      // Items found by barcode (Open Food Facts, USDA) keep no id, so they are looked up again by scanning; a menu item
+      // (fatsecret) is searched again by its name
+      var scanAgain = !!ctx && (ctx.source === 'off' || ctx.source === 'usda');
+      if (ctx && ctx.mode === 'again') {
+        setLogContext(null);
+        clearOutput();
+        if (scanAgain) {
+          input.value = '';
+          showMessage('Scan the product\'s barcode again to look it up.', 'info');
+          startScan();
+        } else {
+          input.value = ctx.query || '';
+          form.dispatchEvent(new Event('submit', { cancelable: true }));
+        }
+        return;
+      }
+      setLogContext(ctx || null);
+      if (!ctx) return;
+      clearOutput();
+      showMessage('');
+      if (ctx.mode === 'replace' && scanAgain) {
+        input.value = '';
+        showMessage('Scan the product\'s barcode again to choose the new amount.', 'info');
+        startScan();
+      } else if (ctx.mode === 'replace') {
+        input.value = ctx.name || '';
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+      } else if (ctx.autoScan) {
+        input.value = '';
+        startScan();
+      }
+    }
+    setLogContext(null);
+    return { onShow: onShow };
     stopBtn.addEventListener('click', function () { if (scanner) scanner.stop('cancelled'); closeScannerUi(); });
     torchBtn.addEventListener('click', function () {
       var turnOn = torchBtn.textContent === 'Light on';
@@ -335,5 +440,5 @@ const LOOKUP_VERSION = '0.2';
 
   }
 
-  PlateShell.register({ id: 'lookup', label: 'Lookup', render: render });
+  PlateShell.register({ id: 'lookup', label: 'Lookup', core: true, render: render });
 })();
