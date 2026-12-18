@@ -12,7 +12,7 @@
 (function (root) {
   'use strict';
 
-  var VIEW_VERSION = '0.2';
+  var VIEW_VERSION = '0.3';
 
   var U = root.PlateUnits, N = root.PlateNutrients, F = root.PlateFood;
   var KEY_ROW = ['sodium', 'sugars', 'fiber'];                 // second line of key facts
@@ -291,9 +291,11 @@
       setValues: function (spec) {
         food = null;
         fixed = spec;
+        head.hidden = false;
         head.textContent = '';
         foot.textContent = '';
         portion.hidden = true;
+        head.hidden = !!spec.hideHead;                    // hideHead drops the title card so the numbers start at the top
         if (spec.subtitle) head.appendChild(el('p', 'muted brand-line', spec.subtitle));
         head.appendChild(el('h2', 'product__name', spec.title || 'Totals'));
         (spec.notes || []).forEach(function (n) { foot.appendChild(el('p', 'muted small', n)); });

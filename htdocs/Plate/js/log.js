@@ -1,4 +1,4 @@
-// Plate Log module v0.1: the daily food log.
+// Plate Log module v0.2: the daily food log.
 // A day pager (swipe left or right, or use the arrows) shows one day at a time with all four meals and the day's totals in
 // the standard nutrient display; a date picker jumps to any day and Today comes back. Each meal has an Add button that opens
 // Lookup (camera scanner started) aimed at that day and meal. Entries are one static point-in-time record each (see
@@ -9,7 +9,7 @@
 // Needs js/units.js, nutrients.js, food.js, nutrient-view.js, log-core.js, store.js and shell.js.
 // All text is inserted with textContent.
 
-const LOG_VERSION = '0.1';
+const LOG_VERSION = '0.2';
 
 (function () {
   'use strict';
@@ -261,17 +261,13 @@ const LOG_VERSION = '0.1';
       panel.setAttribute('data-day', key);
       var entries = C.entriesForDay(all, key);
       var label = C.dayLabel(key, today());
-      var head = el('div', 'log-day__head');
-      head.appendChild(el('h2', null, label));
-      if (label !== key && /^(Today|Yesterday|Tomorrow)$/.test(label)) head.appendChild(el('span', 'muted', C.dayLabel(key, '')));
-      panel.appendChild(head);
 
       // Summary area: the day's totals now; goal charts and reports can be added above or in it later
       var summary = el('div', 'log-summary');
       if (entries.length) {
         var view = PlateNutrientView.create(summary);
         view.setShowMissing(!!shell.settings.get('showMissing'));
-        view.setValues({ title: 'Day total', subtitle: entries.length + (entries.length === 1 ? ' entry' : ' entries'), nutrients: C.totals(entries), compact: true });
+        view.setValues({ nutrients: C.totals(entries), compact: true, hideHead: true });
       } else {
         summary.appendChild(el('p', 'muted log-empty', 'Nothing logged yet. Use Add on a meal to start.'));
       }
@@ -315,7 +311,7 @@ const LOG_VERSION = '0.1';
       panelDays = [C.shiftDay(day, -1), day, C.shiftDay(day, 1)];
       panels.forEach(function (p, i) { drawDay(p, panelDays[i]); });
       picker.value = day;
-      todayBtn.hidden = (day === today());
+      todayBtn.disabled = (day === today());              // always shown; greyed out on today
       settling = true;
       strip.scrollLeft = strip.clientWidth;               // the selected day is the middle panel
       window.setTimeout(function () { settling = false; }, 0);
