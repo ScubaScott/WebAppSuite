@@ -1,9 +1,10 @@
-// Plate shell v0.5: hash router, bottom navigation, Settings, the module registry and account sync wiring.
-// A module is { id, label, core, defaultOn, about, services, render(container, shell) }; it registers itself with
+// Plate shell v0.8: hash router, bottom navigation, Settings, the module registry and account sync wiring.
+// A module is { id, label, reachable, defaultOn, about, services, render(container, shell) }; it registers itself with
 // PlateShell.register() and gets one persistent container, so its state survives switching to Settings and back.
 // render() may return { onShow(context, info) }, called every time the module's route is shown (context is the one-shot
-// object passed to shell.go(), or null; info is { arg, fromSettings }). A core module (Lookup) is always on; the others are
-// switched on or off in Settings > Modules. A module may offer services ({ 'log.add': fn }) that other modules reach with
+// object passed to shell.go(), or null; info is { arg, fromSettings }). Each module's tab is
+// switched on or off in Settings > Modules, except the start page, which is always on. A reachable module (Lookup) can
+// still be opened by other modules while its tab is off. A module may offer services ({ 'log.add': fn }) that other modules reach with
 // shell.service(name), which is undefined while the offering module is off, so modules never depend on each other directly.
 // Routes: #/<module id>[/<argument>] and #/settings.
 // Settings opens from the header gear and has a Close button that returns to the module the user came from. The bottom
@@ -17,7 +18,7 @@
 // names the profile whose records are on this device; a different profile signing in is asked before the records are
 // removed.
 
-const SHELL_VERSION = '0.6';
+const SHELL_VERSION = '0.8';
 
 (function (root) {
   'use strict';
@@ -25,8 +26,8 @@ const SHELL_VERSION = '0.6';
   var SETTINGS_KEY = 'plateSettings';          // device-only settings (and the pre-sync copy of showMissing)
   var SYNC_SWITCH_KEY = 'plate_sync_on';       // "0" when the user turned sync off on this device
   var OWNER_KEY = 'plate_data_owner';          // username whose records are stored on this device
-  var DEFAULTS = { showMissing: false, devTools: false, enabledModules: {}, homeModule: 'log', weekStart: 0 };
-  var SYNCED_KEYS = ['showMissing', 'enabledModules', 'homeModule', 'weekStart'];   // stored in the synced settings record
+  var DEFAULTS = { showMissing: false, devTools: false, enabledModules: {}, homeModule: 'log', weekStart: 0, moduleOrder: [] };
+  var SYNCED_KEYS = ['showMissing', 'enabledModules', 'homeModule', 'weekStart', 'moduleOrder'];   // stored in the synced settings record
   var DEV_TAPS = 5;                            // taps on the version line that reveal the developer tools
   var EPOCH = '1970-01-01T00:00:00.000Z';      // updated_at for a migrated record, so a server copy always wins
 
@@ -251,26 +252,41 @@ const SHELL_VERSION = '0.6';
     Object.keys(mod.services || {}).forEach(function (name) { services[name] = { module: mod.id, fn: mod.services[name] }; });
   }
 
-  /** True when the module is on: a core module always, any other by the synced enabledModules setting (default: its defaultOn). */
+  /** The start page: the chosen homeModule, or the first registered module when that id is unknown. */
+  function homeId() {
+    var home = values.homeModule;
+    if (modules.some(function (m) { return m.id === home; })) return home;
+    return modules.length ? modules[0].id : 'settings';
+  }
+
+  /** True when the module has a tab: the start page always (so a tab is always left), any other by the synced
+   *  enabledModules setting (default: its defaultOn). */
   function isEnabled(id) {
     var mod = modules.filter(function (m) { return m.id === id; })[0];
     if (!mod) return false;
-    if (mod.core) return true;
+    if (id === homeId()) return true;
     var chosen = values.enabledModules;
     if (chosen && typeof chosen[id] === 'boolean') return chosen[id];
     return mod.defaultOn !== false;
   }
 
-  /** The enabled modules in registration order. */
-  function enabledModules() { return modules.filter(function (m) { return isEnabled(m.id); }); }
-
-  /** The module to open when no valid route is given: the chosen home module when it is on, else the first enabled one. */
-  function homeId() {
-    var home = values.homeModule;
-    if (home && isEnabled(home)) return home;
-    var list = enabledModules();
-    return list.length ? list[0].id : 'settings';
+  /** True when the module's screen can be opened: it has a tab, or it is reachable from other modules without one. */
+  function isOpenable(id) {
+    return isEnabled(id) || modules.some(function (m) { return m.id === id && !!m.reachable; });
   }
+
+  /** All modules in the user's chosen order (moduleOrder setting); ids not listed follow in registration order. */
+  function orderedModules() {
+    var order = Array.isArray(values.moduleOrder) ? values.moduleOrder : [];
+    function rank(m) {
+      var i = order.indexOf(m.id);
+      return i < 0 ? order.length + modules.indexOf(m) : i;
+    }
+    return modules.slice().sort(function (a, b) { return rank(a) - rank(b); });
+  }
+
+  /** The enabled modules in the user's order. */
+  function enabledModules() { return orderedModules().filter(function (m) { return isEnabled(m.id); }); }
 
   /** A function offered by an enabled module, or undefined. */
   function service(name) {
@@ -299,42 +315,98 @@ const SHELL_VERSION = '0.6';
     els.nav.hidden = list.length < 2;
   }
 
-  /** The Modules card of Settings: one switch per optional module and the home module choice. */
+  /**
+   * Lets a module row be moved by dragging its handle (or with the up and down arrow keys while the handle has focus);
+   * the new order is saved to the moduleOrder setting.
+   */
+  function makeSortable(table, handle, row) {
+    var startOrder = '';
+    function ids() { return Array.prototype.map.call(table.children, function (r) { return r.getAttribute('data-module'); }); }
+    function commit() {
+      if (ids().join() === startOrder) return;
+      var id = row.getAttribute('data-module');
+      settings.set('moduleOrder', ids());                   // redraws Settings, so focus goes back to the moved handle
+      var next = document.querySelector('.module-row[data-module="' + id + '"] .module-row__handle');
+      if (next) next.focus();
+    }
+    handle.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      startOrder = ids().join();
+      row.classList.add('is-dragging');
+      try { handle.setPointerCapture(e.pointerId); } catch (err) { /* the drag still works while the pointer stays on the handle */ }
+      function move(ev) {
+        // Put the dragged row before the first other row whose middle is below the pointer
+        var before = null;
+        Array.prototype.some.call(table.children, function (r) {
+          if (r === row) return false;
+          var box = r.getBoundingClientRect();
+          if (ev.clientY < box.top + box.height / 2) { before = r; return true; }
+          return false;
+        });
+        if (before !== row.nextElementSibling) {
+          table.insertBefore(row, before);
+          try { handle.setPointerCapture(ev.pointerId); } catch (err) { /* capture is lost when the row moves in the page */ }
+        }
+      }
+      function end() {
+        document.removeEventListener('pointermove', move);
+        document.removeEventListener('pointerup', end);
+        document.removeEventListener('pointercancel', end);
+        row.classList.remove('is-dragging');
+        commit();
+      }
+      document.addEventListener('pointermove', move);
+      document.addEventListener('pointerup', end);
+      document.addEventListener('pointercancel', end);
+    });
+    handle.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      startOrder = ids().join();
+      if (e.key === 'ArrowUp' && row.previousElementSibling) table.insertBefore(row, row.previousElementSibling);
+      if (e.key === 'ArrowDown' && row.nextElementSibling) table.insertBefore(row.nextElementSibling, row);
+      commit();
+    });
+  }
+
+  /** The Modules card of Settings: a table of modules (drag handle, on/off, name and description) and the home module choice. */
   function renderModulesCard(container) {
-    var optional = modules.filter(function (m) { return !m.core; });
-    if (!optional.length) return;
+    if (!modules.length) return;
     var card = el('section', 'card');
     card.appendChild(el('h2', null, 'Modules'));
-    modules.filter(function (m) { return m.core; }).forEach(function (m) {
-      var row = el('label', 'check-row');
-      var box = el('input');
-      box.type = 'checkbox';
-      box.checked = true;
-      box.disabled = true;
-      row.append(box, el('span', null, m.label + ' (always on)'));
-      card.appendChild(row);
-    });
-    optional.forEach(function (m) {
-      var row = el('label', 'check-row');
+    card.appendChild(el('p', 'muted small', 'Drag a handle to change the order of the tabs.'));
+    var table = el('div', 'module-table');
+    orderedModules().forEach(function (m) {
+      var row = el('div', 'module-row');
+      row.setAttribute('data-module', m.id);
+      var handle = el('button', 'module-row__handle', '≡');
+      handle.type = 'button';
+      handle.setAttribute('aria-label', 'Move ' + m.label + ' (drag, or use the up and down arrow keys)');
+      var label = el('label', 'module-row__main');
       var box = el('input');
       box.type = 'checkbox';
       box.checked = isEnabled(m.id);
+      box.disabled = (m.id === homeId());                 // the start page cannot be switched off
       box.addEventListener('change', function () {
         var next = Object.assign({}, values.enabledModules);
         next[m.id] = box.checked;
         settings.set('enabledModules', next);
       });
-      row.append(box, el('span', null, m.label));
-      card.appendChild(row);
-      if (m.about) card.appendChild(el('p', 'muted small', m.about));
+      var text = el('span', 'module-row__text');
+      text.appendChild(el('span', 'module-row__name', m.label + (m.id === homeId() ? ' (start page)' : '')));
+      if (m.about) text.appendChild(el('span', 'muted small', m.about));
+      label.append(box, text);
+      row.append(handle, label);
+      table.appendChild(row);
+      makeSortable(table, handle, row);
     });
-    var on = enabledModules();
-    if (on.length > 1) {
+    card.appendChild(table);
+    if (modules.length > 1) {
       var label = el('label', 'field-label', 'Open Plate on');
       label.setAttribute('for', 'homeSelect');
       var select = el('select', 'text-input');
       select.id = 'homeSelect';
-      on.forEach(function (m) {
+      orderedModules().forEach(function (m) {
         var o = el('option', null, m.label);
         o.value = m.id;
         o.selected = (m.id === homeId());
@@ -433,7 +505,7 @@ const SHELL_VERSION = '0.6';
     top.appendChild(el('h2', null, 'Settings'));
     var close = el('button', 'btn', 'Close');
     close.type = 'button';
-    close.addEventListener('click', function () { location.hash = '#/' + (lastModule && isEnabled(lastModule) ? lastModule : homeId()); });
+    close.addEventListener('click', function () { location.hash = '#/' + (lastModule && isOpenable(lastModule) ? lastModule : homeId()); });
     top.appendChild(close);
     container.appendChild(top);
 
@@ -500,7 +572,7 @@ const SHELL_VERSION = '0.6';
   /** The route id for the current hash; an unknown or switched-off module falls back to the home module. */
   function currentRoute() {
     var id = parseRoute().id;
-    if (id === 'settings' || (id && isEnabled(id))) return id;
+    if (id === 'settings' || (id && isOpenable(id))) return id;
     return homeId();
   }
 
@@ -523,6 +595,9 @@ const SHELL_VERSION = '0.6';
       if (instances[route].onShow) instances[route].onShow(context, { arg: arg, fromSettings: fromSettings });
     }
     shownRoute = route;
+    // With a single tab the navigation is hidden, except on a screen without a tab, so there is a way back
+    var tabs = enabledModules();
+    els.nav.hidden = tabs.length < 2 && (route === 'settings' || tabs.some(function (m) { return m.id === route; }));
     Array.prototype.forEach.call(els.nav.querySelectorAll('a'), function (a) {
       var on = a.getAttribute('data-route') === route;
       a.classList.toggle('is-active', on);
@@ -549,7 +624,7 @@ const SHELL_VERSION = '0.6';
     });
     buildNav();
     settings.onChange(function (key) {
-      if (key !== 'enabledModules' && key !== 'homeModule') return;
+      if (key !== 'enabledModules' && key !== 'homeModule' && key !== 'moduleOrder') return;
       buildNav();
       if (currentRoute() === 'settings') renderSettings(containers.settings);
     });

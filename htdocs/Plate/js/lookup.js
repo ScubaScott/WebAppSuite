@@ -1,4 +1,4 @@
-// Plate Lookup module v0.5: one search box for barcodes and food or menu-item names, plus the camera scanner.
+// Plate Lookup module v0.7: one search box for barcodes and food or menu-item names, plus the camera scanner.
 // A barcode (8 to 14 digits) goes to api/lookup.php (Open Food Facts and USDA); any other text goes to
 // api/restaurant.php (fatsecret menu items, fuzzy matched). Every result is shown in the standard nutrient view
 // (js/nutrient-view.js) with the portion converter. Registers itself with PlateShell as the "Lookup" module.
@@ -9,7 +9,7 @@
 // also open Lookup with a context: add to a day and meal (the camera starts), replace an entry (its name is searched), or
 // just search a name again. All API text is inserted with textContent, because Open Food Facts text is written by the public.
 
-const LOOKUP_VERSION = '0.5';
+const LOOKUP_VERSION = '0.7';
 
 (function () {
   'use strict';
@@ -461,5 +461,5 @@ const LOOKUP_VERSION = '0.5';
     return { onShow: onShow };
   }
 
-  PlateShell.register({ id: 'lookup', label: 'Lookup', core: true, render: render });
+  PlateShell.register({ id: 'lookup', label: 'Lookup', reachable: true, about: 'Find a food by barcode, camera scan or menu-item name.', render: render });
 })();

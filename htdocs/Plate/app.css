@@ -435,3 +435,11 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .summary-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 16px 0 8px; }
 .summary-head h2 { margin: 0; }
 .summary-block:first-child .summary-head { margin-top: 0; }
+.module-table { border-top: 1px solid var(--border); }
+.module-row { display: flex; align-items: stretch; gap: 8px; border-bottom: 1px solid var(--border); }
+.module-row.is-dragging { background: var(--surface-2, rgba(255, 255, 255, 0.06)); }
+.module-row__handle { flex: none; width: 44px; min-height: 44px; background: none; border: 0; color: var(--muted); font-size: 1.4rem; cursor: grab; touch-action: none; }
+.module-row__main { flex: 1; display: flex; align-items: center; gap: 10px; padding: 8px 0; min-width: 0; cursor: pointer; }
+.module-row__main input { width: 22px; height: 22px; flex-shrink: 0; accent-color: var(--accent); }
+.module-row__text { display: flex; flex-direction: column; }
+.module-row__name { font-weight: 600; }
