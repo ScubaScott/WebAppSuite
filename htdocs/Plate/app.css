@@ -443,3 +443,37 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .module-row__main input { width: 22px; height: 22px; flex-shrink: 0; accent-color: var(--accent); }
 .module-row__text { display: flex; flex-direction: column; }
 .module-row__name { font-weight: 600; }
+/* Goals: rows in the nutrient display, the effect card on Lookup and the Goals tab */
+.nv-goals { margin-top: 12px; }
+.nv-goal { padding: 8px 0; border-top: 1px solid var(--border); --goal-color: var(--ok); }
+.nv-goal--over { --goal-color: var(--danger); }
+.nv-goal--short, .nv-goal--under { --goal-color: var(--warn); }
+.nv-goal__top { display: flex; justify-content: space-between; gap: 10px; }
+.nv-goal__label, .goal-row__name { font-weight: 600; }
+.nv-goal__value { text-align: right; }
+.nv-goal__bar { display: block; margin: 4px 0; }
+.nv-goal__bar .nv-bar__fill { background: var(--goal-color); }
+.nv-goal__note { margin: 0; font-size: 0.85rem; color: var(--goal-color); }
+.nv-goal__week { margin: 2px 0 0; font-size: 0.85rem; }
+.nv-impact__title { margin: 0 0 8px; }
+.nv-impact__row { display: flex; flex-direction: column; padding: 6px 10px; border-left: 3px solid var(--border); margin-bottom: 6px; }
+.nv-impact__row--over { border-left-color: var(--danger); background: rgba(255, 107, 107, 0.12); }
+.nv-impact__row--warn { border-left-color: var(--warn); background: rgba(242, 184, 75, 0.12); }
+.nv-impact__row--good { border-left-color: var(--ok); background: rgba(52, 195, 143, 0.12); }
+.nv-impact__label { font-weight: 600; }
+.nv-impact__text { font-size: 0.9rem; }
+.goal-list { margin-bottom: 12px; }
+.goal-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 0; background: none; border: 0; border-bottom: 1px solid var(--border); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.goal-row__target { text-align: right; }
+.goal-fields { margin-top: 8px; }
+.goal-week { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
+.goal-week__name { margin: 0 0 6px; }
+.goal-week__days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; list-style: none; margin: 0; padding: 0; text-align: center; }
+.goal-day { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 0.8rem; color: var(--muted); }
+.goal-day__dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border); }
+.goal-day--met .goal-day__dot { background: var(--ok); border-color: var(--ok); }
+.goal-day--over .goal-day__dot { background: var(--danger); border-color: var(--danger); }
+.goal-day--short .goal-day__dot, .goal-day--under .goal-day__dot { background: var(--warn); border-color: var(--warn); }
+.goal-day--nolog .goal-day__dot { border-color: var(--muted); }
+.goal-day--nogoal .goal-day__dot, .goal-day--future .goal-day__dot { border-style: dashed; }
+.summary-goals__item p { margin: 2px 0 10px; }

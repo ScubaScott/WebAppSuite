@@ -1,10 +1,11 @@
-// Plate Summary module v0.1: nutrient totals for today and for this week.
+// Plate Summary module v0.2: nutrient totals for today and for this week.
 // "Today" is the sum of today's log entries; "This week" is the per-day average over the days of the current week that have
 // entries (so the Daily Value bars stay meaningful), with the week's calorie total in a note. The week runs from the
 // "Week starts on" setting (synced, default Sunday) for seven days. Both use the standard nutrient display in fixed mode.
+// With Goals on, Today shows the goal rows and the week lists each goal's balance and catch-up figure.
 // Needs js/units.js, nutrients.js, food.js, nutrient-view.js, log-core.js, store.js and shell.js. All text uses textContent.
 
-const SUMMARY_VERSION = '0.1';
+const SUMMARY_VERSION = '0.2';
 
 (function () {
   'use strict';
@@ -50,15 +51,18 @@ const SUMMARY_VERSION = '0.1';
 
     /** Reloads the entries and redraws both blocks. */
     function draw() {
-      return PlateStore.getAll('log_entries').then(function (list) {
+      var prepare = shell.service('goals.prepare');
+      return Promise.all([PlateStore.getAll('log_entries'), prepare ? prepare() : null]).then(function (got) {
+        var list = got[0], progress = got[1];
         var live = list.filter(function (e) { return !e.deleted; });
         var today = C.dayKey(new Date());
 
         var dayEntries = C.entriesForDay(live, today);
+        var goals = progress ? progress.forDay(today) : [];
         drawBlock(todayBox, {
           title: 'Today', subtitle: C.dayLabel(today, '').replace(/, \d{4}$/, '') + ' · ' + plural(dayEntries.length, 'entry'),
-          nutrients: C.totals(dayEntries), compact: true
-        }, dayEntries.length > 0, 'Nothing logged today.');
+          nutrients: C.totals(dayEntries), compact: true, goals: goals
+        }, dayEntries.length > 0 || goals.length > 0, 'Nothing logged today.');
 
         var first = C.weekStartKey(today, Number(shell.settings.get('weekStart')) || 0);
         var last = C.shiftDay(first, 6);
@@ -71,6 +75,18 @@ const SUMMARY_VERSION = '0.1';
           title: 'This week: daily average', subtitle: range + ' · ' + plural(stats.days, 'logged day'),
           nutrients: stats.average, compact: true, notes: notes
         }, stats.days > 0, 'Nothing logged this week.');
+
+        var weekGoals = progress ? progress.week() : [];
+        if (weekGoals.length) {
+          var card = el('section', 'card summary-goals');
+          card.appendChild(el('h3', null, 'Goals this week'));
+          weekGoals.forEach(function (g) {
+            var item = el('div', 'summary-goals__item');
+            item.append(el('strong', null, g.label), el('p', 'muted small', g.text));
+            card.appendChild(item);
+          });
+          weekBox.appendChild(card);
+        }
       });
     }
 

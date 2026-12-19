@@ -1,4 +1,4 @@
-// Plate log core v0.1: pure functions, no DOM, no storage and no network.
+// Plate log core v0.2: pure functions, no DOM, no storage and no network.
 // A log entry is one static point-in-time record: the name, what was eaten and the nutrient numbers already scaled to the
 // portion eaten, plus a short source label. It never holds a source id, per-100 data, servings or a fetch time, and it is
 // never used as lookup data. This file builds entries from a lookup result or a Quick add form, validates them, adds up a
@@ -9,7 +9,7 @@
 (function (root) {
   'use strict';
 
-  var LOG_CORE_VERSION = '0.1';
+  var LOG_CORE_VERSION = '0.2';
 
   var node = typeof module !== 'undefined' && module.exports;
   var N = node ? require('./nutrients.js') : root.PlateNutrients;
@@ -259,7 +259,7 @@
   }
 
   /** JSON text: the live entries without internal ids, nutrients the entry does not have left out. */
-  function toJson(entries) {
+  function toJson(entries, goals) {
     var list = exportOrder(entries).map(function (e) {
       var nutrients = {};
       N.LIST.forEach(function (n) { if (e.nutrients && isNum(e.nutrients[n.key])) nutrients[n.key] = e.nutrients[n.key]; });
@@ -267,7 +267,11 @@
       if (e.upc) out.upc = e.upc;
       return out;
     });
-    return JSON.stringify(list, null, 2) + '\n';
+    if (!goals) return JSON.stringify(list, null, 2) + '\n';
+    var targets = goals.filter(function (g) { return !g.deleted; }).map(function (g) {
+      return { nutrient: g.nutrient, type: g.kind, min: g.min, max: g.max, from: g.active_from, to: g.active_to || null };
+    });
+    return JSON.stringify({ log: list, goals: targets }, null, 2) + '\n';
   }
 
   var api = {

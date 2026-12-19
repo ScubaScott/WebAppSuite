@@ -1,12 +1,12 @@
 <?php
 // WebAppSuite Plate Sync API
-// Per-user server copy of the records Plate keeps on the phone (settings now; log entries, recipes and
-// goals later), synced record by record: the version with the later updated_at wins. Any signed-in
+// Per-user server copy of the records Plate keeps on the phone (settings, log entries and goals;
+// recipes later), synced record by record: the version with the later updated_at wins. Any signed-in
 // profile may use it and each profile only ever sees its own rows. Source data from Open Food Facts,
 // USDA or fatsecret is never stored here, and no API key passes through this endpoint.
 
 // API endpoint version identifier
-$API_VERSION = '1.1';
+$API_VERSION = '1.3';
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
@@ -109,6 +109,40 @@ function plateValidateLogEntry($record) {
     return null;
 }
 
+// Field checks for a live goal; returns an error message, or null
+function plateValidateGoal($record) {
+    if (!isset($record['nutrient']) || !is_string($record['nutrient']) || preg_match('/^[a-z0-9_]{1,40}$/', $record['nutrient']) !== 1) {
+        return 'Invalid goal nutrient.';
+    }
+    if (!isset($record['kind']) || !in_array($record['kind'], ['max', 'min', 'range'], true)) {
+        return 'Invalid goal type.';
+    }
+    if (!isset($record['origin']) || !in_array($record['origin'], ['manual', 'fda'], true)) {
+        return 'Invalid goal origin.';
+    }
+    foreach (['min', 'max'] as $bound) {
+        $value = isset($record[$bound]) ? $record[$bound] : null;
+        if ($value !== null && (!(is_int($value) || is_float($value)) || $value < 0 || !is_finite((float) $value))) {
+            return 'Invalid goal number.';
+        }
+    }
+    $min = isset($record['min']) ? $record['min'] : null;
+    $max = isset($record['max']) ? $record['max'] : null;
+    if (($record['kind'] === 'max' && ($max === null || $min !== null))
+        || ($record['kind'] === 'min' && ($min === null || $max !== null))
+        || ($record['kind'] === 'range' && ($min === null && $max === null))
+        || ($min !== null && $max !== null && $min > $max)) {
+        return 'Goal numbers do not fit the type.';
+    }
+    if (!isset($record['active_from']) || !plateValidDay($record['active_from'])) {
+        return 'Invalid goal start day.';
+    }
+    if (isset($record['active_to']) && !plateValidDay($record['active_to'])) {
+        return 'Invalid goal end day.';
+    }
+    return null;
+}
+
 // Checks one pushed record; returns an error message, or null when it is acceptable
 function plateValidateRecord($store, $record) {
     if (!is_string($store) || !in_array($store, PLATE_STORES, true)) {
@@ -136,6 +170,9 @@ function plateValidateRecord($store, $record) {
     if ($store === 'log_entries' && !$record['deleted']) {
         // A deleted entry may be sent in a reduced form; a live one must carry every field
         return plateValidateLogEntry($record);
+    }
+    if ($store === 'goals' && !$record['deleted']) {
+        return plateValidateGoal($record);
     }
     return null;
 }

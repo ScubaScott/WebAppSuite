@@ -1,4 +1,4 @@
-// Plate Lookup module v0.7: one search box for barcodes and food or menu-item names, plus the camera scanner.
+// Plate Lookup module v0.8: one search box for barcodes and food or menu-item names, plus the camera scanner.
 // A barcode (8 to 14 digits) goes to api/lookup.php (Open Food Facts and USDA); any other text goes to
 // api/restaurant.php (fatsecret menu items, fuzzy matched). Every result is shown in the standard nutrient view
 // (js/nutrient-view.js) with the portion converter. Registers itself with PlateShell as the "Lookup" module.
@@ -9,7 +9,7 @@
 // also open Lookup with a context: add to a day and meal (the camera starts), replace an entry (its name is searched), or
 // just search a name again. All API text is inserted with textContent, because Open Food Facts text is written by the public.
 
-const LOOKUP_VERSION = '0.7';
+const LOOKUP_VERSION = '0.8';
 
 (function () {
   'use strict';
@@ -181,6 +181,19 @@ const LOOKUP_VERSION = '0.7';
       });
     }
 
+    /** Shows what the item on screen would do to the goals on the target day (nothing while Goals or Log is off). */
+    var impactRequest = 0;                 // only the latest request is applied
+    function refreshImpact() {
+      var request = ++impactRequest;
+      var prepare = shell.service('goals.prepare');
+      var day = targetDate.value;
+      if (!prepare || !shell.service('log.add') || !PlateLogCore.isDayKey(day)) { view.setImpact(null); return; }
+      var replaced = logContext && logContext.mode === 'replace' ? logContext.entryId : null;
+      prepare().then(function (progress) {
+        if (request === impactRequest) view.setImpact(function (nutrients) { return progress.impact(day, replaced, nutrients); });
+      });
+    }
+
     /** Sets the target row to a day and meal; with none given, to today and the meal that fits the time of day. */
     function setTarget(date, meal) {
       var now = new Date();
@@ -198,8 +211,11 @@ const LOOKUP_VERSION = '0.7';
       if (replacing) changeText.textContent = 'Changing: ' + ctx.name;
       quickBtn.hidden = !quick || replacing;
       view.setAction(shell.service('log.add') ? (replacing ? 'Save change' : 'Add') : null, addCurrentToLog);
+      refreshImpact();
     }
 
+    targetDate.addEventListener('change', refreshImpact);
+    shell.onDataChanged(function () { if (!container.hidden) refreshImpact(); });
     quickBtn.addEventListener('click', function () {
       var q = shell.service('log.quick');
       if (q) q({ context: { date: targetDate.value, meal: targetMeal.value } });

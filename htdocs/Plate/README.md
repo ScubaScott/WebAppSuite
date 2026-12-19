@@ -4,6 +4,8 @@ This folder is the Plate app (previously the FoodScan proof of concept, which th
 
 Scans a food UPC and compares Open Food Facts (OFF) with USDA FoodData Central. The POC is complete; the plan for what comes next is in [docs/PLAN.md](docs/PLAN.md), and the POC requirements are in [docs/SPEC.md](docs/SPEC.md). **Current build: M3 (daily log) on top of M1 and M2**: a Log module (swipeable days, four meals, day totals, Quick add, Move, delete, CSV and JSON export; on by default, switched in Settings > Modules). Plate keeps its records in an on-phone store and syncs them to the server when a suite profile is signed in (`js/store.js`, `js/sync.js`, `api/plate.php`; run `api/setup.php` once to create the two tables). The POC pages remain as developer tools:  connection checks (`diag.html`), camera scanning, manual barcode lookup and the two-source result view (`index.html`), and fatsecret restaurant menu search (`restaurant.html`). The old Phase 3 (test log, coverage report, CSV export) is superseded by the plan.
 
+The Summary tab shows today and this week; the Goals tab sets daily nutrient targets that add up over the week, with progress on the Log and Summary and a preview of each food's effect on Lookup (`docs/PLAN.md` section 14).
+
 ## Deploy to InfinityFree
 
 1. Turn on SSL for the site. Camera access and the service worker need HTTPS.

@@ -53,7 +53,7 @@ Records are stored on the phone (IndexedDB) and mirrored to the server as JSON r
 - **Food** (in memory only, never stored): the shape every source maps to. Fields: `source`, `sourceId`, `name`, `brand`, `servings[]` (each with `label`, `grams` or `ml`, and `nutrients{}`), `fetchedAt`, `attribution`. Nutrient keys and units come from `nutrients.php`.
 - **LogEntry**: `date`, `meal` (breakfast, lunch, dinner, snack), `name`, `portion` text, `source` label, `estimate` flag and the scaled `nutrients`. No source ids; barcode items also keep the `upc` they were found by (section 13.1).
 - **Recipe**: `name`, `ingredients[]` (each a snapshot with an amount), `yield` (number of servings or total cooked weight), computed per-serving nutrients. Logging a recipe stores a snapshot of one serving, so later recipe edits never change past logs.
-- **Goal**: `nutrient`, `target` (minimum, maximum or range), `period` (day), `activeFrom`, `activeTo`.
+- **Goal**: `nutrient`, `kind` (limit, minimum or range), `min`, `max`, `origin`, `active_from`, `active_to` (section 14.2).
 - **Settings**: enabled modules, home module, units, key nutrients, show or hide "not provided" rows.
 
 ## 5. Shared foundation
@@ -98,7 +98,8 @@ Each milestone ends at a review gate: the owner tests it live before the next on
 - **Summary tab (added after M3).** Today's nutrient totals and this week's daily average (over logged days, with the week's calorie total); "Week starts on" in Settings > Display. Weekly and monthly reports and goal charts are still planned for later.
 - **M3 Daily log.** Two ways to log (an Add button on each meal of each day that opens the scanner, or Add to log from a lookup result), plus Quick add; a swipeable day view with all four meals and day totals in the nutrient display, a date picker and a Today button; move, change amount (a new lookup) and delete; CSV and JSON export. Spec in section 13.
 - **M4 Recipes.** Add ingredients through Lookup, set amounts in any unit, set the yield, show per-serving and whole-recipe nutrients, log one serving.
-- **M5 Goals.** Daily targets per nutrient, progress on the day view, and the impact of any food on active goals ("+28% of your sodium limit").
+- **M5 Goals.** Daily targets per nutrient that add up over the week, progress on the Log and Summary views, a Goals tab, and the effect of a food on the goals before it is added. Spec in section 14.
+- **M5b Goal sources (needs its own planning session).** Goals worked out from the body (gender, height, weight, goal weight) or from a diet (vegetarian, carnivore, Mediterranean, 80/20).
 - **Later (not scheduled):** favorites and quick-add, copy a day's meals to another day, weekly charts, side-by-side source comparison as an option.
 
 ## 7. How modules integrate
@@ -300,3 +301,37 @@ Record in the `log_entries` store: `{ id (UUID), created_at (keeps entries in th
 
 ### 13.8 Out of scope for M3
 Recipes, goals and goal impact, week and month reports and goal charts (planned), copying a day, favorites, hand-editing the numbers of a looked-up entry, and any stored lookup data.
+
+## 14. M5 spec: Goals
+
+**Status:** approved by the owner, built, awaiting the owner's live check.
+
+**Goal:** the user sets daily nutrient targets, sees progress per day and across the week, and sees what a food would do before adding it. Goals is a module (on by default) that can be switched off; the other screens then look as before.
+
+### 14.1 Decisions
+- Any nutrient can have a goal of any type: **limit** (stay under), **minimum** (reach) or **range**. Plate suggests a type: limit for sodium, saturated fat, trans fat, added and total sugars and cholesterol; range for calories, carbohydrate and fat; minimum for the rest.
+- **Daily targets add up over the week.** Each day is judged against its target. The week balance covers the **past days that have entries** (unlogged days are skipped, today is still in progress). When the balance is on the wrong side, a catch-up figure spreads it over the days left, today included. The week starts on the "Week starts on" setting.
+- A limit's balance is the total minus the added-up limits (negative means room in hand); a minimum's is the total minus the added-up minimums; a range only counts what falls outside the added-up band.
+- **A change applies from today on.** Past days keep the target they had; days before a goal existed are not judged.
+- When entries do not report a goal nutrient, its total reads **"at least X"** with how many entries are missing it.
+- Progress is shown inside the nutrient display at the top of the Log day and on Summary; a goal bar replaces that nutrient's Daily Value bar.
+- On Lookup, "Effect on your goals" lists every goal the amount adds to and updates as the amount changes. It highlights a food that takes the day or week past a high end, or uses 25% or more of a daily target. When an entry is being changed, the old entry is left out.
+- Goal sources in M5: the user's own numbers and the FDA Daily Values. Others are M5b.
+
+### 14.2 Data
+Store `goals`: `{ id, updated_at, deleted, nutrient, kind 'max'|'min'|'range', min, max, origin 'manual'|'fda', active_from, active_to }`. A change closes the old record yesterday and starts a new one today; a record that started today is edited in place. Removing closes it the same way (only a same-day goal is soft-deleted). Progress comes from pure functions that produce per-day records `{ date, nutrient, total, missing, min, max, status }`, so a later sharing feature can sync summaries without food detail.
+
+### 14.3 Files
+`js/goal-core.js` (pure, tested), `js/goals.js` (the tab and the `goals.prepare` service), `js/sheet.js` (shared modal sheet), `js/nutrient-view.js` (goal rows, effect card), `js/log.js`, `js/summary.js`, `js/lookup.js`, `api/plate.php` (goal field checks). The JSON export is `{ log, goals }`; the CSV holds the log only.
+
+### 14.4 Acceptance (owner, live)
+1. Goals appears as a tab; set a limit, a minimum and a range.
+2. Log food and see progress on the Log day and Summary.
+3. Go over on one day; on the next day the week line shows the balance and a catch-up figure.
+4. Look up a food: the effect card lists the goals and follows the amount.
+5. Change a goal; yesterday is judged by the old number.
+6. Goals appear on a second device. Deploying `plate.php` is required first.
+
+### 14.5 Out of scope
+Body- and diet-based goals (M5b), sharing or roll-up between profiles, different targets per weekday, month reports, recipes.
+

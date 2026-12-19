@@ -1,4 +1,4 @@
-// Plate shell v0.8: hash router, bottom navigation, Settings, the module registry and account sync wiring.
+// Plate shell v0.9: hash router, bottom navigation, Settings, the module registry and account sync wiring.
 // A module is { id, label, reachable, defaultOn, about, services, render(container, shell) }; it registers itself with
 // PlateShell.register() and gets one persistent container, so its state survives switching to Settings and back.
 // render() may return { onShow(context, info) }, called every time the module's route is shown (context is the one-shot
@@ -18,7 +18,7 @@
 // names the profile whose records are on this device; a different profile signing in is asked before the records are
 // removed.
 
-const SHELL_VERSION = '0.8';
+const SHELL_VERSION = '0.9';
 
 (function (root) {
   'use strict';
@@ -421,12 +421,15 @@ const SHELL_VERSION = '0.8';
   /** Downloads the live log entries as CSV or JSON. */
   async function exportLog(kind) {
     var entries = await PlateStore.getAll('log_entries');
-    if (!entries.some(function (e) { return !e.deleted; })) {
+    var goals = await PlateStore.getAll('goals');
+    var live = function (r) { return !r.deleted; };
+    // The CSV holds log entries only; the JSON also holds the goals
+    if (!entries.some(live) && !(kind !== 'csv' && goals.some(live))) {
       if (dialogs()) await dialogs().alert('There are no log entries to export yet.', { title: 'Nothing to export' });
       return;
     }
     var csv = kind === 'csv';
-    var text = csv ? '\uFEFF' + PlateLogCore.toCsv(entries) : PlateLogCore.toJson(entries);
+    var text = csv ? '\uFEFF' + PlateLogCore.toCsv(entries) : PlateLogCore.toJson(entries, goals);
     var blob = new Blob([text], { type: csv ? 'text/csv;charset=utf-8' : 'application/json' });
     var link = document.createElement('a');
     link.href = URL.createObjectURL(blob);

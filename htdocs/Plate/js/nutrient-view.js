@@ -1,7 +1,9 @@
-// Plate nutrient view v0.2: the standard nutrient display with the portion converter.
+// Plate nutrient view v0.5: the standard nutrient display with the portion converter.
 // PlateNutrientView.create(container) returns { setFood(food), setValues(spec), getCurrent(), setShowMissing(bool) }.
 //   - setFood shows a looked-up food with the portion converter; setValues shows fixed numbers with no amount box or
 //     unit chips (a day's totals, a saved log entry); getCurrent reports the food, amount and unit the user chose
+//   - goals: setValues takes goals[] (a target bar, status and week line per goal, in place of the Daily Value bar);
+//     setImpact shows what a looked-up food would do to the goals, recomputed as the amount changes
 //   - header: name, brand, source
 //   - portion converter: amount box plus unit chips (the source's servings, then g, oz, lb, ml, fl oz, cup, tbsp, tsp)
 //   - key facts: calories, macro split bar, protein / carbs / fat, then sodium / sugars / fiber
@@ -12,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  var VIEW_VERSION = '0.4';
+  var VIEW_VERSION = '0.5';
   var viewCount = 0;                                         // views created so far, for unique element ids
 
   var U = root.PlateUnits, N = root.PlateNutrients, F = root.PlateFood;
@@ -41,13 +43,13 @@
   }
 
   /** One nutrient row: label, value with unit, and a Daily Value bar when a Daily Value exists. Null when hidden. */
-  function nutrientRow(def, value, showMissing) {
+  function nutrientRow(def, value, showMissing, hasGoal) {
     var missing = (value === null || value === undefined);
     if (missing && !showMissing) return null;
     var row = el('div', 'nv-row' + (missing ? ' nv-row--missing' : ''));
     row.appendChild(el('span', 'nv-row__label', def.label));
     row.appendChild(el('span', 'nv-row__value', missing ? 'not provided' : (N.format(def.key, value) + ' ' + def.unit)));
-    var pct = missing ? null : N.percentDv(def.key, value);
+    var pct = (missing || hasGoal) ? null : N.percentDv(def.key, value);   // a goal replaces the Daily Value bar
     if (pct === null) row.appendChild(el('span', 'nv-row__pct'));        // empty cell keeps the value column aligned
     if (pct !== null) {
       row.appendChild(el('span', 'nv-row__pct', Math.round(pct) + '%'));
@@ -88,6 +90,27 @@
     return wrap;
   }
 
+  /** One goal: "total / target", a bar coloured by status, what is left or over, and the week line. */
+  function goalRow(g) {
+    var row = el('div', 'nv-goal nv-goal--' + g.status);
+    var top = el('div', 'nv-goal__top');
+    top.appendChild(el('span', 'nv-goal__label', g.label));
+    top.appendChild(el('span', 'nv-goal__value', g.valueText));
+    row.appendChild(top);
+    if (g.percent !== null) {
+      var bar = el('span', 'nv-bar nv-goal__bar');
+      bar.setAttribute('role', 'img');
+      bar.setAttribute('aria-label', Math.round(g.percent) + ' percent of the goal');
+      var fill = el('span', 'nv-bar__fill');
+      fill.style.setProperty('--w', Math.min(100, g.percent) + '%');
+      bar.appendChild(fill);
+      row.appendChild(bar);
+    }
+    row.appendChild(el('p', 'nv-goal__note', g.note));
+    if (g.weekText) row.appendChild(el('p', 'nv-goal__week muted', g.weekText));
+    return row;
+  }
+
   /** Creates the view inside a container element. */
   function create(container) {
     var food = null, qty = 1, unitId = null, showMissing = false;
@@ -102,7 +125,26 @@
     var facts = el('section', 'card nv-facts');
     var sectionBox = el('div', 'nv-sections');
     var foot = el('div', 'nv-foot');
-    root_.append(head, portion, facts, sectionBox, foot);
+    var impactBox = el('section', 'card nv-impact');
+    impactBox.hidden = true;
+    var impactFn = null;                                     // (nutrients) => rows, set through setImpact
+    root_.append(head, portion, impactBox, facts, sectionBox, foot);
+
+    /** Redraws the effect-on-goals card for the food and amount now shown. */
+    function updateImpact() {
+      impactBox.textContent = '';
+      var r = (food && impactFn && amountValid) ? F.resolve(food, qty, unitId) : null;
+      var rows = (r && r.ok) ? impactFn(r.nutrients) : [];
+      impactBox.hidden = !rows.length;
+      if (!rows.length) return;
+      impactBox.appendChild(el('h3', 'nv-impact__title', 'Effect on your goals'));
+      rows.forEach(function (x) {
+        var row = el('div', 'nv-impact__row' + (x.tone ? ' nv-impact__row--' + x.tone : ''));
+        row.appendChild(el('span', 'nv-impact__label', x.label));
+        row.appendChild(el('span', 'nv-impact__text', x.text));
+        impactBox.appendChild(row);
+      });
+    }
     container.appendChild(root_);
 
     // Portion controls that persist while numbers update, so the amount box keeps focus while typing
@@ -133,6 +175,7 @@
 
     /** Shows the action button for a food and enables it only while the amount resolves to numbers. */
     function updateAction() {
+      updateImpact();
       if (!actionFn || !food) { actionBtn.hidden = true; return; }
       actionBtn.hidden = false;
       var cur = amountValid ? F.resolve(food, qty, unitId) : null;
@@ -222,6 +265,9 @@
 
     /** Draws key facts and the collapsible sections for a set of nutrient values ({ key: number | null }). */
     function drawValues(v) {
+      var goals = (fixed && fixed.goals) || [];
+      var goalFor = {};
+      goals.forEach(function (g) { goalFor[g.nutrient] = g; });
 
       // Key facts: calories, macro split, protein / carbs / fat, then sodium / sugars / fiber
       var cal = el('div', 'nv-cal');
@@ -237,14 +283,19 @@
         var box = el('div', 'nv-macro nv-macro--' + k);
         box.appendChild(el('span', 'nv-macro__value', v[k] === null ? '–' : N.format(k, v[k]) + ' g'));
         box.appendChild(el('span', 'nv-macro__label', def.label.replace('Total ', '')));
-        var pct = v[k] === null ? null : N.percentDv(k, v[k]);
+        var pct = (v[k] === null || goalFor[k]) ? null : N.percentDv(k, v[k]);
         if (pct !== null) box.appendChild(el('span', 'nv-macro__pct', Math.round(pct) + '% DV'));
         macros.appendChild(box);
       });
       facts.appendChild(macros);
+      if (goals.length) {
+        var goalBox = el('div', 'nv-goals');
+        goals.forEach(function (g) { goalBox.appendChild(goalRow(g)); });
+        facts.appendChild(goalBox);
+      }
       var keyRows = el('div', 'nv-keyrows');
       KEY_ROW.forEach(function (k) {
-        var row = nutrientRow(N.get(k), v[k], showMissing);
+        var row = goalFor[k] ? null : nutrientRow(N.get(k), v[k], showMissing);   // a goal nutrient is in the goal list
         if (row) keyRows.appendChild(row);
       });
       if (keyRows.children.length) facts.appendChild(keyRows);
@@ -252,7 +303,7 @@
       // Collapsible sections; a section with nothing to show is left out
       N.SECTIONS.forEach(function (def) {
         if (!def.collapsible) return;
-        var rows = N.inSection(def.id).map(function (n) { return nutrientRow(n, v[n.key], showMissing); }).filter(Boolean);
+        var rows = N.inSection(def.id).map(function (n) { return nutrientRow(n, v[n.key], showMissing, !!goalFor[n.key]); }).filter(Boolean);
         if (rows.length) section(def, rows);
       });
     }
@@ -315,9 +366,11 @@
         actionBtn.textContent = label || '';
         updateAction();
       },
+      /** Sets the function that says what the shown amount does to the goals (null removes the card). */
+      setImpact: function (fn) { impactFn = fn || null; updateImpact(); },
       /** Shows a Food (from PlateFood) or clears the view when given null. */
       setFood: function (f) { fixed = null; food = f; drawFood(); },
-      /** Shows fixed numbers: spec is { title, subtitle, nutrients, notes[], compact }; the amount box and unit chips are hidden, and compact folds the sections into one closed block. */
+      /** Shows fixed numbers: spec is { title, subtitle, nutrients, notes[], compact, goals[] }; the amount box and unit chips are hidden, and compact folds the sections into one closed block. */
       setValues: function (spec) {
         food = null;
         fixed = spec;

@@ -1,4 +1,4 @@
-// Plate Log module v0.4: the daily food log.
+// Plate Log module v0.5: the daily food log.
 // A day pager (swipe left or right, or use the arrows) shows one day at a time with all four meals and the day's totals in
 // the standard nutrient display; a date picker jumps to any day and Today comes back. Each meal has an Add button that opens
 // Lookup (camera scanner started) aimed at that day and meal. Entries are one static point-in-time record each (see
@@ -9,7 +9,7 @@
 // Needs js/units.js, nutrients.js, food.js, nutrient-view.js, log-core.js, store.js and shell.js.
 // All text is inserted with textContent.
 
-const LOG_VERSION = '0.4';
+const LOG_VERSION = '0.5';
 
 (function () {
   'use strict';
@@ -36,32 +36,6 @@ const LOG_VERSION = '0.4';
   function kcalText(value) { return (typeof value === 'number' ? Math.round(value) : '–') + ' kcal'; }
 
   /* ----------------------------------------------------------------- sheets */
-
-  /**
-   * Opens a themed modal sheet. build(body, close) fills the sheet; close(result) removes it and resolves the promise.
-   * Escape or a tap outside the sheet closes it with undefined.
-   */
-  function openSheet(title, build) {
-    return new Promise(function (resolve) {
-      var dialog = el('dialog', 'log-sheet');
-      var body = el('div', 'log-sheet__body');
-      body.appendChild(el('h2', 'log-sheet__title', title));
-      dialog.appendChild(body);
-      var done = false;
-      function close(result) {
-        if (done) return;
-        done = true;
-        if (dialog.open) dialog.close();
-        dialog.remove();
-        resolve(result);
-      }
-      dialog.addEventListener('cancel', function (e) { e.preventDefault(); close(undefined); });
-      dialog.addEventListener('click', function (e) { if (e.target === dialog) close(undefined); });
-      build(body, close);
-      document.body.appendChild(dialog);
-      if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
-    });
-  }
 
   /** A labelled text input; returns { wrap, input }. */
   function field(labelText, id, options) {
@@ -149,7 +123,7 @@ const LOG_VERSION = '0.4';
     var ctx = opts && opts.context;
     var defaultMeal = existing ? existing.meal : (ctx && ctx.meal ? ctx.meal : C.mealForHour(new Date().getHours()));
     var defaultDay = existing ? existing.date : (ctx && ctx.date ? ctx.date : today());
-    return openSheet(existing ? 'Edit quick add' : 'Quick add', function (body, close) {
+    return PlateSheet.open(existing ? 'Edit quick add' : 'Quick add', function (body, close) {
       var name = field('Name', 'quickName', { maxLength: C.NAME_MAX, placeholder: 'e.g. Protein bar' });
       if (existing) name.input.value = existing.name;
       body.appendChild(name.wrap);
@@ -197,6 +171,7 @@ const LOG_VERSION = '0.4';
 
   function render(container, shell) {
     var all = [];                       // live entries from the store
+    var progress = null;                // goal answers from the goals.prepare service, null while Goals is off
     var day = today();                  // the selected day
     var panelDays = [];                 // the three days now in the DOM (previous, selected, next)
     var settling = false;               // true while the strip is being re-centered after a swipe
@@ -228,7 +203,11 @@ const LOG_VERSION = '0.4';
     // ---- Data ----
     /** Reloads the live entries from the store. */
     function load() {
-      return PlateStore.getAll('log_entries').then(function (list) { all = list.filter(function (e) { return !e.deleted; }); });
+      var prepare = shell.service('goals.prepare');
+      return Promise.all([PlateStore.getAll('log_entries'), prepare ? prepare() : null]).then(function (got) {
+        all = got[0].filter(function (e) { return !e.deleted; });
+        progress = got[1];
+      });
     }
 
     function saveEntry(entry) { return PlateStore.put('log_entries', entry).then(load).then(renderAll); }
@@ -243,10 +222,12 @@ const LOG_VERSION = '0.4';
 
       // Summary area: the day's totals now; goal charts and reports can be added above or in it later
       var summary = el('div', 'log-summary');
-      if (entries.length) {
+      var goals = progress ? progress.forDay(key) : [];
+      // Today shows its goals even before anything is logged, so the targets and catch-up figures are visible
+      if (entries.length || (goals.length && key === today())) {
         var view = PlateNutrientView.create(summary);
         view.setShowMissing(!!shell.settings.get('showMissing'));
-        view.setValues({ nutrients: C.totals(entries), compact: true, hideHead: true });
+        view.setValues({ nutrients: C.totals(entries), compact: true, hideHead: true, goals: goals });
       } else {
         summary.appendChild(el('p', 'muted log-empty', 'Nothing logged yet. Use Add on a meal to start.'));
       }
@@ -339,7 +320,7 @@ const LOG_VERSION = '0.4';
     // ---- Entry detail ----
     function openEntry(entry) {
       var where = C.mealLabel(entry.meal) + ', ' + C.dayLabel(entry.date, today());
-      openSheet(entry.name, function (body, close) {
+      PlateSheet.open(entry.name, function (body, close) {
         body.appendChild(el('p', 'muted', entry.portion + ' · ' + (C.SOURCES[entry.source] || entry.source) + ' · ' + where));
         if (entry.estimate) body.appendChild(el('p', 'muted small', 'Estimate: this amount used an assumed density, so the numbers are approximate.'));
         var host = el('div');
@@ -383,7 +364,7 @@ const LOG_VERSION = '0.4';
 
     /** Moves an entry to another meal or day; no lookup is needed. */
     function openMove(entry) {
-      openSheet('Move entry', function (body, close) {
+      PlateSheet.open('Move entry', function (body, close) {
         body.appendChild(el('p', 'muted', entry.name));
         var where = mealAndDay(entry.meal, entry.date, 'logMove');
         body.appendChild(where.node);
