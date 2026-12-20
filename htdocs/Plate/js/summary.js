@@ -1,11 +1,12 @@
-// Plate Summary module v0.2: nutrient totals for today and for this week.
+// Plate Summary module v0.3: nutrient totals for today and for this week.
 // "Today" is the sum of today's log entries; "This week" is the per-day average over the days of the current week that have
 // entries (so the Daily Value bars stay meaningful), with the week's calorie total in a note. The week runs from the
 // "Week starts on" setting (synced, default Sunday) for seven days. Both use the standard nutrient display in fixed mode.
-// With Goals on, Today shows the goal rows and the week lists each goal's balance and catch-up figure.
+// The ticked nutrients (shownNutrients setting) are on each card and the rest under "See all"; with Goals on, the goals
+// are drawn into them, for today's totals and for the week's daily average.
 // Needs js/units.js, nutrients.js, food.js, nutrient-view.js, log-core.js, store.js and shell.js. All text uses textContent.
 
-const SUMMARY_VERSION = '0.2';
+const SUMMARY_VERSION = '0.3';
 
 (function () {
   'use strict';
@@ -44,6 +45,7 @@ const SUMMARY_VERSION = '0.2';
         return;
       }
       spec.hideHead = true;                              // the heading above replaces the display's title card
+      spec.shown = shell.settings.get('shownNutrients');
       var view = PlateNutrientView.create(box);
       view.setShowMissing(!!shell.settings.get('showMissing'));
       view.setValues(spec);
@@ -73,25 +75,14 @@ const SUMMARY_VERSION = '0.2';
         if (typeof stats.total.calories === 'number') notes.push('Week total: ' + Math.round(stats.total.calories).toLocaleString('en-US') + ' calories over ' + plural(stats.days, 'logged day') + '.');
         drawBlock(weekBox, {
           title: 'This week: daily average', subtitle: range + ' · ' + plural(stats.days, 'logged day'),
-          nutrients: stats.average, compact: true, notes: notes
+          nutrients: stats.average, compact: true, notes: notes,
+          goals: progress ? progress.forAverage(weekEntries, stats.average) : []
         }, stats.days > 0, 'Nothing logged this week.');
-
-        var weekGoals = progress ? progress.week() : [];
-        if (weekGoals.length) {
-          var card = el('section', 'card summary-goals');
-          card.appendChild(el('h3', null, 'Goals this week'));
-          weekGoals.forEach(function (g) {
-            var item = el('div', 'summary-goals__item');
-            item.append(el('strong', null, g.label), el('p', 'muted small', g.text));
-            card.appendChild(item);
-          });
-          weekBox.appendChild(card);
-        }
       });
     }
 
     shell.onDataChanged(function () { if (!container.hidden) draw(); });
-    shell.settings.onChange(function (key) { if ((key === 'weekStart' || key === 'showMissing') && !container.hidden) draw(); });
+    shell.settings.onChange(function (key) { if ((key === 'weekStart' || key === 'showMissing' || key === 'shownNutrients') && !container.hidden) draw(); });
     return { onShow: function () { draw(); } };
   }
 

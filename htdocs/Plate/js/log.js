@@ -1,4 +1,4 @@
-// Plate Log module v0.5: the daily food log.
+// Plate Log module v0.6: the daily food log.
 // A day pager (swipe left or right, or use the arrows) shows one day at a time with all four meals and the day's totals in
 // the standard nutrient display; a date picker jumps to any day and Today comes back. Each meal has an Add button that opens
 // Lookup (camera scanner started) aimed at that day and meal. Entries are one static point-in-time record each (see
@@ -9,7 +9,7 @@
 // Needs js/units.js, nutrients.js, food.js, nutrient-view.js, log-core.js, store.js and shell.js.
 // All text is inserted with textContent.
 
-const LOG_VERSION = '0.5';
+const LOG_VERSION = '0.6';
 
 (function () {
   'use strict';
@@ -227,7 +227,7 @@ const LOG_VERSION = '0.5';
       if (entries.length || (goals.length && key === today())) {
         var view = PlateNutrientView.create(summary);
         view.setShowMissing(!!shell.settings.get('showMissing'));
-        view.setValues({ nutrients: C.totals(entries), compact: true, hideHead: true, goals: goals });
+        view.setValues({ nutrients: C.totals(entries), compact: true, hideHead: true, goals: goals, shown: shell.settings.get('shownNutrients') });
       } else {
         summary.appendChild(el('p', 'muted log-empty', 'Nothing logged yet. Use Add on a meal to start.'));
       }
@@ -314,7 +314,7 @@ const LOG_VERSION = '0.5';
     });
     window.addEventListener('resize', function () { if (!container.hidden) strip.scrollLeft = strip.clientWidth; });
 
-    shell.settings.onChange(function (key) { if (key === 'showMissing' && !container.hidden) renderAll(); });
+    shell.settings.onChange(function (key) { if ((key === 'showMissing' || key === 'shownNutrients') && !container.hidden) renderAll(); });
     shell.onDataChanged(function () { if (!container.hidden) load().then(renderAll); });
 
     // ---- Entry detail ----

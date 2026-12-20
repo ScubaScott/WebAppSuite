@@ -314,7 +314,8 @@ Recipes, goals and goal impact, week and month reports and goal charts (planned)
 - A limit's balance is the total minus the added-up limits (negative means room in hand); a minimum's is the total minus the added-up minimums; a range only counts what falls outside the added-up band.
 - **A change applies from today on.** Past days keep the target they had; days before a goal existed are not judged.
 - When entries do not report a goal nutrient, its total reads **"at least X"** with how many entries are missing it.
-- Progress is shown inside the nutrient display at the top of the Log day and on Summary; a goal bar replaces that nutrient's Daily Value bar.
+- Progress is drawn into the totals at the top of the Log day and on Summary (today and the week's daily average): the calories figure and the macro tiles carry their own goal bar, so a goal is never listed twice. The week's catch-up line appears only when the daily aim has moved.
+- **What shows:** the Goals tab lists every nutrient with a tick (synced `shownNutrients`, default calories, protein, carbohydrate and fat). Ticked nutrients are on the totals card; everything else is under "See all nutrients", closed by default, whose title counts hidden goals that are over. The calories and macro figures themselves always show.
 - On Lookup, "Effect on your goals" lists every goal the amount adds to and updates as the amount changes. It highlights a food that takes the day or week past a high end, or uses 25% or more of a daily target. When an entry is being changed, the old entry is left out.
 - Goal sources in M5: the user's own numbers and the FDA Daily Values. Others are M5b.
 

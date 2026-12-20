@@ -1,11 +1,14 @@
-// Plate nutrients v0.1: pure functions, no DOM and no network.
+// Plate nutrients v0.2: pure functions, no DOM and no network.
 // The canonical nutrient list (keys match api/lib/nutrients.php and the lookup API), display sections and order,
 // units, FDA adult Daily Values, unit conversion for nutrient amounts, and scaling of per-100 values.
 // A missing value is always null and is never treated as zero.
 (function (root) {
   'use strict';
 
-  var NUTRIENTS_VERSION = '0.1';
+  var NUTRIENTS_VERSION = '0.2';
+
+  // Nutrients shown on the Log and Summary totals until the user picks their own (shownNutrients setting)
+  var DEFAULT_SHOWN = ['calories', 'protein', 'carbs_total', 'fat'];
 
   // key, label, unit, section, FDA adult Daily Value in the same unit (null when none exists), fatsecret field name
   var LIST = [
@@ -121,7 +124,7 @@
   }
 
   var api = {
-    LIST: LIST, SECTIONS: SECTIONS, get: get, fromFatsecretField: fromFatsecretField, inSection: inSection,
+    LIST: LIST, DEFAULT_SHOWN: DEFAULT_SHOWN, SECTIONS: SECTIONS, get: get, fromFatsecretField: fromFatsecretField, inSection: inSection,
     unitName: unitName, convert: convert, percentDv: percentDv, amountFromPercentDv: amountFromPercentDv,
     scale: scale, times: times, format: format, version: NUTRIENTS_VERSION
   };

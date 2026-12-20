@@ -1,12 +1,12 @@
-// Plate Goals module v0.1: daily nutrient targets, set here and shown across the app.
-// The tab lists the goals in force today (tap one to change or remove it), adds new ones or fills them in from the FDA
-// Daily Values, and shows the week: a mark per day, the balance so far and what gets back on track. All judging is in
+// Plate Goals module v0.2: daily nutrient targets, set here and shown across the app.
+// The tab lists every nutrient: a tick shows it on the Log and Summary totals (synced shownNutrients setting), and tapping
+// it sets, changes or removes its goal. It also fills goals in from the FDA Daily Values, and shows the week: a mark per day, the balance so far and what gets back on track. All judging is in
 // js/goal-core.js; a change applies from today on.
 // The module offers one service, goals.prepare, which loads the goals and log once and returns { forDay(day),
-// week(), impact(day, excludeId, nutrients) } for the Log, Summary and Lookup screens. It is undefined while Goals is off.
+// forAverage(entries, average), impact(day, excludeId, nutrients) } for the Log, Summary and Lookup screens. It is undefined while Goals is off.
 // Needs js/nutrients.js, log-core.js, goal-core.js, sheet.js, store.js and shell.js. All text is inserted with textContent.
 
-const GOALS_VERSION = '0.1';
+const GOALS_VERSION = '0.2';
 
 (function () {
   'use strict';
@@ -39,24 +39,48 @@ const GOALS_VERSION = '0.1';
 
   function weekStart() { return Number(PlateShell.settings.get('weekStart')) || 0; }
 
-  /** The nutrient display's goal rows for one day; the week line is added for today only. */
+  /** The week's progress by nutrient. */
+  function weekByNutrient(data) {
+    var out = {};
+    G.weekProgress(data.entries, data.goals, today(), weekStart()).forEach(function (w) { out[w.nutrient] = w; });
+    return out;
+  }
+
+  /** What the nutrient display needs to draw one goal; p is a dayProgress record, week its weekProgress item or null. */
+  function item(p, week) {
+    var key = p.nutrient, unit = N.get(key).unit;
+    var target = (p.min !== null && p.max !== null && p.min !== p.max)
+      ? G.amount(key, p.min) + '–' + G.amount(key, p.max)
+      : G.amount(key, p.max !== null ? p.max : p.min);
+    var total = (p.missing ? 'at least ' : '') + G.amount(key, p.total);
+    var note = G.statusText(p, p.total);
+    if (p.missing) note += ' · ' + p.missing + ' not reported';
+    var offTrack = !!week && week.catchUp !== null;          // the week only speaks up when the daily aim has moved
+    return {
+      nutrient: key, label: label(key), status: p.status, percent: p.percent,
+      totalText: total, targetText: target, valueText: total + ' / ' + target + ' ' + unit, note: note,
+      weekText: offTrack ? G.weekText(week) : '',
+      shortWeekText: offTrack ? 'Week: aim ' + (week.balance > 0 ? '≤ ' : '≥ ') + G.withUnit(key, week.catchUp) + ' a day' : ''
+    };
+  }
+
+  /** The goals for one day's totals; the week's catch-up is added for today only. */
   function itemsFor(data, day) {
-    var weeks = {};
-    if (day === today()) {
-      G.weekProgress(data.entries, data.goals, day, weekStart()).forEach(function (w) { weeks[w.nutrient] = G.weekText(w); });
-    }
-    return G.dayProgress(data.entries, data.goals, day).map(function (p) {
-      var unit = N.get(p.nutrient).unit;
-      var target = (p.min !== null && p.max !== null && p.min !== p.max)
-        ? G.amount(p.nutrient, p.min) + ' to ' + G.amount(p.nutrient, p.max)
-        : G.amount(p.nutrient, p.max !== null ? p.max : p.min);
-      var note = G.KINDS[p.kind] + ': ' + G.statusText(p, p.total);
-      if (p.missing) note += ' · ' + p.missing + (p.missing === 1 ? ' entry does' : ' entries do') + ' not report it';
-      return {
-        nutrient: p.nutrient, label: label(p.nutrient), status: p.status, percent: p.percent,
-        valueText: (p.missing ? 'at least ' : '') + G.amount(p.nutrient, p.total) + ' / ' + target + ' ' + unit,
-        note: note, weekText: weeks[p.nutrient] || ''
-      };
+    var weeks = day === today() ? weekByNutrient(data) : {};
+    return G.dayProgress(data.entries, data.goals, day).map(function (p) { return item(p, weeks[p.nutrient] || null); });
+  }
+
+  /** The goals in force today against a daily average of the given entries. */
+  function itemsForAverage(data, entries, average) {
+    var weeks = weekByNutrient(data);
+    return G.activeGoals(data.goals, today()).map(function (g) {
+      var key = g.nutrient;
+      var total = typeof average[key] === 'number' ? average[key] : 0;
+      var t = g.max !== null ? g.max : g.min;
+      return item({
+        nutrient: key, min: g.min, max: g.max, total: total, status: G.statusOf(g, total), percent: t > 0 ? total / t * 100 : null,
+        missing: entries.filter(function (e) { return !e.nutrients || typeof e.nutrients[key] !== 'number'; }).length
+      }, weeks[key] || null);
     });
   }
 
@@ -76,9 +100,7 @@ const GOALS_VERSION = '0.1';
     return loadData().then(function (data) {
       return {
         forDay: function (day) { return itemsFor(data, day); },
-        week: function () {
-          return G.weekProgress(data.entries, data.goals, today(), weekStart()).map(function (w) { return { label: label(w.nutrient), text: G.weekText(w) }; });
-        },
+        forAverage: function (entries, average) { return itemsForAverage(data, entries, average); },
         impact: function (day, excludeId, nutrients) { return impactRows(data, day, excludeId, nutrients); }
       };
     });
@@ -91,17 +113,18 @@ const GOALS_VERSION = '0.1';
 
     var listCard = el('section', 'card');
     listCard.appendChild(el('h2', null, 'Daily goals'));
+    listCard.appendChild(el('p', 'muted small', 'Ticked nutrients show on Log and Summary; the rest are under See all. Tap a nutrient to set its goal.'));
     var list = el('div', 'goal-list');
     var buttons = el('div', 'btn-row');
-    var addBtn = el('button', 'btn btn--primary', 'Add goal');
-    addBtn.type = 'button';
     var fdaBtn = el('button', 'btn', 'Start from FDA Daily Values');
     fdaBtn.type = 'button';
-    buttons.append(addBtn, fdaBtn);
+    buttons.append(fdaBtn);
     listCard.append(list, buttons, el('p', 'muted small', 'A change applies from today on; earlier days keep the goal they had.'));
 
     var weekCard = el('section', 'card');
     container.append(listCard, weekCard);
+
+    function shownNutrients() { return shell.settings.get('shownNutrients') || N.DEFAULT_SHOWN; }
 
     /** Saves records one at a time, then redraws. */
     function save(records) {
@@ -112,28 +135,10 @@ const GOALS_VERSION = '0.1';
       return G.changeGoal(goals, nutrient, values, { today: today(), now: PlateStore.nowIso(), id: PlateStore.uuid() });
     }
 
-    /** The sheet for a new goal (goal null) or an existing one. */
-    function openGoal(goal) {
-      var taken = G.activeGoals(goals, today()).map(function (g) { return g.nutrient; });
-      var free = N.LIST.filter(function (n) { return taken.indexOf(n.key) < 0; });
-      if (!goal && !free.length) { SuiteDialog.alert('Every nutrient already has a goal. Tap one to change it.', { title: 'Nothing to add' }); return; }
-      PlateSheet.open(goal ? label(goal.nutrient) + ' goal' : 'Add goal', function (body, close) {
-        var nutrient = goal ? goal.nutrient : free[0].key;
+    /** The sheet that sets a nutrient's goal; goal is its goal in force, or null when it has none. */
+    function openGoal(nutrient, goal) {
+      PlateSheet.open(label(nutrient) + ' goal', function (body, close) {
         var kind = goal ? goal.kind : G.SUGGESTED_KIND[nutrient];
-
-        if (!goal) {
-          var selectLabel = el('label', 'field-label', 'Nutrient');
-          selectLabel.setAttribute('for', 'goalNutrient');
-          var select = el('select', 'text-input');
-          select.id = 'goalNutrient';
-          free.forEach(function (n) {
-            var o = el('option', null, n.label);
-            o.value = n.key;
-            select.appendChild(o);
-          });
-          select.addEventListener('change', function () { nutrient = select.value; kind = G.SUGGESTED_KIND[nutrient]; draw(); });
-          body.append(selectLabel, select);
-        }
 
         body.appendChild(el('p', 'field-label', 'Type'));
         var chips = el('div', 'nv-chips');
@@ -218,8 +223,6 @@ const GOALS_VERSION = '0.1';
       });
     }
 
-    addBtn.addEventListener('click', function () { openGoal(null); });
-
     fdaBtn.addEventListener('click', function () {
       var taken = G.activeGoals(goals, today()).map(function (g) { return g.nutrient; });
       var missing = G.fdaTemplate().filter(function (t) { return taken.indexOf(t.nutrient) < 0; });
@@ -235,16 +238,32 @@ const GOALS_VERSION = '0.1';
     });
 
     function draw() {
-      var active = G.activeGoals(goals, today());
+      var by = {};
+      G.activeGoals(goals, today()).forEach(function (g) { by[g.nutrient] = g; });
+      var shown = shownNutrients();
       list.textContent = '';
-      if (!active.length) list.appendChild(el('p', 'muted', 'No goals yet. Add one, or start from the FDA Daily Values and adjust.'));
-      active.forEach(function (g) {
+      N.LIST.forEach(function (n) {
+        var g = by[n.key] || null;
+        var row = el('div', 'goal-item');
+        var tickBox = el('label', 'goal-item__show');
+        var tick = el('input');
+        tick.type = 'checkbox';
+        tick.checked = shown.indexOf(n.key) >= 0;
+        tick.setAttribute('data-show', n.key);
+        tick.setAttribute('aria-label', 'Show ' + n.label + ' on Log and Summary');
+        tick.addEventListener('change', function () {
+          var next = shownNutrients().filter(function (k) { return k !== n.key; });
+          if (tick.checked) next.push(n.key);
+          shell.settings.set('shownNutrients', next);
+        });
+        tickBox.appendChild(tick);
         var b = el('button', 'goal-row');
         b.type = 'button';
-        b.setAttribute('data-nutrient', g.nutrient);
-        b.append(el('span', 'goal-row__name', label(g.nutrient)), el('span', 'goal-row__target muted', G.targetText(g)));
-        b.addEventListener('click', function () { openGoal(g); });
-        list.appendChild(b);
+        b.setAttribute('data-nutrient', n.key);
+        b.append(el('span', 'goal-row__name', n.label), el('span', 'goal-row__target muted', g ? G.targetText(g) : 'No goal'));
+        b.addEventListener('click', function () { openGoal(n.key, g); });
+        row.append(tickBox, b);
+        list.appendChild(row);
       });
 
       weekCard.textContent = '';
