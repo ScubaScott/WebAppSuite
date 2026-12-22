@@ -1,10 +1,11 @@
-// Plate nutrient view v0.6: the standard nutrient display with the portion converter.
+// Plate nutrient view v0.7: the standard nutrient display with the portion converter.
 // PlateNutrientView.create(container) returns { setFood(food), setValues(spec), getCurrent(), setShowMissing(bool) }.
 //   - setFood shows a looked-up food with the portion converter; setValues shows fixed numbers with no amount box or
 //     unit chips (a day's totals, a saved log entry); getCurrent reports the food, amount and unit the user chose
 //   - compact setValues (day and week totals): the nutrients in shown[] are on the card and the rest are under
 //     "See all nutrients"; a goal from goals[] is drawn into the calories figure, the macro tiles or its own row, in place
 //     of the Daily Value
+//   - a compact spec with onPick(nutrientKey) makes every nutrient row and tile tappable (the Log opens "which foods")
 //   - setImpact shows what a looked-up food would do to the goals, recomputed as the amount changes
 //   - header: name, brand, source
 //   - portion converter: amount box plus unit chips (the source's servings, then g, oz, lb, ml, fl oz, cup, tbsp, tsp)
@@ -16,7 +17,7 @@
 (function (root) {
   'use strict';
 
-  var VIEW_VERSION = '0.6';
+  var VIEW_VERSION = '0.7';
   var viewCount = 0;                                         // views created so far, for unique element ids
 
   var U = root.PlateUnits, N = root.PlateNutrients, F = root.PlateFood;
@@ -49,6 +50,7 @@
     var missing = (value === null || value === undefined);
     if (missing && !showMissing) return null;
     var row = el('div', 'nv-row' + (missing ? ' nv-row--missing' : ''));
+    row.setAttribute('data-nutrient', def.key);
     row.appendChild(el('span', 'nv-row__label', def.label));
     row.appendChild(el('span', 'nv-row__value', missing ? 'not provided' : (N.format(def.key, value) + ' ' + def.unit)));
     var pct = missing ? null : N.percentDv(def.key, value);
@@ -110,6 +112,7 @@
   /** One goal as its own row: "total / target" and the goal bar. */
   function goalRow(g) {
     var row = el('div', 'nv-goal nv-goal--' + g.status);
+    row.setAttribute('data-nutrient', g.nutrient);
     var top = el('div', 'nv-goal__top');
     top.appendChild(el('span', 'nv-goal__label', g.label));
     top.appendChild(el('span', 'nv-goal__value', g.valueText));
@@ -287,6 +290,7 @@
         goalFoot(calBox, calGoal, calGoal.weekText);
         facts.appendChild(calBox);
       } else {
+        cal.setAttribute('data-nutrient', 'calories');
         facts.appendChild(cal);
       }
       var split = macroBar(v);
@@ -297,8 +301,8 @@
         var g = shownGoal(k);
         var box = el('div', 'nv-macro nv-macro--' + k + (g ? ' nv-goal nv-goal--blend nv-goal--' + g.status : ''));
         var value = el('span', 'nv-macro__value', g ? g.totalText : (v[k] === null ? '–' : N.format(k, v[k]) + ' g'));
+        box.setAttribute('data-nutrient', k);
         if (g) {
-          box.setAttribute('data-nutrient', k);
           value.appendChild(el('span', 'nv-macro__target', ' / ' + g.targetText + ' g'));
         }
         box.appendChild(value);
@@ -331,6 +335,27 @@
         if (rows.length) section(def, rows);
       });
       if (compact) foldSections(goals.filter(function (g) { return !isShown(g.nutrient); }), rowFor);
+      if (compact && fixed.onPick) makePickable();
+    }
+
+    /** Makes each nutrient row and tile on the card a button that calls the spec's onPick with the nutrient key. */
+    function makePickable() {
+      var hint = el('p', 'nv-pick-hint muted small', 'Tap a nutrient to see which foods it came from.');
+      facts.appendChild(hint);
+      [facts, sectionBox].forEach(function (scope) {
+        Array.prototype.forEach.call(scope.querySelectorAll('[data-nutrient]'), function (node) {
+          if (node.parentNode.closest && node.parentNode.closest('[data-nutrient]')) return;   // the outer box already is the button
+          var key = node.getAttribute('data-nutrient');
+          node.classList.add('nv-pickable');
+          node.setAttribute('role', 'button');
+          node.tabIndex = 0;
+          node.setAttribute('aria-label', N.get(key).label + ': which foods');
+          node.addEventListener('click', function () { fixed.onPick(key); });
+          node.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fixed.onPick(key); }
+          });
+        });
+      });
     }
 
     /** Puts the sections, and hidden calorie or protein goals, into one "See all nutrients" block that starts closed. */

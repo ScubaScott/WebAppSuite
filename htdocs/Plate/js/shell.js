@@ -18,7 +18,7 @@
 // names the profile whose records are on this device; a different profile signing in is asked before the records are
 // removed.
 
-const SHELL_VERSION = '1.2';
+const SHELL_VERSION = '1.3';
 
 (function (root) {
   'use strict';

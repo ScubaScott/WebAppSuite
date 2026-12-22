@@ -344,7 +344,7 @@ Body- and diet-based goals (M5b), sharing or roll-up between profiles, different
 - **Saved numbers are reused.** A saved meal or recipe keeps each item's name, portion, source label, estimate flag, nutrients (already scaled) and barcode, and picking it logs at once with no lookups. This is an owner-approved exception to "a stored entry is never lookup data", for the user's own saved meals and recipes only; sources are still never mirrored. Editing a recipe or meal never changes a day already logged, because every log entry is its own snapshot.
 - **A saved meal logs as separate entries**, one per item, under the chosen day and meal. Each keeps its source and barcode, so Change amount and Copy to work on it as before.
 - **A recipe logs as one entry:** the recipe's name, the portion "N x serving", and the per-serving numbers times N. Its source label is `Recipe`. The entry keeps no recipe id; Change amount and Copy to find the recipe by name and say so when it no longer exists.
-- **A meal is built from a logged meal** (Log > Save as meal on a meal card that has entries; the name defaults to "Lunch, Dec 17"). **A recipe is built on the Recipes screen:** name, ingredients and "Makes N servings".
+- **A meal is built from a logged meal** (Log > a meal card's three-dot menu > Create meal, shown when the card has entries; the name defaults to "Lunch, Dec 17"). **A recipe is built on the Recipes screen:** name, ingredients and "Makes N servings".
 - **Serving size is a number of servings** (decimals allowed, more than 0 and at most 1000). There is no cooked-weight yield.
 
 ### 15.2 Screens
@@ -357,10 +357,10 @@ Body- and diet-based goals (M5b), sharing or roll-up between profiles, different
 Store `recipes` (already in the store, sync and server lists): `{ id, created_at, updated_at, deleted, kind 'meal'|'recipe', name, servings (recipes only, else null), items[] }`, 1 to 50 items, each `{ name, portion, source, estimate, nutrients, upc? }` (a log entry without id, day and meal). A recipe's per-serving numbers are the items' totals divided by `servings`; a nutrient no ingredient reports stays missing. The JSON export is `{ log, goals, recipes }`; the CSV is unchanged.
 
 ### 15.4 Files
-`js/recipe-core.js` (pure, tested: validation, per-serving numbers, a recipe as a Food, meal entries), `js/recipes.js` (the tab, editor and services `recipes.list`, `recipes.saveMeal`, `recipes.addIngredient`, `recipes.cancelIngredient`), `js/lookup.js` (recipe context, My meals, My recipes), `js/log.js` (Save as meal, service `log.addMany`), `js/log-core.js` (source `recipe`, `QUICK_LABELS`, export), `js/food.js` (a serving's estimate flag), `api/plate.php` v1.4 (`recipe` source and the `recipes` field checks).
+`js/recipe-core.js` (pure, tested: validation, per-serving numbers, a recipe as a Food, meal entries), `js/recipes.js` (the tab, editor and services `recipes.list`, `recipes.saveMeal`, `recipes.addIngredient`, `recipes.cancelIngredient`), `js/lookup.js` (recipe context, My meals, My recipes), `js/log.js` (meal menu, service `log.addMany`), `js/log-core.js` (source `recipe`, `QUICK_LABELS`, export), `js/food.js` (a serving's estimate flag), `api/plate.php` v1.4 (`recipe` source and the `recipes` field checks).
 
 ### 15.5 Acceptance (owner, live)
-1. Log three lunch items, Save as meal, then add the meal to another day from Lookup > My meals (unticking one item).
+1. Log three lunch items, use Create meal in the meal's three-dot menu, then add the meal to another day from Lookup > My meals (unticking one item).
 2. Build "Breakfast Burrito" (scan or search each ingredient, set the amounts, makes 1) and log it from My recipes.
 3. Build a 10-serving recipe and log 1 serving: the numbers are a tenth of the whole.
 4. Edit a recipe: earlier log entries do not change. Change amount on a logged recipe entry works.

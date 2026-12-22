@@ -1,7 +1,7 @@
 // Plate Recipes module v0.1: the user's saved recipes and saved meals.
 // A RECIPE is built here: a name, ingredients (each one looked up or scanned on the Lookup screen, or typed with Quick add)
 // and how many servings it makes; it is logged as one food (see js/recipe-core.js). A saved MEAL is made from a logged meal
-// (Log > Save as meal) and is listed here to rename or delete; it is added from Lookup > My meals.
+// (the Log's meal menu > Create meal) and is listed here to rename or delete; it is added from Lookup > My meals.
 // The unsaved recipe is kept as a draft in localStorage (plateRecipeDraft) so it survives the trips to Lookup and back.
 // Services offered through the shell: recipes.list (live records), recipes.saveMeal(entries, name), recipes.addIngredient(item)
 // and recipes.cancelIngredient() (the last two are called by Lookup while it is adding to a recipe).
@@ -116,7 +116,7 @@ const RECIPES_VERSION = '0.1';
 
       var mealCard = el('section', 'card');
       mealCard.appendChild(el('h2', null, 'Saved meals'));
-      if (!meals.length) mealCard.appendChild(el('p', 'muted', 'No saved meals yet. On the Log, use Save as meal on a meal you have logged, then add all of it again from Lookup with My meals.'));
+      if (!meals.length) mealCard.appendChild(el('p', 'muted', 'No saved meals yet. On the Log, open the three-dot menu on a meal you have logged and choose Create meal, then add all of it again from Lookup with My meals.'));
       meals.forEach(function (m) {
         var b = el('button', 'goal-row');
         b.type = 'button';

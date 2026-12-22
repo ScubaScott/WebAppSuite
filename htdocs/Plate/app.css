@@ -1,4 +1,4 @@
-/* Plate styles v1.5: themes driven by CSS custom properties, shared by every Plate page */
+/* Plate styles v1.6: themes driven by CSS custom properties, shared by every Plate page */
 :root {
   color-scheme: dark;
   --nav-bg: var(--hdr-bg);
@@ -401,7 +401,34 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .log-meal__head { display: flex; align-items: center; gap: 10px; }
 .log-meal__head h3 { margin: 0; flex: 1 1 auto; }
 .log-meal__kcal { font-size: 0.95rem; }
-.log-add { padding: 8px 16px; }
+.log-meal__head { position: relative; }
+.log-add, .log-more { min-width: 44px; min-height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.log-add { font-size: 1.6rem; font-weight: 600; line-height: 1; }
+.log-more { font-size: 1.4rem; line-height: 1; }
+.log-menu { position: absolute; top: 100%; right: 0; z-index: 20; min-width: 170px; margin-top: 4px; padding: 4px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-hi); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+.log-menu__item { display: block; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.log-menu__item:hover, .log-menu__item:focus-visible { background: var(--surface); }
+.log-menu__item:active { background: var(--border); }
+.log-menu__item--danger { color: var(--danger); }
+.log-graph { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 4px; }
+.log-graph__title { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.log-graph__title { list-style: none; }
+.log-graph__title::-webkit-details-marker { display: none; }
+.log-graph__title::after { content: '\203A'; margin-left: auto; padding: 0 6px; font-size: 1.4rem; color: var(--muted); transition: transform 0.15s; }
+.log-graph[open] > .log-graph__title::after { transform: rotate(90deg); }
+.log-graph__row { display: grid; grid-template-columns: 1fr auto auto; column-gap: 10px; align-items: baseline; width: 100%; min-height: 44px; padding: 8px 0; border: 0; border-top: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.log-graph__value { font-weight: 600; }
+.log-graph__share { min-width: 5.5em; text-align: right; font-size: 0.85rem; }
+.log-foods__goal { margin: 0 0 8px; font-size: 0.9rem; color: var(--ok); }
+.log-foods__goal--over { color: var(--danger); }
+.log-foods__goal--short, .log-foods__goal--under { color: var(--warn); }
+.log-entry.log-foods__item { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; }
+.log-foods__amount { display: flex; flex-direction: column; align-items: flex-end; }
+.log-foods__bar { grid-column: 1 / -1; }
+.nv-pickable { cursor: pointer; }
+.nv-row.nv-pickable { min-height: 44px; box-sizing: border-box; align-items: center; }
+.nv-pickable:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.nv-pick-hint { margin: 10px 0 0; }
 .log-entries { list-style: none; margin: 10px 0 0; padding: 0; }
 .log-entry {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px;
@@ -529,4 +556,3 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .rec-item__remove { flex: none; min-width: 44px; min-height: 44px; font-size: 1.3rem; }
 .rec-field { width: 100%; box-sizing: border-box; }
 .rec-numbers { margin-bottom: 14px; }
-.log-save-meal { margin-top: 10px; }

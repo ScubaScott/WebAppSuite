@@ -1,16 +1,19 @@
-// Plate Log module v0.7: the daily food log.
+// Plate Log module v0.8: the daily food log.
 // A day pager (swipe left or right, or use the arrows) shows one day at a time with all four meals and the day's totals in
 // the standard nutrient display; a date picker jumps to any day and Today comes back. Each meal has an Add button that opens
-// Lookup (camera scanner started) aimed at that day and meal. Entries are one static point-in-time record each (see
+// Lookup (camera scanner started) aimed at that day and meal; its three-dot menu has Copy to (the date and meal picker, then
+// copies of the entries), Create meal and Delete all, and a closed Nutrients graph shows the meal's share of the day for each
+// nutrient chosen on the Goals tab. Tapping a nutrient in the day totals or the graph lists the day's foods by that nutrient
+// (where a high sodium figure came from). Entries are one static point-in-time record each (see
 // js/log-core.js): there are no source ids and nothing stored here is ever used as lookup data. Tapping an entry opens its
 // detail with Move, Change amount (a new lookup that replaces it), Copy to (the same lookup repeated as a new entry) and Delete.
 // The module offers services through the shell: log.add (saves a looked-up item straight to the log), log.addMany (saves several
-// entries, used for a saved meal) and log.quick (the Quick add sheet). With the Recipes module on, a meal that has entries also
-// has Save as meal (service recipes.saveMeal). The selected day is kept in the address as #/log/YYYY-MM-DD.
+// entries, used for a saved meal) and log.quick (the Quick add sheet). With the Recipes module on, the meal menu also offers
+// Create meal (service recipes.saveMeal). The selected day is kept in the address as #/log/YYYY-MM-DD.
 // Needs js/units.js, nutrients.js, food.js, nutrient-view.js, log-core.js, store.js and shell.js.
 // All text is inserted with textContent.
 
-const LOG_VERSION = '0.7';
+const LOG_VERSION = '0.8';
 
 (function () {
   'use strict';
@@ -235,24 +238,39 @@ const LOG_VERSION = '0.7';
       if (entries.length || (goals.length && key === today())) {
         var view = PlateNutrientView.create(summary);
         view.setShowMissing(!!shell.settings.get('showMissing'));
-        view.setValues({ nutrients: C.totals(entries), compact: true, hideHead: true, goals: goals, shown: shell.settings.get('shownNutrients') });
+        view.setValues({
+          nutrients: C.totals(entries), compact: true, hideHead: true, goals: goals, shown: shell.settings.get('shownNutrients'),
+          onPick: function (nutrient) { openFoods(nutrient, key); }
+        });
       } else {
-        summary.appendChild(el('p', 'muted log-empty', 'Nothing logged yet. Use Add on a meal to start.'));
+        summary.appendChild(el('p', 'muted log-empty', 'Nothing logged yet. Use + on a meal to start.'));
       }
       panel.appendChild(summary);
 
       var groups = C.groupByMeal(entries);
+      var dayTotals = C.totals(entries);
+      var goalStatus = {};                // nutrient key -> goal status for this day, to colour a meal's bars
+      goals.forEach(function (g) { goalStatus[g.nutrient] = g.status; });
       C.MEALS.forEach(function (m) {
         var card = el('section', 'card log-meal');
         var top = el('div', 'log-meal__head');
         top.appendChild(el('h3', null, m.label));
         var sum = groups[m.id].reduce(function (s, e) { return typeof e.nutrients.calories === 'number' ? s + e.nutrients.calories : s; }, 0);
         if (groups[m.id].length) top.appendChild(el('span', 'log-meal__kcal muted', kcalText(sum)));
-        var add = el('button', 'btn log-add', 'Add');
+        var add = el('button', 'btn log-add', '+');
         add.type = 'button';
         add.setAttribute('aria-label', 'Add to ' + m.label + ', ' + label);
         add.addEventListener('click', function () { shell.go('lookup', { mode: 'add', date: key, meal: m.id, autoScan: true }); });
         top.appendChild(add);
+        if (groups[m.id].length) {
+          var more = el('button', 'btn log-more', '\u22EE');
+          more.type = 'button';
+          more.setAttribute('aria-label', m.label + ' options');
+          more.setAttribute('aria-haspopup', 'menu');
+          more.setAttribute('aria-expanded', 'false');
+          more.addEventListener('click', function () { toggleMenu(more, mealMenu(groups[m.id], m, key)); });
+          top.appendChild(more);
+        }
         card.appendChild(top);
         if (groups[m.id].length) {
           var list = el('ul', 'log-entries');
@@ -269,13 +287,7 @@ const LOG_VERSION = '0.7';
             list.appendChild(li);
           });
           card.appendChild(list);
-          var saveMeal = shell.service('recipes.saveMeal');
-          if (saveMeal) {
-            var saveBtn = el('button', 'btn log-save-meal', 'Save as meal');
-            saveBtn.type = 'button';
-            saveBtn.addEventListener('click', function () { saveAsMeal(saveMeal, groups[m.id], m.id, key); });
-            card.appendChild(saveBtn);
-          }
+          card.appendChild(mealGraph(groups[m.id], dayTotals, goalStatus, key, m.id));
         }
         panel.appendChild(card);
       });
@@ -283,6 +295,7 @@ const LOG_VERSION = '0.7';
 
     /** Redraws the three panels around the selected day, re-centers the strip and updates the toolbar. */
     function renderAll() {
+      closeMenu();
       panelDays = [C.shiftDay(day, -1), day, C.shiftDay(day, 1)];
       panels.forEach(function (p, i) { drawDay(p, panelDays[i]); });
       picker.value = day;
@@ -374,6 +387,183 @@ const LOG_VERSION = '0.7';
         }, 'btn--danger');
         action('Close', function () { close(); });
         body.appendChild(row);
+      });
+    }
+
+    // ---- Meal menu, graph and per-food breakdown ----
+    var openGraphs = {};                // "day|meal" -> true while that meal's Nutrients graph is open
+    var menu = null;                    // { node, anchor, off } while a meal menu is open
+
+    /** Closes the open meal menu, if any. */
+    function closeMenu() {
+      if (!menu) return;
+      menu.node.remove();
+      menu.anchor.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('click', menu.off, true);
+      document.removeEventListener('keydown', menu.off, true);
+      menu = null;
+    }
+
+    /** Opens the menu under a three-dot button (or closes it when that button's menu is already open). items: [{ label, run, danger }]. */
+    function toggleMenu(anchor, items) {
+      var same = menu && menu.anchor === anchor;
+      closeMenu();
+      if (same) return;
+      var node = el('div', 'log-menu');
+      node.setAttribute('role', 'menu');
+      items.forEach(function (item) {
+        var b = el('button', 'log-menu__item' + (item.danger ? ' log-menu__item--danger' : ''), item.label);
+        b.type = 'button';
+        b.setAttribute('role', 'menuitem');
+        b.addEventListener('click', function () { closeMenu(); item.run(); });
+        node.appendChild(b);
+      });
+      anchor.parentNode.appendChild(node);
+      anchor.setAttribute('aria-expanded', 'true');
+      // A tap outside the menu, or Escape, closes it
+      var off = function (e) {
+        if (e.type === 'keydown') { if (e.key === 'Escape') closeMenu(); return; }
+        if (!node.contains(e.target) && e.target !== anchor) closeMenu();
+      };
+      document.addEventListener('click', off, true);
+      document.addEventListener('keydown', off, true);
+      menu = { node: node, anchor: anchor, off: off };
+    }
+
+    /** The three-dot menu items for one meal. */
+    function mealMenu(entries, m, dayKey) {
+      var items = [{ label: 'Copy to…', run: function () { copyMeal(entries, m, dayKey); } }];
+      var saveMeal = shell.service('recipes.saveMeal');
+      if (saveMeal) items.push({ label: 'Create meal', run: function () { saveAsMeal(saveMeal, entries, m.id, dayKey); } });
+      items.push({ label: 'Delete all', danger: true, run: function () { deleteMeal(entries, m, dayKey); } });
+      return items;
+    }
+
+    /** A closed "Nutrients" block: for each nutrient ticked on the Goals tab, this meal's amount and its share of the day. */
+    function mealGraph(mealEntries, dayTotals, goalStatus, dayKey, mealId) {
+      var id = dayKey + '|' + mealId;
+      var box = el('details', 'log-graph');
+      box.open = !!openGraphs[id];
+      box.addEventListener('toggle', function () { openGraphs[id] = box.open; });
+      box.appendChild(el('summary', 'log-graph__title', 'Nutrients'));
+      var totals = C.totals(mealEntries);
+      var shown = shell.settings.get('shownNutrients') || N.DEFAULT_SHOWN;
+      var drawn = 0;
+      N.LIST.forEach(function (def) {
+        var v = totals[def.key];
+        if (shown.indexOf(def.key) < 0 || typeof v !== 'number') return;
+        var dayValue = dayTotals[def.key];
+        var share = (typeof dayValue === 'number' && dayValue > 0) ? Math.min(100, v / dayValue * 100) : 0;
+        var row = el('button', 'log-graph__row');
+        row.type = 'button';
+        row.setAttribute('aria-label', def.label + ' in this meal, tap to see which foods');
+        row.appendChild(el('span', 'log-graph__label', def.label));
+        row.appendChild(el('span', 'log-graph__value', N.format(def.key, v) + ' ' + def.unit));
+        row.appendChild(el('span', 'log-graph__share muted', Math.round(share) + '% of day'));
+        var bar = el('span', 'nv-bar log-graph__bar' + (goalStatus[def.key] === 'over' ? ' nv-bar--over' : ''));
+        var fill = el('span', 'nv-bar__fill');
+        fill.style.setProperty('--w', share + '%');
+        bar.appendChild(fill);
+        row.appendChild(bar);
+        row.addEventListener('click', function () { openFoods(def.key, dayKey); });
+        box.appendChild(row);
+        drawn++;
+      });
+      if (!drawn) box.appendChild(el('p', 'muted small', 'None of the chosen nutrients were provided for these foods.'));
+      return box;
+    }
+
+    /** Lists the day's foods from the most to the least of one nutrient, with each one's share of the day's total. */
+    function openFoods(nutrient, dayKey) {
+      var def = N.get(nutrient);
+      var entries = C.entriesForDay(all, dayKey);
+      var total = C.totals(entries)[nutrient];
+      var rows = entries.filter(function (e) { return typeof e.nutrients[nutrient] === 'number'; })
+        .sort(function (a, b) { return b.nutrients[nutrient] - a.nutrients[nutrient]; });
+      var goal = progress ? progress.forDay(dayKey).filter(function (g) { return g.nutrient === nutrient; })[0] : null;
+      PlateSheet.open(def.label + ' by food', function (body, close) {
+        body.appendChild(el('p', 'muted', C.dayLabel(dayKey, today()) + ': ' + (typeof total === 'number' ? N.format(nutrient, total) + ' ' + def.unit : 'not provided') + ' in all'));
+        if (goal) body.appendChild(el('p', 'log-foods__goal log-foods__goal--' + goal.status, goal.valueText + '. ' + goal.note));
+        if (!rows.length) {
+          body.appendChild(el('p', 'muted', 'None of the foods logged this day gave a ' + def.label.toLowerCase() + ' amount.'));
+        } else {
+          var list = el('ul', 'log-entries log-foods');
+          rows.forEach(function (e) {
+            var v = e.nutrients[nutrient];
+            var share = total > 0 ? v / total * 100 : 0;
+            var btn = el('button', 'log-entry log-foods__item');
+            btn.type = 'button';
+            var text = el('span', 'log-entry__text');
+            text.appendChild(el('span', 'log-entry__name', e.name));
+            text.appendChild(el('span', 'log-entry__meta muted', C.mealLabel(e.meal) + ' · ' + e.portion));
+            var right = el('span', 'log-foods__amount');
+            right.appendChild(el('span', 'log-entry__kcal', N.format(nutrient, v) + ' ' + def.unit));
+            right.appendChild(el('span', 'log-entry__meta muted', Math.round(share) + '%'));
+            btn.append(text, right);
+            var bar = el('span', 'nv-bar log-foods__bar');
+            var fill = el('span', 'nv-bar__fill');
+            fill.style.setProperty('--w', Math.min(100, share) + '%');
+            bar.appendChild(fill);
+            btn.appendChild(bar);
+            btn.addEventListener('click', function () { close(); openEntry(e); });
+            var li = el('li');
+            li.appendChild(btn);
+            list.appendChild(li);
+          });
+          body.appendChild(list);
+        }
+        var skipped = entries.length - rows.length;
+        if (rows.length && skipped) body.appendChild(el('p', 'muted small', skipped + (skipped === 1 ? ' food' : ' foods') + ' did not give this amount and ' + (skipped === 1 ? 'is' : 'are') + ' not counted.'));
+        var actions = el('div', 'log-sheet__actions');
+        var done = el('button', 'btn', 'Close');
+        done.type = 'button';
+        done.addEventListener('click', function () { close(); });
+        actions.appendChild(done);
+        body.appendChild(actions);
+      });
+    }
+
+    /** Copy to: the date and meal picker, then new entries (fresh ids) in the chosen meal; opens that day. */
+    function copyMeal(entries, m, dayKey) {
+      PlateSheet.open('Copy ' + m.label.toLowerCase() + ' to', function (body, close) {
+        body.appendChild(el('p', 'muted', entries.length + (entries.length === 1 ? ' item' : ' items') + ' from ' + m.label + ', ' + C.dayLabel(dayKey, today())));
+        var where = mealAndDay(m.id, dayKey, 'logCopy');
+        body.appendChild(where.node);
+        var message = el('p', 'form-message form-message--error');
+        message.hidden = true;
+        var row = el('div', 'log-sheet__actions');
+        var save = el('button', 'btn btn--primary', 'Copy');
+        save.type = 'button';
+        var cancel = el('button', 'btn', 'Cancel');
+        cancel.type = 'button';
+        row.append(save, cancel);
+        body.append(message, row);
+        cancel.addEventListener('click', function () { close(); });
+        save.addEventListener('click', function () {
+          if (!C.isDayKey(where.getDay())) { message.textContent = 'Choose a valid day.'; message.hidden = false; return; }
+          var base = Date.now();
+          var copies = entries.map(function (e, i) {
+            var stamp = new Date(base + i).toISOString();        // one millisecond apart keeps the order
+            return Object.assign({}, e, { id: PlateStore.uuid(), date: where.getDay(), meal: where.getMeal(), created_at: stamp, updated_at: stamp, deleted: false });
+          });
+          save.disabled = true;
+          close();
+          addManyService(copies);
+        });
+      });
+    }
+
+    /** Removes every entry of a meal after a confirmation. */
+    function deleteMeal(entries, m, dayKey) {
+      var where = m.label + ', ' + C.dayLabel(dayKey, today());
+      SuiteDialog.confirm(entries.length + (entries.length === 1 ? ' item is' : ' items are') + ' removed from ' + where + '.', {
+        title: 'Delete all of ' + m.label.toLowerCase() + '?', confirmLabel: 'Delete all', danger: true, defaultCancel: true
+      }).then(function (ok) {
+        if (!ok) return;
+        var now = PlateStore.nowIso();
+        entries.reduce(function (p, e) {
+          return p.then(function () { return PlateStore.put('log_entries', Object.assign({}, e, { deleted: true, updated_at: now })); });
+        }, Promise.resolve()).then(load).then(renderAll);
       });
     }
 
