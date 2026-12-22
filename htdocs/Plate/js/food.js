@@ -1,4 +1,4 @@
-// Plate food v0.1: pure functions, no DOM and no network.
+// Plate food v0.2: pure functions, no DOM and no network.
 // Maps each source's answer (api/lookup.php source entries, api/restaurant.php item detail) to ONE Food shape and
 // converts any amount in any unit to nutrients (the portion converter).
 //
@@ -15,7 +15,7 @@
 (function (root) {
   'use strict';
 
-  var FOOD_VERSION = '0.1';
+  var FOOD_VERSION = '0.2';
 
   var node = typeof module !== 'undefined' && module.exports;
   var U = node ? require('./units.js') : root.PlateUnits;
@@ -220,7 +220,7 @@
       if (!nutrients) return fail('The source gives no nutrition for that serving.');
       var sBase = s.baseAmount ? { kind: s.baseKind, amount: s.baseAmount * qty } : null;
       return {
-        ok: true, base: sBase, nutrients: nutrients, estimate: false,
+        ok: true, base: sBase, nutrients: nutrients, estimate: !!s.estimate,
         how: U.formatNumber(qty) + ' x ' + s.label + (sBase ? ' = ' + U.formatNumber(sBase.amount) + ' ' + sBase.kind : '')
       };
     }

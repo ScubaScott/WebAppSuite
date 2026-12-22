@@ -6,7 +6,7 @@
 // USDA or fatsecret is never stored here, and no API key passes through this endpoint.
 
 // API endpoint version identifier
-$API_VERSION = '1.3';
+$API_VERSION = '1.4';
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
@@ -27,7 +27,9 @@ const PLATE_MAX_RECORD_BYTES = 65536;     // 64 KB per record (recipes carry ing
 const PLATE_MAX_PUSH_RECORDS = 200;       // records per push request
 const PLATE_PULL_PAGE = 500;              // records per pull page
 const PLATE_MEALS = ['breakfast', 'lunch', 'dinner', 'snack'];
-const PLATE_LOG_SOURCES = ['off', 'usda', 'fatsecret', 'manual'];
+const PLATE_LOG_SOURCES = ['off', 'usda', 'fatsecret', 'manual', 'recipe'];
+const PLATE_RECIPE_ITEMS_MAX = 50;
+const PLATE_RECIPE_SERVINGS_MAX = 1000;
 const PLATE_LOG_NAME_MAX = 120;
 const PLATE_LOG_PORTION_MAX = 200;
 const PLATE_LOG_MAX_NUTRIENTS = 80;
@@ -75,6 +77,11 @@ function plateValidateLogEntry($record) {
     if (!isset($record['meal']) || !is_string($record['meal']) || !in_array($record['meal'], PLATE_MEALS, true)) {
         return 'Invalid meal.';
     }
+    return plateValidateFoodFields($record);
+}
+
+// Checks what a log entry and a saved meal or recipe item share: source, name, portion, estimate, barcode, nutrients
+function plateValidateFoodFields($record) {
     if (!isset($record['source']) || !is_string($record['source']) || !in_array($record['source'], PLATE_LOG_SOURCES, true)) {
         return 'Invalid source.';
     }
@@ -105,6 +112,40 @@ function plateValidateLogEntry($record) {
         if (is_float($value) && !is_finite($value)) {
             return 'Invalid nutrient value.';
         }
+    }
+    return null;
+}
+
+// Field checks for a live saved meal or recipe; returns an error message, or null
+function plateValidateRecipe($record) {
+    if (!isset($record['kind']) || !in_array($record['kind'], ['meal', 'recipe'], true)) {
+        return 'Invalid recipe type.';
+    }
+    if (!isset($record['name']) || !is_string($record['name']) || trim($record['name']) === ''
+        || plateTextLength($record['name']) > PLATE_LOG_NAME_MAX) {
+        return 'Invalid name.';
+    }
+    if (!isset($record['items']) || !is_array($record['items']) || count($record['items']) < 1
+        || count($record['items']) > PLATE_RECIPE_ITEMS_MAX || array_keys($record['items']) !== range(0, count($record['items']) - 1)) {
+        return 'Invalid items.';
+    }
+    foreach ($record['items'] as $item) {
+        if (!is_array($item)) {
+            return 'Invalid item.';
+        }
+        $problem = plateValidateFoodFields($item);
+        if ($problem !== null) {
+            return $problem;
+        }
+    }
+    $servings = isset($record['servings']) ? $record['servings'] : null;
+    if ($record['kind'] === 'recipe') {
+        if (!(is_int($servings) || is_float($servings)) || !is_finite((float) $servings)
+            || $servings <= 0 || $servings > PLATE_RECIPE_SERVINGS_MAX) {
+            return 'Invalid servings.';
+        }
+    } elseif ($servings !== null) {
+        return 'A meal has no servings.';
     }
     return null;
 }
@@ -173,6 +214,9 @@ function plateValidateRecord($store, $record) {
     }
     if ($store === 'goals' && !$record['deleted']) {
         return plateValidateGoal($record);
+    }
+    if ($store === 'recipes' && !$record['deleted']) {
+        return plateValidateRecipe($record);
     }
     return null;
 }

@@ -1,4 +1,4 @@
-// Plate Lookup module v0.8: one search box for barcodes and food or menu-item names, plus the camera scanner.
+// Plate Lookup module v0.9: one search box for barcodes and food or menu-item names, plus the camera scanner.
 // A barcode (8 to 14 digits) goes to api/lookup.php (Open Food Facts and USDA); any other text goes to
 // api/restaurant.php (fatsecret menu items, fuzzy matched). Every result is shown in the standard nutrient view
 // (js/nutrient-view.js) with the portion converter. Registers itself with PlateShell as the "Lookup" module.
@@ -7,9 +7,11 @@
 // the Log module can preset them), a shown item has an Add button inside the amount box that saves it straight to the log
 // (service log.add, no dialog), and a "Quick add" button sits under the search box (service log.quick). The Log module can
 // also open Lookup with a context: add to a day and meal (the camera starts), replace an entry (its name is searched), or
-// just search a name again. All API text is inserted with textContent, because Open Food Facts text is written by the public.
+// just search a name again. With the Recipes module on, "My meals" (adds a saved meal's items to the target day and meal) and
+// "My recipes" (shows a saved recipe as one food to log by servings) sit under Quick add, and the Recipes editor can open
+// Lookup to add an ingredient (the Add button then reads "Add to recipe"). All API text is inserted with textContent, because Open Food Facts text is written by the public.
 
-const LOOKUP_VERSION = '0.8';
+const LOOKUP_VERSION = '0.9';
 
 (function () {
   'use strict';
@@ -88,7 +90,15 @@ const LOOKUP_VERSION = '0.8';
     var quickBtn = el('button', 'btn btn--block', 'Quick add (type the numbers yourself)');
     quickBtn.type = 'button';
     quickBtn.hidden = true;
-    searchCard.append(form, scanBtn, scanBox, scanMessage, quickBtn);
+    // Saved meals and recipes (shown only when the Recipes module is on and has some)
+    var savedRow = el('div', 'btn-row');
+    savedRow.hidden = true;
+    var myMealsBtn = el('button', 'btn', 'My meals');
+    myMealsBtn.type = 'button';
+    var myRecipesBtn = el('button', 'btn', 'My recipes');
+    myRecipesBtn.type = 'button';
+    savedRow.append(myMealsBtn, myRecipesBtn);
+    searchCard.append(form, scanBtn, scanBox, scanMessage, quickBtn, savedRow);
 
     // Target row: the day and meal an added item is logged under (shown when the Log module is on)
     var target = el('section', 'log-target');
@@ -167,7 +177,9 @@ const LOOKUP_VERSION = '0.8';
 
     // ---- Log hand-off ----
     var currentUpc = null;                // barcode of the item now shown (barcode sources only), kept on the saved entry
-    var logContext = null;                // { mode: 'add' | 'replace', date, meal, entryId, createdAt, name } from the Log module
+    var logContext = null;                // { mode: 'add' | 'replace' | 'recipe', date, meal, entryId, createdAt, name } from the Log or Recipes module
+    var savedMeals = [], savedRecipes = [];   // the user's saved records, for the two buttons under Quick add
+    var savedRequest = 0;                 // only the latest request is applied
 
     /** Saves the item and amount now shown under the target day and meal; the Log module opens on that day. */
     function addCurrentToLog() {
@@ -181,13 +193,26 @@ const LOOKUP_VERSION = '0.8';
       });
     }
 
+    /** Hands the item and amount now shown to the recipe being built; the Recipes editor opens again with it added. */
+    function addCurrentToRecipe() {
+      var add = shell.service('recipes.addIngredient');
+      var cur = view.getCurrent();
+      if (!add || !cur) return;
+      if (!cur.resolved.ok) { SuiteDialog.alert(cur.resolved.reason || 'Choose an amount first.', { title: 'Cannot add yet' }); return; }
+      // An entry is built only to shape the item; its id, day and meal are not kept
+      var built = PlateLogCore.buildEntry(cur.food, cur.resolved, { id: 'ingredient', now: PlateStore.nowIso(), date: PlateLogCore.dayKey(new Date()), meal: 'lunch', upc: currentUpc });
+      if (!built.ok) { SuiteDialog.alert(built.error, { title: 'Cannot add yet' }); return; }
+      add(PlateRecipeCore.itemFromEntry(built.entry)).then(function (done) { if (done) setLogContext(null); });
+    }
+
     /** Shows what the item on screen would do to the goals on the target day (nothing while Goals or Log is off). */
     var impactRequest = 0;                 // only the latest request is applied
     function refreshImpact() {
       var request = ++impactRequest;
       var prepare = shell.service('goals.prepare');
       var day = targetDate.value;
-      if (!prepare || !shell.service('log.add') || !PlateLogCore.isDayKey(day)) { view.setImpact(null); return; }
+      var forRecipe = !!logContext && logContext.mode === 'recipe';
+      if (forRecipe || !prepare || !shell.service('log.add') || !PlateLogCore.isDayKey(day)) { view.setImpact(null); return; }
       var replaced = logContext && logContext.mode === 'replace' ? logContext.entryId : null;
       prepare().then(function (progress) {
         if (request === impactRequest) view.setImpact(function (nutrients) { return progress.impact(day, replaced, nutrients); });
@@ -201,21 +226,152 @@ const LOOKUP_VERSION = '0.8';
       targetMeal.value = meal || PlateLogCore.mealForHour(now.getHours());
     }
 
-    /** Shows or hides the target row, the change note, Quick add and the Add button to match the Log state. */
+    /** Shows or hides the target row, the change note, Quick add, the saved-food buttons and the Add button to match the state. */
     function setLogContext(ctx) {
       logContext = ctx;
       var quick = shell.service('log.quick');
       var replacing = !!ctx && ctx.mode === 'replace';
-      target.hidden = !shell.service('log.add');
-      changeNote.hidden = !replacing;
+      var forRecipe = !!ctx && ctx.mode === 'recipe' && !!shell.service('recipes.addIngredient');
+      target.hidden = !(forRecipe || shell.service('log.add'));
+      targetRow.hidden = forRecipe;                        // adding to a recipe has no day or meal
+      changeNote.hidden = !(replacing || forRecipe);
       if (replacing) changeText.textContent = 'Changing: ' + ctx.name;
-      quickBtn.hidden = !quick || replacing;
-      view.setAction(shell.service('log.add') ? (replacing ? 'Save change' : 'Add') : null, addCurrentToLog);
+      if (forRecipe) changeText.textContent = 'Adding to recipe: ' + ctx.name;
+      quickBtn.hidden = !quick || replacing || forRecipe;
+      if (forRecipe) view.setAction('Add to recipe', addCurrentToRecipe);
+      else view.setAction(shell.service('log.add') ? (replacing ? 'Save change' : 'Add') : null, addCurrentToLog);
+      refreshSaved();
       refreshImpact();
     }
 
+    /** Loads the saved meals and recipes and shows the buttons for the kinds that exist. */
+    function refreshSaved() {
+      var list = shell.service('recipes.list');
+      var busy = !!logContext && (logContext.mode === 'replace' || logContext.mode === 'recipe');
+      if (!list || busy || !shell.service('log.add')) { savedRow.hidden = true; return; }
+      var request = ++savedRequest;
+      list().then(function (records) {
+        if (request !== savedRequest) return;
+        savedMeals = PlateRecipeCore.listKind(records, 'meal');
+        savedRecipes = PlateRecipeCore.listKind(records, 'recipe');
+        myMealsBtn.hidden = !savedMeals.length || !shell.service('log.addMany');
+        myRecipesBtn.hidden = !savedRecipes.length;
+        savedRow.hidden = myMealsBtn.hidden && myRecipesBtn.hidden;
+      });
+    }
+
+    /** Shows a saved recipe as one food (amount in servings) so it is added like any other item. */
+    function showRecipe(record) {
+      currentUpc = null;
+      sourceRow.hidden = true;
+      resultsBox.hidden = true;
+      showMessage('');
+      showFood(PlateRecipeCore.toFood(record), false);
+    }
+
+    /** Finds a saved recipe by name (for Change amount and Copy to on a logged recipe) and shows it. */
+    function openRecipeByName(name) {
+      var list = shell.service('recipes.list');
+      if (!list) { showMessage('Turn on the Recipes module to use "' + name + '".', 'error'); return; }
+      list().then(function (records) {
+        var wanted = String(name || '').trim().toLowerCase();
+        var found = PlateRecipeCore.listKind(records, 'recipe').filter(function (r) { return r.name.trim().toLowerCase() === wanted; })[0];
+        if (found) showRecipe(found);
+        else showMessage('The recipe "' + name + '" no longer exists, so there is nothing to look up. Delete the entry or edit its numbers by hand with Quick add.', 'error');
+      });
+    }
+
+    /** The sheet that lists the saved recipes; choosing one shows it. */
+    function pickRecipe() {
+      PlateSheet.open('My recipes', function (body, close) {
+        var list = el('ul', 'item-list');
+        savedRecipes.forEach(function (r) {
+          var li = el('li');
+          var btn = el('button', 'item-btn');
+          btn.type = 'button';
+          btn.setAttribute('data-recipe', r.name);
+          btn.appendChild(el('span', 'item-btn__name', r.name));
+          var kcal = PlateRecipeCore.perServing(r).calories;
+          btn.appendChild(el('span', 'item-btn__meta', (typeof kcal === 'number' ? Math.round(kcal) + ' kcal' : '– kcal') + ' per serving · makes ' + r.servings));
+          btn.addEventListener('click', function () { close(); showRecipe(r); });
+          li.appendChild(btn);
+          list.appendChild(li);
+        });
+        var cancel = el('button', 'btn btn--block', 'Cancel');
+        cancel.type = 'button';
+        cancel.addEventListener('click', function () { close(); });
+        body.append(list, cancel);
+      });
+    }
+
+    /** The sheet that lists the saved meals; choosing one lists its items to tick, then adds them to the target day and meal. */
+    function pickMeal() {
+      PlateSheet.open('My meals', function (body, close) {
+        function cancelButton() {
+          var cancel = el('button', 'btn btn--block', 'Cancel');
+          cancel.type = 'button';
+          cancel.addEventListener('click', function () { close(); });
+          return cancel;
+        }
+        function listStep() {
+          var list = el('ul', 'item-list');
+          savedMeals.forEach(function (m) {
+            var li = el('li');
+            var btn = el('button', 'item-btn');
+            btn.type = 'button';
+            btn.setAttribute('data-meal', m.name);
+            btn.appendChild(el('span', 'item-btn__name', m.name));
+            btn.appendChild(el('span', 'item-btn__meta', m.items.length + (m.items.length === 1 ? ' item' : ' items') + ' · ' + Math.round(PlateRecipeCore.totals(m.items).calories || 0) + ' kcal'));
+            btn.addEventListener('click', function () { itemsStep(m); });
+            li.appendChild(btn);
+            list.appendChild(li);
+          });
+          body.append(list, cancelButton());
+        }
+        function itemsStep(meal) {
+          body.textContent = '';
+          body.appendChild(el('h2', 'log-sheet__title', meal.name));
+          body.appendChild(el('p', 'muted', 'Adds to ' + PlateLogCore.dayLabel(targetDate.value, PlateLogCore.dayKey(new Date())) + ', ' + PlateLogCore.mealLabel(targetMeal.value) + '. Untick what you skipped.'));
+          var ticks = [];
+          meal.items.forEach(function (item, i) {
+            var row = el('label', 'check-row');
+            var box = el('input');
+            box.type = 'checkbox';
+            box.checked = true;
+            box.addEventListener('change', update);
+            ticks.push(box);
+            var text = el('span', 'log-entry__text');
+            text.append(el('span', 'log-entry__name', item.name), el('span', 'log-entry__meta muted', item.portion));
+            row.append(box, text);
+            body.appendChild(row);
+          });
+          var add = el('button', 'btn btn--primary btn--block');
+          add.type = 'button';
+          function picked() { var keep = []; ticks.forEach(function (t, i) { if (t.checked) keep.push(i); }); return keep; }
+          function update() {
+            var n = picked().length;
+            add.textContent = n ? 'Add ' + n + (n === 1 ? ' item' : ' items') : 'Nothing ticked';
+            add.disabled = !n;
+          }
+          update();
+          add.addEventListener('click', function () {
+            if (!PlateLogCore.isDayKey(targetDate.value)) { SuiteDialog.alert('Choose a valid day at the top of the screen.', { title: 'Cannot add yet' }); return; }
+            var addMany = shell.service('log.addMany');
+            if (!addMany) return;
+            var entries = PlateRecipeCore.mealEntries(meal, picked(), { now: PlateStore.nowIso(), date: targetDate.value, meal: targetMeal.value, newId: PlateStore.uuid });
+            add.disabled = true;
+            addMany(entries).then(function (done) { if (done) close(); else update(); });
+          });
+          body.append(add, cancelButton());
+        }
+        listStep();
+      });
+    }
+    myRecipesBtn.addEventListener('click', pickRecipe);
+    myMealsBtn.addEventListener('click', pickMeal);
+
     targetDate.addEventListener('change', refreshImpact);
-    shell.onDataChanged(function () { if (!container.hidden) refreshImpact(); });
+    shell.onDataChanged(function () { if (!container.hidden) { refreshImpact(); refreshSaved(); } });
     quickBtn.addEventListener('click', function () {
       var q = shell.service('log.quick');
       if (q) q({ context: { date: targetDate.value, meal: targetMeal.value } });
@@ -224,6 +380,11 @@ const LOOKUP_VERSION = '0.8';
       var back = logContext;
       setLogContext(null);
       clearOutput();
+      if (back && back.mode === 'recipe') {
+        var cancelIngredient = shell.service('recipes.cancelIngredient');
+        if (cancelIngredient) cancelIngredient();
+        return;
+      }
       if (back) shell.go('log', null, back.date);
     });
 
@@ -431,10 +592,14 @@ const LOOKUP_VERSION = '0.8';
       var scanAgain = !!ctx && !ctx.upc && (ctx.source === 'off' || ctx.source === 'usda');
       var byUpc = !!ctx && !!ctx.upc && (ctx.source === 'off' || ctx.source === 'usda');   // the saved barcode repeats the lookup
       setTarget(ctx && ctx.date, ctx && ctx.meal);      // no context: today and the meal for the time of day
+      var isRecipe = !!ctx && ctx.source === 'recipe';   // a logged recipe is looked up again from the saved recipe, by name
       if (ctx && ctx.mode === 'again') {
         setLogContext(null);
         clearOutput();
-        if (byUpc) {
+        if (isRecipe) {
+          input.value = '';
+          openRecipeByName(ctx.query);
+        } else if (byUpc) {
           input.value = ctx.upc;
           startBarcode(ctx.upc, '');
         } else if (scanAgain) {
@@ -451,7 +616,10 @@ const LOOKUP_VERSION = '0.8';
       if (!ctx) return;
       clearOutput();
       showMessage('');
-      if (ctx.mode === 'replace' && byUpc) {
+      if (ctx.mode === 'replace' && isRecipe) {
+        input.value = '';
+        openRecipeByName(ctx.name);
+      } else if (ctx.mode === 'replace' && byUpc) {
         input.value = ctx.upc;
         startBarcode(ctx.upc, '');
       } else if (ctx.mode === 'replace' && scanAgain) {

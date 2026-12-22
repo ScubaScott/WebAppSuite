@@ -4,7 +4,7 @@
 // the InfinityFree security-challenge page (it contains "aes.js") or HTML delivered in place of a
 // script, stylesheet, wasm or JSON file.
 
-const SW_VERSION = '1.9';
+const SW_VERSION = '2.1';
 const CACHE_NAME = `plate-shell-v${SW_VERSION}`;
 
 // Static shell pre-cached on install. Paths are relative to this file's folder.
@@ -17,6 +17,7 @@ const APP_SHELL = [
   './restaurant.html',
   './app.css',
   './js/pwa.js',
+  './js/theme.js',
   './js/upc.js',
   './js/scanner.js',
   './vendor/barcode-detector-ponyfill.iife.js',
@@ -25,6 +26,7 @@ const APP_SHELL = [
   './js/food.js',
   './js/nutrient-view.js',
   './js/log-core.js',
+  './js/recipe-core.js',
   './js/goal-core.js',
   './js/sheet.js',
   './js/store.js',
@@ -34,6 +36,7 @@ const APP_SHELL = [
   './js/log.js',
   './js/summary.js',
   './js/goals.js',
+  './js/recipes.js',
   './js/api.js',
   './js/app.js',
   './js/diag.js',

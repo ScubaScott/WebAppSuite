@@ -1,4 +1,4 @@
-// Plate log core v0.2: pure functions, no DOM, no storage and no network.
+// Plate log core v0.3: pure functions, no DOM, no storage and no network.
 // A log entry is one static point-in-time record: the name, what was eaten and the nutrient numbers already scaled to the
 // portion eaten, plus a short source label. It never holds a source id, per-100 data, servings or a fetch time, and it is
 // never used as lookup data. This file builds entries from a lookup result or a Quick add form, validates them, adds up a
@@ -9,7 +9,7 @@
 (function (root) {
   'use strict';
 
-  var LOG_CORE_VERSION = '0.2';
+  var LOG_CORE_VERSION = '0.3';
 
   var node = typeof module !== 'undefined' && module.exports;
   var N = node ? require('./nutrients.js') : root.PlateNutrients;
@@ -21,9 +21,13 @@
     { id: 'snack', label: 'Snack' }
   ];
   // Short attribution labels kept on an entry in place of any source id
-  var SOURCES = { off: 'Open Food Facts', usda: 'USDA', fatsecret: 'fatsecret', manual: 'Manual' };
+  var SOURCES = { off: 'Open Food Facts', usda: 'USDA', fatsecret: 'fatsecret', manual: 'Manual', recipe: 'Recipe' };
   // Quick add fields in display order (all canonical nutrient keys)
   var QUICK_FIELDS = ['calories', 'protein', 'carbs_total', 'fat', 'saturated_fat', 'sugars', 'fiber', 'sodium'];
+  var QUICK_LABELS = {
+    calories: 'Calories (kcal)', protein: 'Protein (g)', carbs_total: 'Total carbohydrate (g)', fat: 'Total fat (g)',
+    saturated_fat: 'Saturated fat (g)', sugars: 'Total sugars (g)', fiber: 'Fiber (g)', sodium: 'Sodium (mg)'
+  };
   var NAME_MAX = 120;
   var PORTION_MAX = 200;
 
@@ -259,7 +263,7 @@
   }
 
   /** JSON text: the live entries without internal ids, nutrients the entry does not have left out. */
-  function toJson(entries, goals) {
+  function toJson(entries, goals, recipes) {
     var list = exportOrder(entries).map(function (e) {
       var nutrients = {};
       N.LIST.forEach(function (n) { if (e.nutrients && isNum(e.nutrients[n.key])) nutrients[n.key] = e.nutrients[n.key]; });
@@ -267,15 +271,29 @@
       if (e.upc) out.upc = e.upc;
       return out;
     });
-    if (!goals) return JSON.stringify(list, null, 2) + '\n';
-    var targets = goals.filter(function (g) { return !g.deleted; }).map(function (g) {
+    if (!goals && !recipes) return JSON.stringify(list, null, 2) + '\n';
+    var targets = (goals || []).filter(function (g) { return !g.deleted; }).map(function (g) {
       return { nutrient: g.nutrient, type: g.kind, min: g.min, max: g.max, from: g.active_from, to: g.active_to || null };
     });
-    return JSON.stringify({ log: list, goals: targets }, null, 2) + '\n';
+    var out = { log: list, goals: targets };
+    // Saved meals and recipes: each item with the numbers it was saved with
+    if (recipes) {
+      out.recipes = recipes.filter(function (r) { return !r.deleted; }).map(function (r) {
+        return {
+          name: r.name, kind: r.kind, servings: r.servings === undefined ? null : r.servings,
+          items: (r.items || []).map(function (i) {
+            var nutrients = {};
+            N.LIST.forEach(function (n) { if (i.nutrients && isNum(i.nutrients[n.key])) nutrients[n.key] = i.nutrients[n.key]; });
+            return { name: i.name, portion: i.portion, source: SOURCES[i.source] || i.source, estimate: !!i.estimate, nutrients: nutrients };
+          })
+        };
+      });
+    }
+    return JSON.stringify(out, null, 2) + '\n';
   }
 
   var api = {
-    MEALS: MEALS, SOURCES: SOURCES, QUICK_FIELDS: QUICK_FIELDS, NAME_MAX: NAME_MAX,
+    MEALS: MEALS, SOURCES: SOURCES, QUICK_FIELDS: QUICK_FIELDS, QUICK_LABELS: QUICK_LABELS, NAME_MAX: NAME_MAX,
     isDayKey: isDayKey, dayKey: dayKey, shiftDay: shiftDay, dayLabel: dayLabel, mealForHour: mealForHour, mealLabel: mealLabel,
     weekStartKey: weekStartKey, dailyAverage: dailyAverage, displayName: displayName, buildEntry: buildEntry, quickEntry: quickEntry, totals: totals,
     entriesForDay: entriesForDay, groupByMeal: groupByMeal, toCsv: toCsv, toJson: toJson, version: LOG_CORE_VERSION

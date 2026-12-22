@@ -1,4 +1,4 @@
-// Plate shell v1.0: hash router, bottom navigation, Settings, the module registry and account sync wiring.
+// Plate shell v1.2: hash router, bottom navigation, Settings, the module registry and account sync wiring.
 // A module is { id, label, reachable, defaultOn, about, services, render(container, shell) }; it registers itself with
 // PlateShell.register() and gets one persistent container, so its state survives switching to Settings and back.
 // render() may return { onShow(context, info) }, called every time the module's route is shown (context is the one-shot
@@ -18,7 +18,7 @@
 // names the profile whose records are on this device; a different profile signing in is asked before the records are
 // removed.
 
-const SHELL_VERSION = '1.0';
+const SHELL_VERSION = '1.2';
 
 (function (root) {
   'use strict';
@@ -422,14 +422,15 @@ const SHELL_VERSION = '1.0';
   async function exportLog(kind) {
     var entries = await PlateStore.getAll('log_entries');
     var goals = await PlateStore.getAll('goals');
+    var recipes = await PlateStore.getAll('recipes');
     var live = function (r) { return !r.deleted; };
-    // The CSV holds log entries only; the JSON also holds the goals
-    if (!entries.some(live) && !(kind !== 'csv' && goals.some(live))) {
+    // The CSV holds log entries only; the JSON also holds the goals, saved meals and recipes
+    if (!entries.some(live) && !(kind !== 'csv' && (goals.some(live) || recipes.some(live)))) {
       if (dialogs()) await dialogs().alert('There are no log entries to export yet.', { title: 'Nothing to export' });
       return;
     }
     var csv = kind === 'csv';
-    var text = csv ? '\uFEFF' + PlateLogCore.toCsv(entries) : PlateLogCore.toJson(entries, goals);
+    var text = csv ? '\uFEFF' + PlateLogCore.toCsv(entries) : PlateLogCore.toJson(entries, goals, recipes);
     var blob = new Blob([text], { type: csv ? 'text/csv;charset=utf-8' : 'application/json' });
     var link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
@@ -535,6 +536,33 @@ const SHELL_VERSION = '1.0';
     });
     weekSelect.addEventListener('change', function () { settings.set('weekStart', Number(weekSelect.value)); });
     card.append(weekLabel, weekSelect);
+
+    // Theme picker: one button per theme with a swatch strip; the choice applies at once and stays on this device
+    card.appendChild(el('p', 'field-label', 'Theme'));
+    var themes = el('div', 'theme-picker');
+    themes.setAttribute('role', 'group');
+    themes.setAttribute('aria-label', 'Theme');
+    function drawThemes() {
+      themes.textContent = '';
+      var current = PlateTheme.get();
+      PlateTheme.THEMES.forEach(function (t) {
+        var b = el('button', 'theme-choice' + (t.id === current ? ' is-selected' : ''));
+        b.type = 'button';
+        b.setAttribute('aria-pressed', t.id === current ? 'true' : 'false');
+        b.setAttribute('data-theme-id', t.id);
+        var strip = el('span', 'theme-choice__swatches');
+        t.swatches.forEach(function (c) {
+          var dot = el('span', 'theme-choice__dot');
+          dot.style.background = c;
+          strip.appendChild(dot);
+        });
+        b.append(strip, el('span', 'theme-choice__name', t.label));
+        b.addEventListener('click', function () { PlateTheme.set(t.id); drawThemes(); });
+        themes.appendChild(b);
+      });
+    }
+    drawThemes();
+    card.appendChild(themes);
     container.appendChild(card);
 
     renderModulesCard(container);

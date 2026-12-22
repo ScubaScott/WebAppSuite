@@ -15,7 +15,7 @@ The goal now is one app with several independent modules that share one nutrient
 | :--- | :--- |
 | Lookup | Scan a barcode, or type a product or restaurant item, and see its nutrition. |
 | Daily log | Record what I eat and keep daily totals of calories and nutrients. |
-| Recipes | Combine ingredients and work out what one serving is. |
+| Recipes | Save recipes (ingredients with a serving size) and usual meals, and log them in one tap. |
 | Goals | Set daily targets and show how each food affects them. |
 
 A Settings screen turns modules on or off and chooses the home screen, so the app can be only a lookup tool, or a full intake tracker.
@@ -52,7 +52,7 @@ Records are stored on the phone (IndexedDB) and mirrored to the server as JSON r
 
 - **Food** (in memory only, never stored): the shape every source maps to. Fields: `source`, `sourceId`, `name`, `brand`, `servings[]` (each with `label`, `grams` or `ml`, and `nutrients{}`), `fetchedAt`, `attribution`. Nutrient keys and units come from `nutrients.php`.
 - **LogEntry**: `date`, `meal` (breakfast, lunch, dinner, snack), `name`, `portion` text, `source` label, `estimate` flag and the scaled `nutrients`. No source ids; barcode items also keep the `upc` they were found by (section 13.1).
-- **Recipe**: `name`, `ingredients[]` (each a snapshot with an amount), `yield` (number of servings or total cooked weight), computed per-serving nutrients. Logging a recipe stores a snapshot of one serving, so later recipe edits never change past logs.
+- **Recipe** (and saved meal): `kind`, `name`, `servings` (recipes only), `items[]` (each a snapshot with its numbers). Logging a recipe stores one entry with the numbers of the servings eaten; logging a meal stores one entry per item. Later edits never change past logs (section 15).
 - **Goal**: `nutrient`, `kind` (limit, minimum or range), `min`, `max`, `origin`, `active_from`, `active_to` (section 14.2).
 - **Settings**: enabled modules, home module, units, key nutrients, show or hide "not provided" rows.
 
@@ -97,7 +97,7 @@ Each milestone ends at a review gate: the owner tests it live before the next on
 - **M2 Storage and accounts.** IndexedDB store with change tracking; suite sign-in using the existing `htdocs/api/auth.php` flow; a sync endpoint `htdocs/api/food.php` with tables in `htdocs/api/schema.sql` and `setup.php`; record-level last-write-wins with a per-user change cursor and soft deletes, modeled on `htdocs/cycle/sync.js`; settings sync. Any signed-in profile can use it and its data stays private. Source keys stay in `config.php` (section 5.4).
 - **Summary tab (added after M3).** Today's nutrient totals and this week's daily average (over logged days, with the week's calorie total); "Week starts on" in Settings > Display. Weekly and monthly reports and goal charts are still planned for later.
 - **M3 Daily log.** Two ways to log (an Add button on each meal of each day that opens the scanner, or Add to log from a lookup result), plus Quick add; a swipeable day view with all four meals and day totals in the nutrient display, a date picker and a Today button; move, change amount (a new lookup) and delete; CSV and JSON export. Spec in section 13.
-- **M4 Recipes.** Add ingredients through Lookup, set amounts in any unit, set the yield, show per-serving and whole-recipe nutrients, log one serving.
+- **M4 Saved meals and Recipes.** Save a logged meal and add it again with one tap; build a recipe from ingredients added through Lookup, set the number of servings, and log servings of it. Spec in section 15.
 - **M5 Goals.** Daily targets per nutrient that add up over the week, progress on the Log and Summary views, a Goals tab, and the effect of a food on the goals before it is added. Spec in section 14.
 - **M5b Goal sources (needs its own planning session).** Goals worked out from the body (gender, height, weight, goal weight) or from a diet (vegetarian, carnivore, Mediterranean, 80/20).
 - **Later (not scheduled):** favorites and quick-add, copy a day's meals to another day, weekly charts, side-by-side source comparison as an option.
@@ -336,3 +336,35 @@ Store `goals`: `{ id, updated_at, deleted, nutrient, kind 'max'|'min'|'range', m
 ### 14.5 Out of scope
 Body- and diet-based goals (M5b), sharing or roll-up between profiles, different targets per weekday, month reports, recipes.
 
+## 15. M4 spec: Saved meals and Recipes
+
+**Goal:** the owner eats the same things often. A **saved meal** is a group of separate items (the usual three-item lunch) added to the log with one tap. A **recipe** is a set of ingredients with amounts saved as one food with a number of servings, so "Chili, makes 10" is logged as one serving and "Breakfast Burrito, makes 1" as one line. Both are the user's own records.
+
+### 15.1 Decisions (owner)
+- **Saved numbers are reused.** A saved meal or recipe keeps each item's name, portion, source label, estimate flag, nutrients (already scaled) and barcode, and picking it logs at once with no lookups. This is an owner-approved exception to "a stored entry is never lookup data", for the user's own saved meals and recipes only; sources are still never mirrored. Editing a recipe or meal never changes a day already logged, because every log entry is its own snapshot.
+- **A saved meal logs as separate entries**, one per item, under the chosen day and meal. Each keeps its source and barcode, so Change amount and Copy to work on it as before.
+- **A recipe logs as one entry:** the recipe's name, the portion "N x serving", and the per-serving numbers times N. Its source label is `Recipe`. The entry keeps no recipe id; Change amount and Copy to find the recipe by name and say so when it no longer exists.
+- **A meal is built from a logged meal** (Log > Save as meal on a meal card that has entries; the name defaults to "Lunch, Dec 17"). **A recipe is built on the Recipes screen:** name, ingredients and "Makes N servings".
+- **Serving size is a number of servings** (decimals allowed, more than 0 and at most 1000). There is no cooked-weight yield.
+
+### 15.2 Screens
+- **Recipes tab** (module `recipes`, on by default, before Lookup): My recipes (name, kcal per serving, servings; New recipe), and Saved meals (name, items, kcal; tapping opens a sheet with the items, Rename and Delete with a confirm).
+- **Recipe editor:** name, Makes (servings), the ingredient list (each with a remove button), **Add ingredient** (opens Lookup with the camera started; the Add button reads **Add to recipe**, the day and meal row and the goals card are hidden, and a banner with Cancel says which recipe) and **Quick add ingredient** (typed numbers). It shows one serving in the standard nutrient display, with the whole recipe in a note. Save, Cancel (a confirm when there are unsaved changes) and Delete (a confirm). The unsaved recipe is a draft in localStorage (`plateRecipeDraft`), so it survives the trips to Lookup and leaving the tab; opening Recipes returns to the draft.
+- **Lookup:** under Quick add, **My meals** and **My recipes** show only while the Recipes and Log modules are on and the list is not empty. My meals lists the saved meals; a chosen meal lists its items, all ticked (untick one to skip it this time), and **Add N items** adds them to the target day and meal. My recipes lists the recipes; a chosen one opens as a one-serving food in the normal display (amount in servings, weight and volume greyed out), with the Add button and the effect on goals.
+- With Recipes off, Lookup and the Log show none of this.
+
+### 15.3 Data
+Store `recipes` (already in the store, sync and server lists): `{ id, created_at, updated_at, deleted, kind 'meal'|'recipe', name, servings (recipes only, else null), items[] }`, 1 to 50 items, each `{ name, portion, source, estimate, nutrients, upc? }` (a log entry without id, day and meal). A recipe's per-serving numbers are the items' totals divided by `servings`; a nutrient no ingredient reports stays missing. The JSON export is `{ log, goals, recipes }`; the CSV is unchanged.
+
+### 15.4 Files
+`js/recipe-core.js` (pure, tested: validation, per-serving numbers, a recipe as a Food, meal entries), `js/recipes.js` (the tab, editor and services `recipes.list`, `recipes.saveMeal`, `recipes.addIngredient`, `recipes.cancelIngredient`), `js/lookup.js` (recipe context, My meals, My recipes), `js/log.js` (Save as meal, service `log.addMany`), `js/log-core.js` (source `recipe`, `QUICK_LABELS`, export), `js/food.js` (a serving's estimate flag), `api/plate.php` v1.4 (`recipe` source and the `recipes` field checks).
+
+### 15.5 Acceptance (owner, live)
+1. Log three lunch items, Save as meal, then add the meal to another day from Lookup > My meals (unticking one item).
+2. Build "Breakfast Burrito" (scan or search each ingredient, set the amounts, makes 1) and log it from My recipes.
+3. Build a 10-serving recipe and log 1 serving: the numbers are a tenth of the whole.
+4. Edit a recipe: earlier log entries do not change. Change amount on a logged recipe entry works.
+5. Recipes and meals appear on a second device. Deploying `plate.php` is required first.
+
+### 15.6 Out of scope
+Cooked-weight yields and logging recipes in grams, a recipe inside another recipe, editing a saved meal's items (log it and save again), sharing recipes between profiles, importing recipes from the web, favorites.

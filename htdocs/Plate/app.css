@@ -1,5 +1,7 @@
-/* Plate styles v1.2: dark theme driven by CSS custom properties, shared by every Plate page */
+/* Plate styles v1.5: themes driven by CSS custom properties, shared by every Plate page */
 :root {
+  color-scheme: dark;
+  --nav-bg: var(--hdr-bg);
   --bg: #0f1720;
   --surface: #17212d;
   --surface-hi: #1f2c3b;
@@ -353,7 +355,7 @@ code { font-family: var(--mono); font-size: 0.9em; }
 
 /* ---- Shell: bottom navigation and Lookup extras (js/shell.js, js/lookup.js) ---------------------------- */
 .bottom-nav {
-  position: sticky; bottom: 0; z-index: 5; display: flex; background: var(--hdr-bg); border-top: 1px solid var(--border);
+  position: sticky; bottom: 0; z-index: 5; display: flex; background: var(--nav-bg); border-top: 1px solid var(--border);
   padding-bottom: env(safe-area-inset-bottom);
 }
 .bottom-nav__item {
@@ -444,7 +446,7 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .module-row__text { display: flex; flex-direction: column; }
 .module-row__name { font-weight: 600; }
 /* Goals: rows in the nutrient display, the effect card on Lookup and the Goals tab */
-.nv-macro__target { font-size: 0.8rem; font-weight: 400; color: var(--muted); }
+.nv-macro__target { display: block; white-space: nowrap; font-size: 0.8rem; font-weight: 400; color: var(--muted); }
 .nv-goal { --goal-color: var(--ok); }
 .nv-goal:not(.nv-goal--blend) { padding: 8px 0; border-top: 1px solid var(--border); }  /* blended goals keep the figure's or tile's own box */
 .nv-goal--over { --goal-color: var(--danger); }
@@ -480,3 +482,51 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .goal-day--short .goal-day__dot, .goal-day--under .goal-day__dot { background: var(--warn); border-color: var(--warn); }
 .goal-day--nolog .goal-day__dot { border-color: var(--muted); }
 .goal-day--nogoal .goal-day__dot, .goal-day--future .goal-day__dot { border-style: dashed; }
+
+/* ---- Themes: the :root block above is Dark blue; this block is Picnic (garden colours: tomato header, lettuce accent,
+   carrot and beet highlights on a fresh-bread background). js/theme.js sets data-theme on <html>. ---- */
+:root[data-theme="picnic"] {
+  color-scheme: light;
+  --bg: #fbf1dc;
+  --surface: #fffaf0;
+  --surface-hi: #f6e6c6;
+  --text: #33252b;
+  --muted: #76645f;
+  --border: rgba(90, 55, 30, 0.16);
+  --accent: #3f8a22;
+  --on-accent: #ffffff;
+  --danger: #cf2f26;
+  --warn: #b85d00;
+  --ok: #3f8a22;
+  --macro-protein: #b8325f;
+  --macro-carbs_total: #f08a1c;
+  --macro-fat: #e8bb23;
+  --nav-bg: #fffaf0;
+  --hdr-bg: #d8412f;
+  --hdr-fg: #ffffff;
+  --hdr-muted: rgba(255, 255, 255, 0.86);
+  --hdr-accent: #ffe08a;
+  --hdr-border: rgba(0, 0, 0, 0.14);
+}
+:root[data-theme="picnic"] .badge--pass { background: rgba(63, 138, 34, 0.14); }
+:root[data-theme="picnic"] .badge--fail, :root[data-theme="picnic"] .form-message--error { background: rgba(207, 47, 38, 0.12); }
+:root[data-theme="picnic"] .badge--run, :root[data-theme="picnic"] .nutrient-table tr.differs { background: rgba(240, 138, 28, 0.16); }
+:root[data-theme="picnic"] .nv-impact__row--over { background: rgba(207, 47, 38, 0.10); }
+:root[data-theme="picnic"] .nv-impact__row--warn { background: rgba(240, 138, 28, 0.14); }
+:root[data-theme="picnic"] .nv-impact__row--good { background: rgba(63, 138, 34, 0.12); }
+:root[data-theme="picnic"] .log-sheet::backdrop { background: rgba(51, 37, 43, 0.45); }
+
+/* Theme picker in Settings */
+.theme-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.theme-choice { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; min-height: 44px; padding: 10px 12px; background: var(--surface-hi); color: var(--text); border: 2px solid var(--border); border-radius: 12px; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.theme-choice.is-selected { border-color: var(--accent); }
+.theme-choice:active { transform: scale(0.98); }
+.theme-choice__swatches { display: flex; gap: 4px; }
+.theme-choice__dot { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(128, 128, 128, 0.5); }
+
+/* Saved meals and recipes (js/recipes.js) */
+.rec-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.rec-item__remove { flex: none; min-width: 44px; min-height: 44px; font-size: 1.3rem; }
+.rec-field { width: 100%; box-sizing: border-box; }
+.rec-numbers { margin-bottom: 14px; }
+.log-save-meal { margin-top: 10px; }

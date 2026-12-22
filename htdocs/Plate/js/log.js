@@ -1,25 +1,23 @@
-// Plate Log module v0.6: the daily food log.
+// Plate Log module v0.7: the daily food log.
 // A day pager (swipe left or right, or use the arrows) shows one day at a time with all four meals and the day's totals in
 // the standard nutrient display; a date picker jumps to any day and Today comes back. Each meal has an Add button that opens
 // Lookup (camera scanner started) aimed at that day and meal. Entries are one static point-in-time record each (see
 // js/log-core.js): there are no source ids and nothing stored here is ever used as lookup data. Tapping an entry opens its
 // detail with Move, Change amount (a new lookup that replaces it), Copy to (the same lookup repeated as a new entry) and Delete.
-// The module offers two services to Lookup through the shell: log.add (saves a looked-up item straight to the log) and
-// log.quick (the Quick add sheet). The selected day is kept in the address as #/log/YYYY-MM-DD.
+// The module offers services through the shell: log.add (saves a looked-up item straight to the log), log.addMany (saves several
+// entries, used for a saved meal) and log.quick (the Quick add sheet). With the Recipes module on, a meal that has entries also
+// has Save as meal (service recipes.saveMeal). The selected day is kept in the address as #/log/YYYY-MM-DD.
 // Needs js/units.js, nutrients.js, food.js, nutrient-view.js, log-core.js, store.js and shell.js.
 // All text is inserted with textContent.
 
-const LOG_VERSION = '0.6';
+const LOG_VERSION = '0.7';
 
 (function () {
   'use strict';
 
   var C = PlateLogCore;
   var N = PlateNutrients;
-  var QUICK_LABELS = {
-    calories: 'Calories (kcal)', protein: 'Protein (g)', carbs_total: 'Total carbohydrate (g)', fat: 'Total fat (g)',
-    saturated_fat: 'Saturated fat (g)', sugars: 'Total sugars (g)', fiber: 'Fiber (g)', sodium: 'Sodium (mg)'
-  };
+  var QUICK_LABELS = C.QUICK_LABELS;
   var SETTLE_MS = 140;                  // scroll quiet time that counts as "the swipe finished" where scrollend is missing
 
   /** Creates an element with optional class and text. */
@@ -112,6 +110,16 @@ const LOG_VERSION = '0.6';
       return Promise.resolve(false);
     }
     return saveAndShow(built.entry);
+  }
+
+  /** Saves several entries (a saved meal's items), then opens the Log on their day. Resolves true. */
+  function addManyService(entries) {
+    if (!entries || !entries.length) return Promise.resolve(false);
+    return entries.reduce(function (p, e) { return p.then(function () { return PlateStore.put('log_entries', e); }); }, Promise.resolve())
+      .then(function () {
+        PlateShell.go('log', null, entries[0].date);
+        return true;
+      });
   }
 
   /**
@@ -261,6 +269,13 @@ const LOG_VERSION = '0.6';
             list.appendChild(li);
           });
           card.appendChild(list);
+          var saveMeal = shell.service('recipes.saveMeal');
+          if (saveMeal) {
+            var saveBtn = el('button', 'btn log-save-meal', 'Save as meal');
+            saveBtn.type = 'button';
+            saveBtn.addEventListener('click', function () { saveAsMeal(saveMeal, groups[m.id], m.id, key); });
+            card.appendChild(saveBtn);
+          }
         }
         panel.appendChild(card);
       });
@@ -362,6 +377,19 @@ const LOG_VERSION = '0.6';
       });
     }
 
+    /** Asks for a name, then saves a logged meal's entries as a saved meal. */
+    function saveAsMeal(saveMeal, entries, mealId, dayKey) {
+      SuiteDialog.prompt('Name this meal. You can add all of it again with one tap from Lookup, under My meals.', {
+        title: 'Save as meal', value: PlateRecipeCore.defaultMealName(mealId, dayKey), confirmLabel: 'Save meal'
+      }).then(function (name) {
+        if (name === null) return;
+        saveMeal(entries, name).then(function (result) {
+          if (result && result.ok) SuiteDialog.alert('"' + name.trim() + '" is saved. Add it from Lookup with My meals, or manage it on the Recipes tab.', { title: 'Meal saved' });
+          else SuiteDialog.alert((result && result.error) || 'The meal could not be saved.', { title: 'Cannot save' });
+        });
+      });
+    }
+
     /** Moves an entry to another meal or day; no lookup is needed. */
     function openMove(entry) {
       PlateSheet.open('Move entry', function (body, close) {
@@ -399,7 +427,7 @@ const LOG_VERSION = '0.6';
   PlateShell.register({
     id: 'log', label: 'Log', defaultOn: true,
     about: 'A daily food log with four meals, day totals and a swipeable calendar.',
-    services: { 'log.add': addService, 'log.quick': quickService },
+    services: { 'log.add': addService, 'log.addMany': addManyService, 'log.quick': quickService },
     render: render
   });
 })();
