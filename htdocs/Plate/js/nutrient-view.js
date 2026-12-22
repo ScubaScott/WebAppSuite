@@ -1,4 +1,4 @@
-// Plate nutrient view v0.7: the standard nutrient display with the portion converter.
+// Plate nutrient view v0.8: the standard nutrient display with the portion converter.
 // PlateNutrientView.create(container) returns { setFood(food), setValues(spec), getCurrent(), setShowMissing(bool) }.
 //   - setFood shows a looked-up food with the portion converter; setValues shows fixed numbers with no amount box or
 //     unit chips (a day's totals, a saved log entry); getCurrent reports the food, amount and unit the user chose
@@ -7,7 +7,7 @@
 //     of the Daily Value
 //   - a compact spec with onPick(nutrientKey) makes every nutrient row and tile tappable (the Log opens "which foods")
 //   - setImpact shows what a looked-up food would do to the goals, recomputed as the amount changes
-//   - header: name, brand, source
+//   - header: name, brand, source (an Open Food Facts food also has a link to its page there, to correct it)
 //   - portion converter: amount box plus unit chips (the source's servings, then g, oz, lb, ml, fl oz, cup, tbsp, tsp)
 //   - key facts: calories, macro split bar, protein / carbs / fat, then sodium / sugars / fiber (shown[] when compact)
 //   - collapsible sections (Fats, Carbs and sugars, Vitamins, Minerals) with % Daily Value bars
@@ -17,7 +17,7 @@
 (function (root) {
   'use strict';
 
-  var VIEW_VERSION = '0.7';
+  var VIEW_VERSION = '0.8';
   var viewCount = 0;                                         // views created so far, for unique element ids
 
   var U = root.PlateUnits, N = root.PlateNutrients, F = root.PlateFood;
@@ -389,6 +389,14 @@
       if (food.brand) head.appendChild(el('p', 'muted brand-line', food.brand));
       head.appendChild(el('h2', 'product__name', food.name || 'Item'));
       head.appendChild(el('span', 'nv-source', food.attribution));
+      var offUrl = F.offProductUrl(food);
+      if (offUrl) {
+        var fix = el('a', 'nv-fixlink', 'Wrong? Fix on Open Food Facts');
+        fix.href = offUrl;
+        fix.target = '_blank';
+        fix.rel = 'noopener noreferrer';
+        head.appendChild(fix);
+      }
 
       var saved = lastUnits[food.source + ':' + food.sourceId];
       var start = (saved && F.resolve(food, saved.qty, saved.unit).ok) ? saved : F.defaultAmount(food);

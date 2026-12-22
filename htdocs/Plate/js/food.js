@@ -1,4 +1,4 @@
-// Plate food v0.2: pure functions, no DOM and no network.
+// Plate food v0.3: pure functions, no DOM and no network.
 // Maps each source's answer (api/lookup.php source entries, api/restaurant.php item detail) to ONE Food shape and
 // converts any amount in any unit to nutrients (the portion converter).
 //
@@ -15,7 +15,7 @@
 (function (root) {
   'use strict';
 
-  var FOOD_VERSION = '0.2';
+  var FOOD_VERSION = '0.3';
 
   var node = typeof module !== 'undefined' && module.exports;
   var U = node ? require('./units.js') : root.PlateUnits;
@@ -26,6 +26,15 @@
     usda: 'USDA FoodData Central',
     fatsecret: 'fatsecret Platform'
   };
+  /** Address of a food's page on Open Food Facts (where it can be corrected), or null for any other source.
+   *  A barcode is padded to 8 digits (EAN-8) or 13 (EAN-13, which holds a 12-digit UPC with a leading zero). */
+  function offProductUrl(food) {
+    if (!food || food.source !== 'off' || !/^\d+$/.test(food.sourceId || '')) return null;
+    var code = food.sourceId.replace(/^0+/, '');
+    while (code.length < (code.length <= 8 ? 8 : 13)) code = '0' + code;
+    return 'https://world.openfoodfacts.org/product/' + code;
+  }
+
   // fatsecret's first food.get version reports these as a percentage of the Daily Value instead of an amount
   var PERCENT_DV_KEYS = ['vitamin_a', 'vitamin_c', 'calcium', 'iron'];
 
@@ -262,7 +271,7 @@
 
   var api = {
     fromLookupSource: fromLookupSource, fromLookup: fromLookup, fromFatsecret: fromFatsecret,
-    resolve: resolve, unitOptions: unitOptions, defaultAmount: defaultAmount,
+    offProductUrl: offProductUrl, resolve: resolve, unitOptions: unitOptions, defaultAmount: defaultAmount,
     UNIT_CHOICES: UNIT_CHOICES, version: FOOD_VERSION
   };
 

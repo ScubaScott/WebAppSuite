@@ -1,4 +1,4 @@
-/* Plate styles v1.6: themes driven by CSS custom properties, shared by every Plate page */
+/* Plate styles v1.7: themes driven by CSS custom properties, shared by every Plate page */
 :root {
   color-scheme: dark;
   --nav-bg: var(--hdr-bg);
@@ -293,6 +293,7 @@ code { font-family: var(--mono); font-size: 0.9em; }
   --dv-over: var(--warn);
 }
 .nv-head .product__name { margin: 2px 0 6px; }
+.nv-fixlink { display: flex; align-items: center; min-height: 44px; margin-top: 4px; color: var(--accent); font-size: 0.95rem; }
 .nv-source { display: inline-block; font-size: 0.85rem; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; }
 
 /* Portion converter: amount box and unit chips */
