@@ -18,7 +18,7 @@
 // names the profile whose records are on this device; a different profile signing in is asked before the records are
 // removed.
 
-const SHELL_VERSION = '1.4';
+const SHELL_VERSION = '1.5';
 
 (function (root) {
   'use strict';
@@ -563,6 +563,25 @@ const SHELL_VERSION = '1.4';
     }
     drawThemes();
     card.appendChild(themes);
+
+    // Nutrient row size: Tight and Normal make the bar rows shorter; the choice applies at once and stays on this device
+    card.appendChild(el('p', 'field-label', 'Nutrient row size'));
+    var sizes = el('div', 'size-picker');
+    sizes.setAttribute('role', 'group');
+    sizes.setAttribute('aria-label', 'Nutrient row size');
+    function drawSizes() {
+      sizes.textContent = '';
+      var current = PlateTheme.getRowSize();
+      PlateTheme.ROW_SIZES.forEach(function (z) {
+        var b = el('button', 'size-choice' + (z.id === current ? ' is-selected' : ''), z.label);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', z.id === current ? 'true' : 'false');
+        b.addEventListener('click', function () { PlateTheme.setRowSize(z.id); drawSizes(); });
+        sizes.appendChild(b);
+      });
+    }
+    drawSizes();
+    card.appendChild(sizes);
     container.appendChild(card);
 
     renderModulesCard(container);

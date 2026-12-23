@@ -1,4 +1,4 @@
-// Plate nutrient view v0.9: the standard nutrient display with the portion converter.
+// Plate nutrient view v1.0: the standard nutrient display with the portion converter.
 // PlateNutrientView.create(container) returns { setFood(food), setValues(spec), getCurrent(), setShowMissing(bool) }.
 //   - setFood shows a looked-up food with the portion converter; setValues shows fixed numbers with no amount box or
 //     unit chips (a day's totals, a saved log entry); getCurrent reports the food, amount and unit the user chose
@@ -22,7 +22,7 @@
 (function (root) {
   'use strict';
 
-  var VIEW_VERSION = '0.9';
+  var VIEW_VERSION = '1.0';
   var viewCount = 0;                                         // views created so far, for unique element ids
 
   var U = root.PlateUnits, N = root.PlateNutrients, F = root.PlateFood;
@@ -68,10 +68,6 @@
     var pct = goal ? goal.percent : (missing ? null : N.percentDv(def.key, value));
     var tone = goal ? (goal.status === 'over' ? 'over' : (goal.status === 'short' || goal.status === 'under' ? 'short' : 'ok'))
       : (pct !== null && pct > 100 ? 'dvover' : 'ok');
-    var row = el('div', 'nv-bar-row nv-bar-row--' + tone + (missing && !goal ? ' nv-bar-row--missing' : ''));
-    row.setAttribute('data-nutrient', def.key);
-    if (pct !== null) row.appendChild(el('span', 'nv-bar-row__fill')).style.setProperty('--w', Math.max(0, Math.min(100, pct)) + '%');
-    row.appendChild(el('span', 'nv-bar-row__label', def.label));
     var right;
     if (missing && !goal) {
       right = 'not provided';
@@ -79,7 +75,22 @@
       var target = goal ? goal.targetText : (def.dv !== null ? groupedNumber(def.key, def.dv) : '');
       right = (goal ? goal.totalText : groupedNumber(def.key, value)) + (stars ? '*' : '') + (target ? ' / ' + target : '') + ' ' + def.unit;
     }
-    row.appendChild(el('span', 'nv-bar-row__value', right));
+    return bar({ key: def.key, label: def.label, right: right, pct: pct, tone: tone, muted: missing && !goal });
+  }
+
+  /**
+   * The shared bar row element: label inside at the left, right text inside at the right, a subdued fill of pct percent
+   * behind them (none when pct is null). opts: { key (data-nutrient), label, right, pct, tone: ok|dvover|over|short,
+   * muted, tag ('div' or 'button'), title }. Also used by the Log's meal graph and "which foods" sheet.
+   */
+  function bar(opts) {
+    var row = el(opts.tag || 'div', 'nv-bar-row nv-bar-row--' + (opts.tone || 'ok') + (opts.muted ? ' nv-bar-row--missing' : ''));
+    if (row.tagName === 'BUTTON') row.type = 'button';
+    if (opts.key) row.setAttribute('data-nutrient', opts.key);
+    if (opts.title) row.title = opts.title;
+    if (opts.pct !== null && opts.pct !== undefined) row.appendChild(el('span', 'nv-bar-row__fill')).style.setProperty('--w', Math.max(0, Math.min(100, opts.pct)) + '%');
+    row.appendChild(el('span', 'nv-bar-row__label', opts.label));
+    row.appendChild(el('span', 'nv-bar-row__value', opts.right));
     return row;
   }
 
@@ -471,5 +482,5 @@
     };
   }
 
-  root.PlateNutrientView = { create: create, footnote: FOOTNOTE, version: VIEW_VERSION };
+  root.PlateNutrientView = { create: create, bar: bar, footnote: FOOTNOTE, version: VIEW_VERSION };
 })(window);

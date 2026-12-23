@@ -13,7 +13,7 @@
 // Needs js/units.js, nutrients.js, food.js, nutrient-view.js, log-core.js, store.js and shell.js.
 // All text is inserted with textContent.
 
-const LOG_VERSION = '0.9';
+const LOG_VERSION = '1.0';
 
 (function () {
   'use strict';
@@ -458,17 +458,11 @@ const LOG_VERSION = '0.9';
         if (shown.indexOf(def.key) < 0 || typeof v !== 'number') return;
         var dayValue = dayTotals[def.key];
         var share = (typeof dayValue === 'number' && dayValue > 0) ? Math.min(100, v / dayValue * 100) : 0;
-        var row = el('button', 'log-graph__row');
-        row.type = 'button';
+        var row = PlateNutrientView.bar({
+          tag: 'button', key: def.key, label: def.label, right: N.format(def.key, v) + ' ' + def.unit + ' · ' + Math.round(share) + '% of day',
+          pct: share, tone: goalStatus[def.key] === 'over' ? 'over' : 'ok', title: def.label + ' in this meal, tap to see which foods'
+        });
         row.setAttribute('aria-label', def.label + ' in this meal, tap to see which foods');
-        row.appendChild(el('span', 'log-graph__label', def.label));
-        row.appendChild(el('span', 'log-graph__value', N.format(def.key, v) + ' ' + def.unit));
-        row.appendChild(el('span', 'log-graph__share muted', Math.round(share) + '% of day'));
-        var bar = el('span', 'nv-bar log-graph__bar' + (goalStatus[def.key] === 'over' ? ' nv-bar--over' : ''));
-        var fill = el('span', 'nv-bar__fill');
-        fill.style.setProperty('--w', share + '%');
-        bar.appendChild(fill);
-        row.appendChild(bar);
         row.addEventListener('click', function () { openFoods(def.key, dayKey); });
         box.appendChild(row);
         drawn++;
@@ -491,28 +485,16 @@ const LOG_VERSION = '0.9';
         if (!rows.length) {
           body.appendChild(el('p', 'muted', 'None of the foods logged this day gave a ' + def.label.toLowerCase() + ' amount.'));
         } else {
-          var list = el('ul', 'log-entries log-foods');
+          var list = el('div', 'log-foods');
           rows.forEach(function (e) {
             var v = e.nutrients[nutrient];
             var share = total > 0 ? v / total * 100 : 0;
-            var btn = el('button', 'log-entry log-foods__item');
-            btn.type = 'button';
-            var text = el('span', 'log-entry__text');
-            text.appendChild(el('span', 'log-entry__name', e.name));
-            text.appendChild(el('span', 'log-entry__meta muted', C.mealLabel(e.meal) + ' · ' + e.portion));
-            var right = el('span', 'log-foods__amount');
-            right.appendChild(el('span', 'log-entry__kcal', N.format(nutrient, v) + ' ' + def.unit));
-            right.appendChild(el('span', 'log-entry__meta muted', Math.round(share) + '%'));
-            btn.append(text, right);
-            var bar = el('span', 'nv-bar log-foods__bar');
-            var fill = el('span', 'nv-bar__fill');
-            fill.style.setProperty('--w', Math.min(100, share) + '%');
-            bar.appendChild(fill);
-            btn.appendChild(bar);
+            var btn = PlateNutrientView.bar({
+              tag: 'button', label: e.name, right: N.format(nutrient, v) + ' ' + def.unit + ' · ' + Math.round(share) + '%',
+              pct: share, tone: 'ok', title: C.mealLabel(e.meal) + ' · ' + e.portion
+            });
             btn.addEventListener('click', function () { close(); openEntry(e); });
-            var li = el('li');
-            li.appendChild(btn);
-            list.appendChild(li);
+            list.appendChild(btn);
           });
           body.appendChild(list);
         }

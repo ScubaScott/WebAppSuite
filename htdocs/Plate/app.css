@@ -1,4 +1,4 @@
-/* Plate styles v1.7: themes driven by CSS custom properties, shared by every Plate page */
+/* Plate styles v1.8: themes driven by CSS custom properties, shared by every Plate page */
 :root {
   color-scheme: dark;
   --nav-bg: var(--hdr-bg);
@@ -328,12 +328,20 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .nv-split__text { margin: 6px 0 0; font-size: 0.85rem; }
 .nv-keyrows { margin-top: 10px; }
 
-/* One bar row per nutrient: name and "value / target" inside, a subdued fill behind the text */
+/* One bar row per nutrient: name and "value / target" inside, a subdued fill behind the text. The size comes from the
+   row-size setting (js/theme.js puts data-rows on <html>): large is the full touch-target row, normal fits the text,
+   tight is the smallest readable row. */
+:root {
+  --row-h: 44px; --row-gap: 6px; --row-font: 1rem; --row-pad: 12px; --row-radius: 10px;
+}
+:root[data-rows="normal"] { --row-h: 28px; --row-gap: 4px; --row-font: 0.95rem; --row-pad: 10px; --row-radius: 8px; }
+:root[data-rows="tight"] { --row-h: 20px; --row-gap: 2px; --row-font: 0.78rem; --row-pad: 8px; --row-radius: 5px; }
 .nv-bar-row {
   --bar-color: var(--dv-fill);
   position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  min-height: 44px; box-sizing: border-box; margin-top: 6px; padding: 0 12px; border-radius: 10px;
-  background: var(--surface-hi); overflow: hidden;
+  width: 100%; min-height: var(--row-h); box-sizing: border-box; margin: var(--row-gap) 0 0; padding: 0 var(--row-pad);
+  border: 0; border-radius: var(--row-radius); background: var(--surface-hi); overflow: hidden;
+  color: var(--text); font: inherit; font-size: var(--row-font); line-height: 1.2; text-align: left;
 }
 .nv-bar-row--ok { --bar-color: var(--ok); }
 .nv-bar-row--dvover { --bar-color: var(--dv-over); }
@@ -421,15 +429,9 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .log-graph__title::-webkit-details-marker { display: none; }
 .log-graph__title::after { content: '\203A'; margin-left: auto; padding: 0 6px; font-size: 1.4rem; color: var(--muted); transition: transform 0.15s; }
 .log-graph[open] > .log-graph__title::after { transform: rotate(90deg); }
-.log-graph__row { display: grid; grid-template-columns: 1fr auto auto; column-gap: 10px; align-items: baseline; width: 100%; min-height: 44px; padding: 8px 0; border: 0; border-top: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.log-graph__value { font-weight: 600; }
-.log-graph__share { min-width: 5.5em; text-align: right; font-size: 0.85rem; }
 .log-foods__goal { margin: 0 0 8px; font-size: 0.9rem; color: var(--ok); }
 .log-foods__goal--over { color: var(--danger); }
 .log-foods__goal--short, .log-foods__goal--under { color: var(--warn); }
-.log-entry.log-foods__item { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; }
-.log-foods__amount { display: flex; flex-direction: column; align-items: flex-end; }
-.log-foods__bar { grid-column: 1 / -1; }
 .nv-pickable { cursor: pointer; }
 .nv-pickable:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .nv-pick-hint { margin: 10px 0 0; }
@@ -544,6 +546,12 @@ code { font-family: var(--mono); font-size: 0.9em; }
 :root[data-theme="picnic"] .nv-impact__row--warn { background: rgba(240, 138, 28, 0.14); }
 :root[data-theme="picnic"] .nv-impact__row--good { background: rgba(63, 138, 34, 0.12); }
 :root[data-theme="picnic"] .log-sheet::backdrop { background: rgba(51, 37, 43, 0.45); }
+
+/* Nutrient row size picker in Settings */
+.size-picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.size-choice { min-height: 44px; padding: 8px 12px; background: var(--surface-hi); color: var(--text); border: 2px solid var(--border); border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; }
+.size-choice.is-selected { border-color: var(--accent); }
+.size-choice:active { transform: scale(0.98); }
 
 /* Theme picker in Settings */
 .theme-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
