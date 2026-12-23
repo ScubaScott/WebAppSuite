@@ -1,0 +1,104 @@
+/* Stats page version identifier */
+:root {
+    --stats-version: "1.1";
+}
+
+/* Page wrapper under the suite header (grows so the footer stays at the bottom) */
+.stats-container {
+    flex: 1 0 auto;
+    width: 100%;
+    max-width: 450px;
+    padding: 16px 20px 24px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+/* Summary tiles: rounds played, red wins, blue wins, ties */
+.stats-summary {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+}
+.stats-tile {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 10px 4px;
+    text-align: center;
+}
+.stats-tile-value {
+    display: block;
+    font-size: 1.6rem;
+    font-weight: 800;
+    color: var(--text-main);
+}
+.stats-tile-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-subtle);
+}
+.stats-tile.red .stats-tile-value { color: var(--red-team); }
+.stats-tile.blue .stats-tile-value { color: var(--blue-team); }
+
+/* Cards holding the chart and the table */
+.stats-card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    padding: 14px;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+}
+.stats-heading {
+    margin: 0 0 10px;
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--text-main);
+}
+.stats-empty {
+    margin: 0;
+    color: var(--text-subtle);
+    font-weight: 600;
+}
+
+/* Line chart colors follow the team tokens */
+.stats-chart {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+.stats-chart .axis { stroke: var(--card-border); stroke-width: 1; }
+.stats-chart .axis-text { fill: var(--text-subtle); font-size: 10px; font-weight: 700; }
+.stats-chart .line-red { stroke: var(--red-team); }
+.stats-chart .line-blue { stroke: var(--blue-team); }
+.stats-chart .dot-red { fill: var(--red-team); }
+.stats-chart .dot-blue { fill: var(--blue-team); }
+.stats-chart .line { fill: none; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+
+/* Round history table */
+.stats-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    color: var(--text-main);
+}
+.stats-table th {
+    text-align: center;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-subtle);
+    padding: 4px;
+}
+.stats-table td {
+    text-align: center;
+    padding: 8px 4px;
+    border-top: 1px solid var(--card-border);
+    font-weight: 700;
+}
+.stats-table .result-red { color: var(--red-team); }
+.stats-table .result-blue { color: var(--blue-team); }
+.stats-table .result-tied { color: var(--text-subtle); }

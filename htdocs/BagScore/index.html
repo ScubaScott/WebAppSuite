@@ -38,20 +38,25 @@
 
     <!-- Main Cornhole App Container -->
     <div class="bagscore-container">
-        <!-- Subtitle descriptor for active scoring mode -->
-        <p class="subtitle" style="margin: 0 0 16px 0; text-align: center;">Subtractive Scoring Mode</p>
+        <!-- Link to the round-by-round scoring statistics page -->
+        <a class="stats-link" href="stats.html">Round stats</a>
 
         <!-- Scoreboard showing overall scores and active round bag tallies -->
         <section class="scoreboard" aria-label="Scoreboard">
             <div id="red-box" class="team-box red active" onclick="teamHeaderClick('red', event)" role="button" tabindex="0" aria-label="Red Team Header">
-                <div class="team-name">TEAM RED</div>
+                <div class="team-name" id="red-name">Red</div>
                 <div id="red-total" class="total-score">0</div>
                 <div id="red-bag-count" class="bag-count-badge">Bags: 0 / 4</div>
                 <div id="red-round" class="round-pending">Round: +0</div>
                 <div id="red-tally" class="tally-list"></div>
             </div>
+            <!-- Live round result between the two team boxes: leading team and its lead -->
+            <div class="round-score tied" id="round-score" aria-live="polite">
+                <span class="round-score-label">Round score</span>
+                <span class="round-score-value" id="round-score-value">Tied</span>
+            </div>
             <div id="blue-box" class="team-box blue" onclick="teamHeaderClick('blue', event)" role="button" tabindex="0" aria-label="Blue Team Header">
-                <div class="team-name">TEAM BLUE</div>
+                <div class="team-name" id="blue-name">Blue</div>
                 <div id="blue-total" class="total-score">0</div>
                 <div id="blue-bag-count" class="bag-count-badge">Bags: 0 / 4</div>
                 <div id="blue-round" class="round-pending">Round: +0</div>
@@ -63,11 +68,13 @@
         <div id="turn-banner" class="turn-indicator red-turn">Red Team's Turn</div>
 
         <!-- Interactive Cornhole Board Target -->
-        <main class="cornhole-board" id="board-element" onclick="registerScore('board', event)" aria-label="Cornhole Board (+1 Point)">
-            <div class="circle-target" id="hole-element" onclick="registerScore('hole', event)" aria-label="Hole Target (+3 Points)">
+        <main class="cornhole-board" id="board-element" aria-label="Cornhole Board (+1 Point)">
+            <div class="circle-target" id="hole-element" aria-label="Hole Target (+3 Points)">
                 <span id="hole-target-label">HOLE (+3)</span>
             </div>
             <div class="board-text-label" id="board-target-label">BOARD (+1)</div>
+            <!-- Layer holding the drawn bags; bags are positioned by fractions of this layer -->
+            <div class="bag-layer" id="bag-layer"></div>
         </main>
 
         <!-- Primary Action Buttons -->
@@ -98,6 +105,22 @@
                     <div class="segmented-control">
                         <div id="themeGrass" class="segmented-option active" onclick="selectTheme('grass')">🌱 Grass</div>
                         <div id="themeDark" class="segmented-option" onclick="selectTheme('dark')">🌙 Dark</div>
+                    </div>
+                </div>
+
+                <!-- Team colors and names -->
+                <div class="setting-group">
+                    <span class="setting-label">Team Colors</span>
+                    <p class="setting-desc">Pick each team's color. Type a name, or leave it blank to use the color's name.</p>
+                    <div class="team-setting">
+                        <input type="text" id="redNameInput" class="team-name-input" maxlength="20" autocomplete="off" aria-label="First team name" oninput="setTeamName('red', this.value)">
+                        <div id="redSwatches" class="swatch-row" role="group" aria-label="First team color presets"></div>
+                        <label class="wheel-wrap">Color wheel <input type="color" id="redColorInput" class="color-wheel" aria-label="First team custom color" oninput="setTeamColor('red', this.value)"></label>
+                    </div>
+                    <div class="team-setting">
+                        <input type="text" id="blueNameInput" class="team-name-input" maxlength="20" autocomplete="off" aria-label="Second team name" oninput="setTeamName('blue', this.value)">
+                        <div id="blueSwatches" class="swatch-row" role="group" aria-label="Second team color presets"></div>
+                        <label class="wheel-wrap">Color wheel <input type="color" id="blueColorInput" class="color-wheel" aria-label="Second team custom color" oninput="setTeamColor('blue', this.value)"></label>
                     </div>
                 </div>
 
@@ -144,13 +167,15 @@
 
     <!-- Footer displaying application version and profile sync status -->
     <footer class="app-footer">
-        <p>Version <span id="appVersion">2.0</span></p>
+        <p>Version <span id="appVersion">2.5</span></p>
     </footer>
 
     <!-- Application JavaScript Logic -->
     <!-- Suite profile cloud sync library for user preferences -->
     <script src="../media/suite-profile.js"></script>
     <script src="../media/suite-dialog.js"></script>
+    <!-- Shared team color/name helpers -->
+    <script src="teams.js"></script>
     <script>
         // Centralized Application Game State
         let gameState = {
@@ -158,6 +183,8 @@
             blueTotal: 0,
             redBags: [],      // Array of bag objects: { type: 'hole'|'board', points: number, label: string }
             blueBags: [],     // Array of bag objects
+            rounds: [],       // Finished rounds: { red: round points, blue: round points }
+            teams: normalizeTeams(null), // Team slots 'red' (first) and 'blue' (second): { color, name }
             currentTurn: 'red',
             scoringMethod: 'batch', // 'batch' (default) or 'by_bag'
             bagsPerTeam: 4,         // Allowed bags per round per team (default 4)
@@ -175,6 +202,7 @@
                 holePoints: gameState.holePoints,
                 boardPoints: gameState.boardPoints,
                 theme: gameState.theme,
+                teams: gameState.teams,
                 updatedAt: Date.now()
             };
         }
@@ -187,6 +215,7 @@
             if (typeof prefs.holePoints === 'number') gameState.holePoints = prefs.holePoints;
             if (typeof prefs.boardPoints === 'number') gameState.boardPoints = prefs.boardPoints;
             if (prefs.theme) gameState.theme = prefs.theme;
+            if (prefs.teams) gameState.teams = normalizeTeams(prefs.teams);
         }
 
         // Loads saved local game state from localStorage on startup
@@ -201,6 +230,8 @@
                         blueTotal: parsed.blueTotal || 0,
                         redBags: Array.isArray(parsed.redBags) ? parsed.redBags : [],
                         blueBags: Array.isArray(parsed.blueBags) ? parsed.blueBags : [],
+                        rounds: Array.isArray(parsed.rounds) ? parsed.rounds : [],
+                        teams: normalizeTeams(parsed.teams),
                         currentTurn: parsed.currentTurn || 'red',
                         scoringMethod: parsed.scoringMethod || 'batch',
                         bagsPerTeam: typeof parsed.bagsPerTeam === 'number' ? parsed.bagsPerTeam : 4,
@@ -250,6 +281,7 @@
                     gameState.holePoints = 3;
                     gameState.boardPoints = 1;
                     gameState.theme = 'grass';
+                    gameState.teams = normalizeTeams(null);
                 }
                 applyTheme();
                 localStorage.setItem('beanBagScoreState', JSON.stringify(gameState));
@@ -268,6 +300,8 @@
                     blueTotal: 0,
                     redBags: [],
                     blueBags: [],
+                    rounds: [],
+                    teams: normalizeTeams(null),
                     currentTurn: 'red',
                     scoringMethod: 'batch',
                     bagsPerTeam: 4,
@@ -283,9 +317,68 @@
             }
         });
 
-        // Apply active theme attribute to HTML document body
+        // Apply the active theme attribute and the chosen team colors to the document body
         function applyTheme() {
             document.body.setAttribute('data-theme', gameState.theme || 'grass');
+            applyTeamColors(gameState.teams);
+        }
+
+        // Display name of a team slot ('red' = first team, 'blue' = second team)
+        function teamName(slot) {
+            return teamDisplayName(gameState.teams, slot);
+        }
+
+        // Build the preset swatch buttons for both teams (selection state is set by syncTeamSettings)
+        function buildTeamSwatches() {
+            ['red', 'blue'].forEach(slot => {
+                const row = document.getElementById(slot + 'Swatches');
+                row.innerHTML = '';
+                TEAM_PRESETS.forEach(preset => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'swatch';
+                    btn.dataset.hex = preset.hex;
+                    btn.title = preset.name;
+                    btn.setAttribute('aria-label', preset.name);
+                    btn.style.backgroundColor = preset.hex;
+                    btn.addEventListener('click', () => setTeamColor(slot, preset.hex));
+                    row.appendChild(btn);
+                });
+            });
+        }
+
+        // Refresh the team controls: selected swatch, disabled swatch of the other team, wheel value, name placeholder
+        function syncTeamSettings() {
+            ['red', 'blue'].forEach(slot => {
+                const other = slot === 'red' ? 'blue' : 'red';
+                const color = gameState.teams[slot].color;
+                const otherColor = gameState.teams[other].color;
+                document.querySelectorAll(`#${slot}Swatches .swatch`).forEach(btn => {
+                    btn.classList.toggle('selected', btn.dataset.hex === color);
+                    // The other team's current preset cannot be picked, so the teams never look identical
+                    btn.disabled = btn.dataset.hex === otherColor && btn.dataset.hex !== color;
+                });
+                document.getElementById(slot + 'ColorInput').value = color;
+                const nameInput = document.getElementById(slot + 'NameInput');
+                nameInput.placeholder = colorNameFor(color) || (slot === 'red' ? 'Team 1' : 'Team 2');
+                if (document.activeElement !== nameInput) nameInput.value = gameState.teams[slot].name;
+            });
+        }
+
+        // Set a team's color from a swatch or the color wheel
+        function setTeamColor(slot, hex) {
+            gameState.teams[slot].color = hex.toLowerCase();
+            applyTeamColors(gameState.teams);
+            syncTeamSettings();
+            saveGame();
+            updateUI();
+        }
+
+        // Set a team's typed name (blank means "use the color's name")
+        function setTeamName(slot, value) {
+            gameState.teams[slot].name = value.slice(0, 20);
+            saveGame();
+            updateUI();
         }
 
         // Save current game state to browser localStorage and sync preferences to cloud
@@ -307,6 +400,7 @@
 
         // Synchronize modal input values with active game state
         function syncModalFields() {
+            syncTeamSettings();
             document.getElementById('bagsPerTeamInput').value = gameState.bagsPerTeam;
             document.getElementById('holePointsInput').value = gameState.holePoints;
             document.getElementById('boardPointsInput').value = gameState.boardPoints;
@@ -374,18 +468,24 @@
 
             const isRed = (gameState.currentTurn === 'red');
             const currentBags = isRed ? gameState.redBags : gameState.blueBags;
-            const teamName = isRed ? "Team Red" : "Team Blue";
+            const teamLabel = teamName(isRed ? 'red' : 'blue');
 
             // Check bags per team threshold limit
             if (currentBags.length >= gameState.bagsPerTeam) {
-                showLimitToast(`${teamName} has reached the limit of ${gameState.bagsPerTeam} bags!`);
+                showLimitToast(`${teamLabel} has reached the limit of ${gameState.bagsPerTeam} bags!`);
                 return;
             }
 
             const points = (targetType === 'hole') ? gameState.holePoints : gameState.boardPoints;
             const label = (targetType === 'hole') ? 'Hole' : 'Board';
 
-            const bagEntry = { type: targetType, points: points, label: label };
+            // Position as fractions (0..1) of the bag layer so it survives resizing; random angle 0..359
+            const bagEntry = { type: targetType, points: points, label: label, rot: Math.floor(Math.random() * 360) };
+            const layerRect = document.getElementById('bag-layer').getBoundingClientRect();
+            if (event && typeof event.clientX === 'number' && layerRect.width > 0 && layerRect.height > 0) {
+                bagEntry.x = Math.min(1, Math.max(0, (event.clientX - layerRect.left) / layerRect.width));
+                bagEntry.y = Math.min(1, Math.max(0, (event.clientY - layerRect.top) / layerRect.height));
+            }
 
             if (isRed) {
                 gameState.redBags.push(bagEntry);
@@ -451,6 +551,11 @@
                 gameState.currentTurn = 'blue';
             }
 
+            // Record the finished round for the stats page (skipped when no bags were thrown)
+            if (gameState.redBags.length || gameState.blueBags.length) {
+                gameState.rounds.push({ red: redRoundTotal, blue: blueRoundTotal });
+            }
+
             // Clear active bags for next round
             gameState.redBags = [];
             gameState.blueBags = [];
@@ -469,14 +574,99 @@
                 gameState.blueTotal = 0;
                 gameState.redBags = [];
                 gameState.blueBags = [];
+                gameState.rounds = [];
                 gameState.currentTurn = 'red';
                 saveGame();
                 updateUI();
             }
         }
 
+        // Draw every placed bag (red first, then blue) as a square in its team color on the board
+        function renderBags() {
+            const layer = document.getElementById('bag-layer');
+            layer.innerHTML = '';
+            ['red', 'blue'].forEach(team => {
+                const bags = team === 'red' ? gameState.redBags : gameState.blueBags;
+                bags.forEach((bag, index) => {
+                    // Bags without a stored position (older saves) count for score but are not drawn
+                    if (typeof bag.x !== 'number' || typeof bag.y !== 'number') return;
+                    const el = document.createElement('div');
+                    el.className = `bag ${team}`;
+                    el.dataset.team = team;
+                    el.dataset.index = index;
+                    // Score printed on the bag; it rotates with the bag because it is the bag's own text
+                    el.textContent = `+${bag.points}`;
+                    el.style.left = (bag.x * 100) + '%';
+                    el.style.top = (bag.y * 100) + '%';
+                    el.style.setProperty('--rot', (bag.rot || 0) + 'deg');
+                    layer.appendChild(el);
+                });
+            });
+        }
+
+        // Board press handling: a quick tap places a bag; holding on an existing bag for 3 s removes it
+        const LONG_PRESS_MS = 2000;   // hold time that removes a bag (matches the .bag.pressing animation length)
+        const MOVE_CANCEL_PX = 10;    // finger drift that cancels the press
+        const BAG_HIT_RADIUS = 24;    // px from a bag's center that counts as pressing it
+        const boardEl = document.getElementById('board-element');
+        let press = null;             // { x, y, target, timer, bagEl, fired } for the active gesture
+
+        // Find the topmost drawn bag under a viewport point, or null
+        function bagAtPoint(clientX, clientY) {
+            const bagEls = document.querySelectorAll('#bag-layer .bag');
+            for (let i = bagEls.length - 1; i >= 0; i--) {
+                const r = bagEls[i].getBoundingClientRect();
+                const dx = clientX - (r.left + r.width / 2);
+                const dy = clientY - (r.top + r.height / 2);
+                if (Math.hypot(dx, dy) <= BAG_HIT_RADIUS) return bagEls[i];
+            }
+            return null;
+        }
+
+        // Abort the current press and clear its feedback
+        function cancelPress() {
+            if (!press) return;
+            clearTimeout(press.timer);
+            if (press.bagEl) press.bagEl.classList.remove('pressing');
+            press = null;
+        }
+
+        boardEl.addEventListener('pointerdown', (e) => {
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            cancelPress();
+            const target = e.target.closest('#hole-element') ? 'hole' : 'board';
+            const bagEl = bagAtPoint(e.clientX, e.clientY);
+            press = { x: e.clientX, y: e.clientY, target, bagEl, fired: false, timer: null };
+            if (bagEl) {
+                bagEl.classList.add('pressing');
+                const cur = press;
+                cur.timer = setTimeout(() => {
+                    cur.fired = true;
+                    removeBag(bagEl.dataset.team, parseInt(bagEl.dataset.index, 10));
+                }, LONG_PRESS_MS);
+            }
+        });
+
+        boardEl.addEventListener('pointermove', (e) => {
+            if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > MOVE_CANCEL_PX) cancelPress();
+        });
+
+        boardEl.addEventListener('pointerup', (e) => {
+            if (!press) return;
+            const wasFired = press.fired;
+            const target = press.target;
+            cancelPress();
+            // A completed long press already removed a bag; any shorter press is a tap that places one
+            if (!wasFired) registerScore(target, e);
+        });
+
+        boardEl.addEventListener('pointercancel', cancelPress);
+        // Stop the mobile long-press context menu from interrupting the hold
+        boardEl.addEventListener('contextmenu', (e) => e.preventDefault());
+
         // Update DOM visual components to reflect active state
         function updateUI() {
+            renderBags();
             // Update Board Target text labels with customized score values
             document.getElementById('hole-target-label').innerText = `HOLE (+${gameState.holePoints})`;
             document.getElementById('board-target-label').innerText = `BOARD (+${gameState.boardPoints})`;
@@ -485,16 +675,30 @@
             const redRoundSum = gameState.redBags.reduce((sum, bag) => sum + bag.points, 0);
             const blueRoundSum = gameState.blueBags.reduce((sum, bag) => sum + bag.points, 0);
 
+            // Team names on the score boxes
+            document.getElementById('red-name').innerText = teamName('red');
+            document.getElementById('blue-name').innerText = teamName('blue');
+            document.getElementById('red-box').setAttribute('aria-label', `${teamName('red')} header`);
+            document.getElementById('blue-box').setAttribute('aria-label', `${teamName('blue')} header`);
+
             document.getElementById('red-total').innerText = gameState.redTotal;
             document.getElementById('blue-total').innerText = gameState.blueTotal;
 
             document.getElementById('red-bag-count').innerText = `Bags: ${gameState.redBags.length} / ${gameState.bagsPerTeam}`;
             document.getElementById('blue-bag-count').innerText = `Bags: ${gameState.blueBags.length} / ${gameState.bagsPerTeam}`;
 
+            // Round score between the teams: who leads this round and by how much
+            const roundScoreEl = document.getElementById('round-score');
+            const roundDiff = redRoundSum - blueRoundSum;
+            const roundLead = roundDiff > 0 ? 'red' : (roundDiff < 0 ? 'blue' : 'tied');
+            roundScoreEl.className = `round-score ${roundLead}`;
+            document.getElementById('round-score-value').innerText =
+                roundLead === 'tied' ? 'Tied' : `${teamName(roundLead)} +${Math.abs(roundDiff)}`;
+
             document.getElementById('red-round').innerText = `Round: +${redRoundSum}`;
             document.getElementById('blue-round').innerText = `Round: +${blueRoundSum}`;
 
-            // Render Red Team Bag Tally List
+            // Render first team bag tally list
             const redTallyContainer = document.getElementById('red-tally');
             redTallyContainer.innerHTML = '';
             gameState.redBags.forEach((bag, index) => {
@@ -505,7 +709,7 @@
                     </div>`;
             });
 
-            // Render Blue Team Bag Tally List
+            // Render second team bag tally list
             const blueTallyContainer = document.getElementById('blue-tally');
             blueTallyContainer.innerHTML = '';
             gameState.blueBags.forEach((bag, index) => {
@@ -529,12 +733,12 @@
             if (gameState.currentTurn === 'red') {
                 redBox.classList.add('active');
                 blueBox.classList.remove('active');
-                turnBanner.innerText = `Red Team's Turn (${modeLabel})`;
+                turnBanner.innerText = `${teamName('red')}'s Turn (${modeLabel})`;
                 turnBanner.className = "turn-indicator red-turn";
             } else {
                 blueBox.classList.add('active');
                 redBox.classList.remove('active');
-                turnBanner.innerText = `Blue Team's Turn (${modeLabel})`;
+                turnBanner.innerText = `${teamName('blue')}'s Turn (${modeLabel})`;
                 turnBanner.className = "turn-indicator blue-turn";
             }
         }
@@ -579,12 +783,14 @@
         });
 
         // Application version identifier
-        const VERSION = '2.0';
+        const VERSION = '2.5';
         const APP_VERSION = VERSION;
         const versionEl = document.getElementById('appVersion');
         if (versionEl) {
             versionEl.textContent = VERSION;
         }
+
+        buildTeamSwatches();
 
         // Immediately apply local theme synchronously to prevent visual flash
         loadLocalGame();

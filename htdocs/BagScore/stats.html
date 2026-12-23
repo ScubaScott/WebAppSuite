@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cornhole Round Stats</title>
+    <link rel="stylesheet" href="../media/suite-header.css">
+    <link rel="stylesheet" href="../media/suite-footer.css">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="stats.css">
+</head>
+<body data-theme="grass">
+
+    <!-- Suite Header: back to the scoreboard, page title, spacer keeps the title centered -->
+    <header class="suite-header">
+        <a href="index.html" class="suite-header__back" aria-label="Back to Cornhole">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="19" y1="12" x2="5" y2="12"></line>
+                <polyline points="12 19 5 12 12 5"></polyline>
+            </svg>
+            <span class="suite-header__back-label-long">Back to Cornhole</span>
+            <span class="suite-header__back-label-short">Game</span>
+        </a>
+        <h1 class="suite-header__title">Rounds</h1>
+        <span class="suite-header__spacer" aria-hidden="true"></span>
+    </header>
+
+    <main class="stats-container">
+        <!-- Totals: rounds played and how many each team won -->
+        <section class="stats-summary" id="stats-summary" aria-label="Summary"></section>
+
+        <!-- Running game score after each round -->
+        <section class="stats-card" aria-label="Score by round">
+            <h2 class="stats-heading">Game score by round</h2>
+            <svg id="stats-chart" class="stats-chart" role="img" aria-label="Line chart of both teams' game score after each round"></svg>
+        </section>
+
+        <!-- One row per finished round -->
+        <section class="stats-card" aria-label="Round history">
+            <h2 class="stats-heading">Round history</h2>
+            <div id="stats-table-wrap"></div>
+        </section>
+    </main>
+
+    <footer class="app-footer"><small>v<span id="appVersion">1.1</span></small></footer>
+
+    <script src="teams.js"></script>
+    <script src="stats.js"></script>
+</body>
+</html>

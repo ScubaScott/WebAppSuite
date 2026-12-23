@@ -1,6 +1,6 @@
 /* Stylesheet version identifier */
 :root {
-    --version: "1.2";
+    --version: "1.7";
 }
 
 /* CSS Theme Definitions & Custom Properties: Default to Grass theme */
@@ -197,16 +197,18 @@ h1 {
     transform: translateY(-2px);
     box-shadow: 0 4px 12px rgba(0,0,0,0.15);
 }
-.team-box.red.active { background: rgba(239, 68, 68, 0.15); border-color: var(--red-team); }
-.team-box.blue.active { background: rgba(59, 130, 246, 0.15); border-color: var(--blue-team); }
+.team-box.red.active { background: color-mix(in srgb, var(--red-team) 15%, transparent); border-color: var(--red-team); }
+.team-box.blue.active { background: color-mix(in srgb, var(--blue-team) 15%, transparent); border-color: var(--blue-team); }
 
 .team-name {
     font-size: 1.1rem;
     font-weight: 800;
     margin-bottom: 4px;
 }
-.red .team-name { color: var(--red-team); }
-.blue .team-name { color: var(--blue-team); }
+/* Team name text is the team color pulled toward the text color so light colors (yellow, white) stay readable */
+.team-name { text-transform: uppercase; overflow-wrap: anywhere; max-width: 100%; }
+.red .team-name { color: color-mix(in srgb, var(--red-team) 70%, var(--text-main)); }
+.blue .team-name { color: color-mix(in srgb, var(--blue-team) 70%, var(--text-main)); }
 
 .total-score {
     font-size: 2.5rem;
@@ -284,8 +286,50 @@ h1 {
     box-shadow: 0 2px 8px rgba(0,0,0,0.1);
     transition: all 0.2s ease;
 }
-.turn-indicator.red-turn { color: var(--red-team); background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.4); }
-.turn-indicator.blue-turn { color: var(--blue-team); background: rgba(59, 130, 246, 0.12); border-color: rgba(59, 130, 246, 0.4); }
+/* Solid banner background (the team tint sits on top of the opaque card color) so it reads on the grass theme */
+.turn-indicator.red-turn { color: color-mix(in srgb, var(--red-team) 70%, var(--text-main)); background: linear-gradient(color-mix(in srgb, var(--red-team) 12%, transparent), color-mix(in srgb, var(--red-team) 12%, transparent)), var(--turn-bg); border-color: var(--red-team); }
+.turn-indicator.blue-turn { color: color-mix(in srgb, var(--blue-team) 70%, var(--text-main)); background: linear-gradient(color-mix(in srgb, var(--blue-team) 12%, transparent), color-mix(in srgb, var(--blue-team) 12%, transparent)), var(--turn-bg); border-color: var(--blue-team); }
+
+/* Link to the round stats page, shown above the scoreboard */
+.stats-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 16px;
+    margin-bottom: 8px;
+    color: var(--header-subtitle);
+    font-size: 0.95rem;
+    font-weight: 700;
+    text-decoration: underline;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+}
+
+/* Live round result shown between the two team boxes */
+.round-score {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    min-width: 64px;
+    flex: 0 0 auto;
+    gap: 4px;
+    font-weight: 800;
+}
+.round-score-label {
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-subtle);
+}
+.round-score-value {
+    font-size: 0.95rem;
+    line-height: 1.2;
+}
+.round-score.red .round-score-value { color: color-mix(in srgb, var(--red-team) 70%, var(--text-main)); }
+.round-score.blue .round-score-value { color: color-mix(in srgb, var(--blue-team) 70%, var(--text-main)); }
+.round-score.tied .round-score-value { color: var(--text-subtle); }
 
 /* Notification alert banner for limit feedback */
 .limit-toast {
@@ -332,11 +376,65 @@ h1 {
     position: relative;
     cursor: pointer;
     user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
     box-sizing: border-box;
-    
+
     display: flex;
     flex-direction: column;
     align-items: center;
+}
+
+/* Overlay covering the board's inner area; bags are placed by percentage inside it */
+.bag-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    pointer-events: none;
+}
+
+/* A thrown bag: square, team colored, centered on the tap point and rotated by its stored angle */
+.bag {
+    position: absolute;
+    width: 44px;
+    height: 44px;
+    border-radius: 4px;
+    transform: translate(-50%, -50%) rotate(var(--rot, 0deg));
+    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.5);
+    /* Fabric-like shading over the team color */
+    background-image: linear-gradient(135deg, rgba(255,255,255,0.25), rgba(0,0,0,0.2));
+    /* Centered score text printed on the bag */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    font-size: 1.05rem;
+    font-weight: 900;
+    line-height: 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+    user-select: none;
+}
+.bag.red { background-color: var(--red-team); color: var(--red-on, #ffffff); }
+.bag.blue { background-color: var(--blue-team); color: var(--blue-on, #ffffff); }
+
+/* Stitched edge */
+.bag::after {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    border: 2px dashed rgba(255, 255, 255, 0.55);
+    border-radius: 2px;
+}
+
+/* Hold feedback: shrinks and fades over the 2 s long press that removes the bag */
+.bag.pressing {
+    animation: bagRemoveHold 2s linear forwards;
+}
+
+@keyframes bagRemoveHold {
+    from { transform: translate(-50%, -50%) rotate(var(--rot, 0deg)) scale(1); opacity: 1; }
+    to { transform: translate(-50%, -50%) rotate(var(--rot, 0deg)) scale(0.4); opacity: 0.4; }
 }
 
 .cornhole-board::before {
@@ -674,4 +772,61 @@ body {
     --sd-on-accent: var(--card-bg);
     --sd-danger: #dc2626;
     --sd-on-danger: #ffffff;
+}
+
+/* Team color settings: name field, preset swatches and color wheel for each team */
+.team-setting {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--input-bg);
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--input-border);
+}
+.team-name-input {
+    min-height: 44px;
+    box-sizing: border-box;
+    background: var(--input-field-bg);
+    border: 1px solid var(--input-border);
+    color: var(--modal-text);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 1rem;
+    font-weight: 700;
+}
+.team-name-input:focus { outline: none; border-color: #3b82f6; }
+.swatch-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.swatch {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 3px solid transparent;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+    padding: 0;
+}
+.swatch:active { transform: scale(0.94); }
+.swatch.selected { border-color: var(--modal-text); }
+.swatch:disabled { opacity: 0.25; cursor: not-allowed; }
+.wheel-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--modal-text);
+}
+.color-wheel {
+    width: 56px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--input-border);
+    border-radius: 8px;
+    background: var(--input-field-bg);
+    cursor: pointer;
 }
