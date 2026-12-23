@@ -1,13 +1,13 @@
-// Plate Summary module v0.3: nutrient totals for today and for this week.
-// "Today" is the sum of today's log entries; "This week" is the per-day average over the days of the current week that have
-// entries (so the Daily Value bars stay meaningful), with the week's calorie total in a note. The week runs from the
-// "Week starts on" setting (synced, default Sunday) for seven days. Both use the standard nutrient display in fixed mode.
+// Plate Summary module v0.5: nutrient totals for today and for this week.
+// "Today" is the sum of today's log entries. "This week" is cumulative: each nutrient's bar is the daily target x 7, the fill is
+// the week's total so far and a marker shows the daily target x the days elapsed (the week starts on the synced "Week starts on"
+// setting, default Sunday, and counts every day from its first through today). Both use the standard nutrient display in fixed mode.
 // The ticked nutrients (shownNutrients setting) are on each card and the rest under "See all"; with Goals on, the goals
-// are drawn into them, for today's totals and for the week's daily average.
+// are drawn into them; a nutrient without a goal uses the Daily Value as its target.
 // A * after a total means some food did not report that mandatory label nutrient; one footnote at the page bottom explains it.
 // Needs js/units.js, nutrients.js, food.js, nutrient-view.js, log-core.js, store.js and shell.js. All text uses textContent.
 
-const SUMMARY_VERSION = '0.4';
+const SUMMARY_VERSION = '0.5';
 
 (function () {
   'use strict';
@@ -76,16 +76,18 @@ const SUMMARY_VERSION = '0.4';
         var first = C.weekStartKey(today, Number(shell.settings.get('weekStart')) || 0);
         var last = C.shiftDay(first, 6);
         var weekEntries = live.filter(function (e) { return e.date >= first && e.date <= last; });
-        var stats = C.dailyAverage(weekEntries);
+        var logged = {};
+        weekEntries.forEach(function (e) { logged[e.date] = true; });
         var range = shortDay(first) + ' to ' + shortDay(last);
-        var notes = [];
-        if (typeof stats.total.calories === 'number') notes.push('Week total: ' + Math.round(stats.total.calories).toLocaleString('en-US') + ' calories over ' + plural(stats.days, 'logged day') + '.');
+        var elapsed = 1;
+        while (elapsed < 7 && C.shiftDay(first, elapsed) <= today) elapsed += 1;
         drawBlock(weekBox, {
-          title: 'This week: daily average', subtitle: range + ' · ' + plural(stats.days, 'logged day'),
-          nutrients: stats.average, compact: true, notes: notes,
-          goals: progress ? progress.forAverage(weekEntries, stats.average) : [],
+          title: 'This week', subtitle: range + ' · day ' + elapsed + ' of 7 · ' + plural(Object.keys(logged).length, 'logged day'),
+          nutrients: C.totals(weekEntries), compact: true, week: { days: elapsed },
+          notes: ['Each bar is the daily target x 7; the line marks the pace so far (daily target x days elapsed).'],
+          goals: progress ? progress.forWeek(weekEntries) : [],
           missing: C.missingCounts(weekEntries)
-        }, stats.days > 0, 'Nothing logged this week.', 'week');
+        }, weekEntries.length > 0, 'Nothing logged this week.', 'week');
       });
     }
 
@@ -96,7 +98,7 @@ const SUMMARY_VERSION = '0.4';
 
   PlateShell.register({
     id: 'summary', label: 'Summary', defaultOn: true,
-    about: 'Nutrient totals for today and a daily average for this week.',
+    about: 'Nutrient totals for today and the week so far against a weekly target.',
     render: render
   });
 })();

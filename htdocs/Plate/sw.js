@@ -4,7 +4,7 @@
 // the InfinityFree security-challenge page (it contains "aes.js") or HTML delivered in place of a
 // script, stylesheet, wasm or JSON file.
 
-const SW_VERSION = '2.4';
+const SW_VERSION = '2.5';
 const CACHE_NAME = `plate-shell-v${SW_VERSION}`;
 
 // Static shell pre-cached on install. Paths are relative to this file's folder.

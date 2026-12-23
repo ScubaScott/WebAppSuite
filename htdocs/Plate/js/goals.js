@@ -6,7 +6,7 @@
 // forAverage(entries, average), impact(day, excludeId, nutrients) } for the Log, Summary and Lookup screens. It is undefined while Goals is off.
 // Needs js/nutrients.js, log-core.js, goal-core.js, sheet.js, store.js and shell.js. All text is inserted with textContent.
 
-const GOALS_VERSION = '0.3';
+const GOALS_VERSION = '0.4';
 
 (function () {
   'use strict';
@@ -83,6 +83,18 @@ const GOALS_VERSION = '0.3';
     });
   }
 
+  /** The week so far as cumulative goal items for the nutrient display: target daily x 7, fill the week's total, marker the pace. */
+  function itemsForWeek(data, entries) {
+    var w = G.weekCumulative(entries, data.goals, today(), weekStart());
+    return w.items.map(function (x) {
+      var made = item({
+        nutrient: x.nutrient, min: x.min, max: x.max, total: x.total, status: x.status, percent: x.percent, missing: x.missing
+      }, null);
+      made.marker = x.marker;
+      return made;
+    });
+  }
+
   /** The rows of Lookup's "Effect on your goals" card. */
   function impactRows(data, day, excludeId, nutrients) {
     return G.impact(nutrients, data.entries, data.goals, day, weekStart(), excludeId).map(function (x) {
@@ -99,6 +111,7 @@ const GOALS_VERSION = '0.3';
     return loadData().then(function (data) {
       return {
         forDay: function (day) { return itemsFor(data, day); },
+        forWeek: function (entries) { return itemsForWeek(data, entries); },
         forAverage: function (entries, average) { return itemsForAverage(data, entries, average); },
         impact: function (day, excludeId, nutrients) { return impactRows(data, day, excludeId, nutrients); }
       };

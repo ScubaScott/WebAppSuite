@@ -10,7 +10,7 @@
 (function (root) {
   'use strict';
 
-  var GOAL_CORE_VERSION = '0.1';
+  var GOAL_CORE_VERSION = '0.2';
 
   var node = typeof module !== 'undefined' && module.exports;
   var N = node ? require('./nutrients.js') : root.PlateNutrients;
@@ -218,6 +218,38 @@
     });
   }
 
+  /** The number of days of the week holding `today`, counted from its first day through today (1 to 7). */
+  function weekDaysSoFar(today, weekStart) {
+    var first = L.weekStartKey(today, weekStart), n = 1;
+    while (L.shiftDay(first, n) <= today && n < 7) n += 1;
+    return n;
+  }
+
+  /**
+   * The week as one cumulative bar per goal in force today: the target is the daily goal x 7, the fill is the week's total so
+   * far, and the marker is the daily goal x the days elapsed (from the week's first day through today, logged or not).
+   * Returns { days, items: [{ nutrient, goal, total, missing, min, max, days, status, percent, marker }] }: min and max are the
+   * week's figures (daily x 7), percent is the total against the high end (else the low end), marker is days / 7 as a percent,
+   * and status is 'over' past the week's high end, 'short' / 'under' below the pace (daily low end x days) and else 'met'.
+   */
+  function weekCumulative(entries, goals, today, weekStart) {
+    var first = L.weekStartKey(today, weekStart);
+    var last = L.shiftDay(first, 6);
+    var days = weekDaysSoFar(today, weekStart);
+    var list = (entries || []).filter(function (e) { return e && !e.deleted && e.date >= first && e.date <= last; });
+    var items = activeGoals(goals, today).map(function (g) {
+      var s = sumOf(list, g.nutrient);
+      var wMin = g.min === null ? null : round(g.min * 7), wMax = g.max === null ? null : round(g.max * 7);
+      var pace = { kind: g.kind, min: g.min === null ? null : round(g.min * days), max: wMax };
+      var t = wMax !== null ? wMax : wMin;
+      return {
+        nutrient: g.nutrient, goal: g, total: s.total, missing: s.missing, min: wMin, max: wMax, days: days,
+        status: statusOf(pace, s.total), percent: t > 0 ? s.total / t * 100 : null, marker: days / 7 * 100
+      };
+    });
+    return { days: days, items: items };
+  }
+
   /** One line about a week's balance for a goal, from a weekProgress item. */
   function weekText(w) {
     var k = w.nutrient, g = w.goal;
@@ -279,7 +311,7 @@
     KINDS: KINDS, ORIGINS: ORIGINS, SUGGESTED_KIND: SUGGESTED_KIND, amount: amount, withUnit: withUnit,
     validateGoal: validateGoal, activeGoals: activeGoals, changeGoal: changeGoal, removeGoal: removeGoal, fdaTemplate: fdaTemplate,
     targetText: targetText, statusOf: statusOf, statusText: statusText,
-    dayProgress: dayProgress, weekProgress: weekProgress, weekText: weekText, impact: impact, version: GOAL_CORE_VERSION
+    dayProgress: dayProgress, weekProgress: weekProgress, weekCumulative: weekCumulative, weekDaysSoFar: weekDaysSoFar, weekText: weekText, impact: impact, version: GOAL_CORE_VERSION
   };
   root.PlateGoalCore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -1,4 +1,4 @@
-/* Plate styles v1.8: themes driven by CSS custom properties, shared by every Plate page */
+/* Plate styles v1.9: themes driven by CSS custom properties, shared by every Plate page */
 :root {
   color-scheme: dark;
   --nav-bg: var(--hdr-bg);
@@ -349,6 +349,8 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .nv-bar-row--short { --bar-color: var(--warn); }
 .nv-bar-row__fill { position: absolute; top: 0; bottom: 0; left: 0; width: var(--w, 0); background: var(--bar-color); opacity: var(--bar-fill-opacity); }
 .nv-bar-row__label, .nv-bar-row__value { position: relative; }
+.nv-bar-row__mark, .nv-bar__mark { position: absolute; top: 0; bottom: 0; left: var(--m, 0); width: 2px; margin-left: -1px; background: var(--text); opacity: 0.75; }
+.nv-bar { position: relative; }
 .nv-bar-row__label { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nv-bar-row__value { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
 .nv-bar-row--missing .nv-bar-row__label, .nv-bar-row--missing .nv-bar-row__value { color: var(--muted); font-weight: 400; }

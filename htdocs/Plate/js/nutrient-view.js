@@ -1,4 +1,4 @@
-// Plate nutrient view v1.0: the standard nutrient display with the portion converter.
+// Plate nutrient view v1.1: the standard nutrient display with the portion converter.
 // PlateNutrientView.create(container) returns { setFood(food), setValues(spec), getCurrent(), setShowMissing(bool) }.
 //   - setFood shows a looked-up food with the portion converter; setValues shows fixed numbers with no amount box or
 //     unit chips (a day's totals, a saved log entry); getCurrent reports the food, amount and unit the user chose
@@ -10,6 +10,8 @@
 //   - header: name, brand, source (an Open Food Facts food also has a link to its page there, to correct it)
 //   - portion converter: amount box plus unit chips (the source's servings, then g, oz, lb, ml, fl oz, cup, tbsp, tsp)
 //   - key facts: calories, macro split bar, then one bar row each for protein / carbs / fat / sodium / sugars / fiber (shown[] when compact)
+//   - a week spec { days } (cumulative week) makes the target daily x 7 and draws a pace marker (goal.marker, or days / 7 for a
+//     Daily Value target)
 //   - every nutrient is one bar row: the name at the left, "value / target unit" at the right, a subdued fill behind the
 //     text; the target is the goal when there is one, else the Daily Value (no Daily Value: value only, no fill)
 //   - a compact spec's missing{} (counts of entries without a mandatory label nutrient) puts * after that nutrient's
@@ -22,7 +24,7 @@
 (function (root) {
   'use strict';
 
-  var VIEW_VERSION = '1.0';
+  var VIEW_VERSION = '1.1';
   var viewCount = 0;                                         // views created so far, for unique element ids
 
   var U = root.PlateUnits, N = root.PlateNutrients, F = root.PlateFood;
@@ -62,26 +64,29 @@
    * behind the text for the share of the target. goal is a goals.js item or null (then the Daily Value is the target).
    * stars is true when some food did not report this nutrient. Null when the value is missing and showMissing is off.
    */
-  function barRow(def, value, goal, stars, showMissing) {
+  function barRow(def, value, goal, stars, showMissing, week) {
     var missing = (value === null || value === undefined);
     if (missing && !showMissing && !goal) return null;
-    var pct = goal ? goal.percent : (missing ? null : N.percentDv(def.key, value));
+    // A week spec (days elapsed) makes the Daily Value a weekly target (x 7) with a marker at the pace so far
+    var dv = (week && def.dv !== null) ? def.dv * 7 : def.dv;
+    var pct = goal ? goal.percent : ((missing || dv === null) ? null : value / dv * 100);
+    var marker = goal ? (goal.marker === undefined ? null : goal.marker) : ((week && pct !== null) ? week.days / 7 * 100 : null);
     var tone = goal ? (goal.status === 'over' ? 'over' : (goal.status === 'short' || goal.status === 'under' ? 'short' : 'ok'))
       : (pct !== null && pct > 100 ? 'dvover' : 'ok');
     var right;
     if (missing && !goal) {
       right = 'not provided';
     } else {
-      var target = goal ? goal.targetText : (def.dv !== null ? groupedNumber(def.key, def.dv) : '');
+      var target = goal ? goal.targetText : (dv !== null ? groupedNumber(def.key, dv) : '');
       right = (goal ? goal.totalText : groupedNumber(def.key, value)) + (stars ? '*' : '') + (target ? ' / ' + target : '') + ' ' + def.unit;
     }
-    return bar({ key: def.key, label: def.label, right: right, pct: pct, tone: tone, muted: missing && !goal });
+    return bar({ key: def.key, label: def.label, right: right, pct: pct, tone: tone, marker: marker, muted: missing && !goal });
   }
 
   /**
    * The shared bar row element: label inside at the left, right text inside at the right, a subdued fill of pct percent
    * behind them (none when pct is null). opts: { key (data-nutrient), label, right, pct, tone: ok|dvover|over|short,
-   * muted, tag ('div' or 'button'), title }. Also used by the Log's meal graph and "which foods" sheet.
+   * muted, marker (percent of the bar for a pace line), tag ('div' or 'button'), title }. Also used by the Log's meal graph and "which foods" sheet.
    */
   function bar(opts) {
     var row = el(opts.tag || 'div', 'nv-bar-row nv-bar-row--' + (opts.tone || 'ok') + (opts.muted ? ' nv-bar-row--missing' : ''));
@@ -89,6 +94,7 @@
     if (opts.key) row.setAttribute('data-nutrient', opts.key);
     if (opts.title) row.title = opts.title;
     if (opts.pct !== null && opts.pct !== undefined) row.appendChild(el('span', 'nv-bar-row__fill')).style.setProperty('--w', Math.max(0, Math.min(100, opts.pct)) + '%');
+    if (opts.marker !== null && opts.marker !== undefined) row.appendChild(el('span', 'nv-bar-row__mark')).style.setProperty('--m', Math.max(0, Math.min(100, opts.marker)) + '%');
     row.appendChild(el('span', 'nv-bar-row__label', opts.label));
     row.appendChild(el('span', 'nv-bar-row__value', opts.right));
     return row;
@@ -129,6 +135,7 @@
       var fill = el('span', 'nv-bar__fill');
       fill.style.setProperty('--w', Math.min(100, g.percent) + '%');
       bar.appendChild(fill);
+      if (typeof g.marker === 'number') bar.appendChild(el('span', 'nv-bar__mark')).style.setProperty('--m', Math.min(100, g.marker) + '%');
       box.appendChild(bar);
     }
     box.appendChild(el('p', 'nv-goal__note', g.note));
@@ -298,7 +305,7 @@
       /** A bar row for the nutrient, drawn against its goal when it has one (null when it has nothing to show). */
       function rowFor(def) {
         var stars = starred(def.key);
-        var row = barRow(def, v[def.key], goalFor[def.key] || null, stars, showMissing);
+        var row = barRow(def, v[def.key], goalFor[def.key] || null, stars, showMissing, fixed && fixed.week);
         if (row && stars) anyStar = true;
         return row;
       }
