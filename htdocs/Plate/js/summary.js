@@ -4,9 +4,10 @@
 // "Week starts on" setting (synced, default Sunday) for seven days. Both use the standard nutrient display in fixed mode.
 // The ticked nutrients (shownNutrients setting) are on each card and the rest under "See all"; with Goals on, the goals
 // are drawn into them, for today's totals and for the week's daily average.
+// A * after a total means some food did not report that mandatory label nutrient; one footnote at the page bottom explains it.
 // Needs js/units.js, nutrients.js, food.js, nutrient-view.js, log-core.js, store.js and shell.js. All text uses textContent.
 
-const SUMMARY_VERSION = '0.3';
+const SUMMARY_VERSION = '0.4';
 
 (function () {
   'use strict';
@@ -31,11 +32,16 @@ const SUMMARY_VERSION = '0.3';
   function render(container, shell) {
     var todayBox = el('div', 'summary-block');
     var weekBox = el('div', 'summary-block');
-    container.append(todayBox, weekBox);
+    var footnote = el('p', 'nv-footnote muted small', PlateNutrientView.footnote);   // bottom of the page; shown when a total has a *
+    footnote.hidden = true;
+    container.append(todayBox, weekBox, footnote);
+    var starred = { today: false, week: false };     // which block has a starred total
 
     /** Draws one block: the nutrient display, or a short note when nothing is logged. */
-    function drawBlock(box, spec, hasEntries, emptyText) {
+    function drawBlock(box, spec, hasEntries, emptyText, id) {
       box.textContent = '';
+      starred[id] = false;
+      footnote.hidden = !(starred.today || starred.week);
       var head = el('div', 'summary-head');
       head.appendChild(el('h2', null, spec.title));
       head.appendChild(el('span', 'muted', spec.subtitle));
@@ -46,6 +52,7 @@ const SUMMARY_VERSION = '0.3';
       }
       spec.hideHead = true;                              // the heading above replaces the display's title card
       spec.shown = shell.settings.get('shownNutrients');
+      spec.onStars = function (any) { starred[id] = any; footnote.hidden = !(starred.today || starred.week); };
       var view = PlateNutrientView.create(box);
       view.setShowMissing(!!shell.settings.get('showMissing'));
       view.setValues(spec);
@@ -63,8 +70,8 @@ const SUMMARY_VERSION = '0.3';
         var goals = progress ? progress.forDay(today) : [];
         drawBlock(todayBox, {
           title: 'Today', subtitle: C.dayLabel(today, '').replace(/, \d{4}$/, '') + ' · ' + plural(dayEntries.length, 'entry'),
-          nutrients: C.totals(dayEntries), compact: true, goals: goals
-        }, dayEntries.length > 0 || goals.length > 0, 'Nothing logged today.');
+          nutrients: C.totals(dayEntries), compact: true, goals: goals, missing: C.missingCounts(dayEntries)
+        }, dayEntries.length > 0 || goals.length > 0, 'Nothing logged today.', 'today');
 
         var first = C.weekStartKey(today, Number(shell.settings.get('weekStart')) || 0);
         var last = C.shiftDay(first, 6);
@@ -76,8 +83,9 @@ const SUMMARY_VERSION = '0.3';
         drawBlock(weekBox, {
           title: 'This week: daily average', subtitle: range + ' · ' + plural(stats.days, 'logged day'),
           nutrients: stats.average, compact: true, notes: notes,
-          goals: progress ? progress.forAverage(weekEntries, stats.average) : []
-        }, stats.days > 0, 'Nothing logged this week.');
+          goals: progress ? progress.forAverage(weekEntries, stats.average) : [],
+          missing: C.missingCounts(weekEntries)
+        }, stats.days > 0, 'Nothing logged this week.', 'week');
       });
     }
 

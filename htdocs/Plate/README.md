@@ -93,3 +93,6 @@ Open `http://localhost:8080/Plate/diag.html`. Serve `htdocs/` (not `Plate/`) so 
 - "Hosting security check, please reload": the host's challenge cookie expired. The page reloads once by itself, then asks you to reload.
 - Check 6 fails with a wrong MIME type: `.htaccess` was not uploaded or the host ignores `AddType`.
 - Check 1 fails on `cache/`: create the folder and make it writable (755 or 775).
+
+## Not reported (the * on totals)
+A nutrient counts as not reported when the source returned no number for it (a real 0 is reported). Only nutrients a US Nutrition Facts label must list (21 CFR 101.9: calories, fats, cholesterol, sodium, carbohydrate, fiber, sugars, added sugars, protein, vitamin D, calcium, iron, potassium) are flagged; voluntary ones (polyunsaturated and monounsaturated fat, vitamins A and C) are never starred. No data source marks absent as zero, so totals are the sum of what was reported.

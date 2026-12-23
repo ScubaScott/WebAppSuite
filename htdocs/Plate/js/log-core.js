@@ -9,7 +9,7 @@
 (function (root) {
   'use strict';
 
-  var LOG_CORE_VERSION = '0.3';
+  var LOG_CORE_VERSION = '0.4';
 
   var node = typeof module !== 'undefined' && module.exports;
   var N = node ? require('./nutrients.js') : root.PlateNutrients;
@@ -191,6 +191,17 @@
     return out;
   }
 
+  /** For each mandatory label nutrient, how many live entries have no number for it ({ key: count }; voluntary nutrients are left out). */
+  function missingCounts(entries) {
+    var out = {};
+    N.MANDATORY.forEach(function (k) { out[k] = 0; });
+    (entries || []).forEach(function (e) {
+      if (!e || e.deleted) return;
+      N.MANDATORY.forEach(function (k) { if (!e.nutrients || !isNum(e.nutrients[k])) out[k] += 1; });
+    });
+    return out;
+  }
+
   /** The first day of the week that holds the given day; startDow is 0 (Sunday) to 6 (Saturday). */
   function weekStartKey(key, startDow) {
     if (!isDayKey(key)) return null;
@@ -295,7 +306,7 @@
   var api = {
     MEALS: MEALS, SOURCES: SOURCES, QUICK_FIELDS: QUICK_FIELDS, QUICK_LABELS: QUICK_LABELS, NAME_MAX: NAME_MAX,
     isDayKey: isDayKey, dayKey: dayKey, shiftDay: shiftDay, dayLabel: dayLabel, mealForHour: mealForHour, mealLabel: mealLabel,
-    weekStartKey: weekStartKey, dailyAverage: dailyAverage, displayName: displayName, buildEntry: buildEntry, quickEntry: quickEntry, totals: totals,
+    weekStartKey: weekStartKey, dailyAverage: dailyAverage, displayName: displayName, buildEntry: buildEntry, quickEntry: quickEntry, totals: totals, missingCounts: missingCounts,
     entriesForDay: entriesForDay, groupByMeal: groupByMeal, toCsv: toCsv, toJson: toJson, version: LOG_CORE_VERSION
   };
   root.PlateLogCore = api;

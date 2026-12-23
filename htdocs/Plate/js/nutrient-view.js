@@ -1,4 +1,4 @@
-// Plate nutrient view v0.8: the standard nutrient display with the portion converter.
+// Plate nutrient view v0.9: the standard nutrient display with the portion converter.
 // PlateNutrientView.create(container) returns { setFood(food), setValues(spec), getCurrent(), setShowMissing(bool) }.
 //   - setFood shows a looked-up food with the portion converter; setValues shows fixed numbers with no amount box or
 //     unit chips (a day's totals, a saved log entry); getCurrent reports the food, amount and unit the user chose
@@ -9,19 +9,25 @@
 //   - setImpact shows what a looked-up food would do to the goals, recomputed as the amount changes
 //   - header: name, brand, source (an Open Food Facts food also has a link to its page there, to correct it)
 //   - portion converter: amount box plus unit chips (the source's servings, then g, oz, lb, ml, fl oz, cup, tbsp, tsp)
-//   - key facts: calories, macro split bar, protein / carbs / fat, then sodium / sugars / fiber (shown[] when compact)
-//   - collapsible sections (Fats, Carbs and sugars, Vitamins, Minerals) with % Daily Value bars
+//   - key facts: calories, macro split bar, then one bar row each for protein / carbs / fat / sodium / sugars / fiber (shown[] when compact)
+//   - every nutrient is one bar row: the name at the left, "value / target unit" at the right, a subdued fill behind the
+//     text; the target is the goal when there is one, else the Daily Value (no Daily Value: value only, no fill)
+//   - a compact spec's missing{} (counts of entries without a mandatory label nutrient) puts * after that nutrient's
+//     value; the footnote "* indicates not all foods report values." goes under the numbers, or where the host puts it
+//     when the spec has onStars(bool) (PlateNutrientView.footnote is the text)
+//   - collapsible sections (Fats, Carbs and sugars, Vitamins, Minerals) of the same bar rows
 // Nutrients the source did not provide are hidden unless showMissing is on. All text is inserted with textContent.
 // Needs js/units.js, js/nutrients.js and js/food.js. Open or closed sections and each item's last unit are remembered
 // in localStorage (keys plateViewSections and plateLastUnit).
 (function (root) {
   'use strict';
 
-  var VIEW_VERSION = '0.8';
+  var VIEW_VERSION = '0.9';
   var viewCount = 0;                                         // views created so far, for unique element ids
 
   var U = root.PlateUnits, N = root.PlateNutrients, F = root.PlateFood;
-  var KEY_ROW = ['sodium', 'sugars', 'fiber'];                 // second line of key facts
+  var KEY_ROW = ['protein', 'carbs_total', 'fat', 'sodium', 'sugars', 'fiber'];   // key fact rows of a single food
+  var FOOTNOTE = '* indicates not all foods report values.';
   var KCAL_PER_G = { protein: 4, carbs_total: 4, fat: 9 };     // Atwater factors for the macro split
 
   /** Creates an element with optional class and text. */
@@ -45,26 +51,35 @@
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage unavailable: the choice is just not remembered */ }
   }
 
-  /** One nutrient row: label, value with unit, and a Daily Value bar when a Daily Value exists. Null when hidden. */
-  function nutrientRow(def, value, showMissing) {
+  /** A number with thousands separators, as the goal figures are written. */
+  function groupedNumber(key, value) {
+    var text = N.format(key, value);
+    return text === '' ? '' : Number(text).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  }
+
+  /**
+   * One nutrient as a bar row: the name inside at the left, "value* / target unit" inside at the right, and a subdued fill
+   * behind the text for the share of the target. goal is a goals.js item or null (then the Daily Value is the target).
+   * stars is true when some food did not report this nutrient. Null when the value is missing and showMissing is off.
+   */
+  function barRow(def, value, goal, stars, showMissing) {
     var missing = (value === null || value === undefined);
-    if (missing && !showMissing) return null;
-    var row = el('div', 'nv-row' + (missing ? ' nv-row--missing' : ''));
+    if (missing && !showMissing && !goal) return null;
+    var pct = goal ? goal.percent : (missing ? null : N.percentDv(def.key, value));
+    var tone = goal ? (goal.status === 'over' ? 'over' : (goal.status === 'short' || goal.status === 'under' ? 'short' : 'ok'))
+      : (pct !== null && pct > 100 ? 'dvover' : 'ok');
+    var row = el('div', 'nv-bar-row nv-bar-row--' + tone + (missing && !goal ? ' nv-bar-row--missing' : ''));
     row.setAttribute('data-nutrient', def.key);
-    row.appendChild(el('span', 'nv-row__label', def.label));
-    row.appendChild(el('span', 'nv-row__value', missing ? 'not provided' : (N.format(def.key, value) + ' ' + def.unit)));
-    var pct = missing ? null : N.percentDv(def.key, value);
-    if (pct === null) row.appendChild(el('span', 'nv-row__pct'));        // empty cell keeps the value column aligned
-    if (pct !== null) {
-      row.appendChild(el('span', 'nv-row__pct', Math.round(pct) + '%'));
-      var bar = el('span', 'nv-bar' + (pct > 100 ? ' nv-bar--over' : ''));
-      bar.setAttribute('role', 'img');
-      bar.setAttribute('aria-label', Math.round(pct) + ' percent of the daily value');
-      var fill = el('span', 'nv-bar__fill');
-      fill.style.setProperty('--w', Math.min(100, pct) + '%');
-      bar.appendChild(fill);
-      row.appendChild(bar);
+    if (pct !== null) row.appendChild(el('span', 'nv-bar-row__fill')).style.setProperty('--w', Math.max(0, Math.min(100, pct)) + '%');
+    row.appendChild(el('span', 'nv-bar-row__label', def.label));
+    var right;
+    if (missing && !goal) {
+      right = 'not provided';
+    } else {
+      var target = goal ? goal.targetText : (def.dv !== null ? groupedNumber(def.key, def.dv) : '');
+      right = (goal ? goal.totalText : groupedNumber(def.key, value)) + (stars ? '*' : '') + (target ? ' / ' + target : '') + ' ' + def.unit;
     }
+    row.appendChild(el('span', 'nv-bar-row__value', right));
     return row;
   }
 
@@ -107,18 +122,6 @@
     }
     box.appendChild(el('p', 'nv-goal__note', g.note));
     if (weekText) box.appendChild(el('p', 'nv-goal__week muted', weekText));
-  }
-
-  /** One goal as its own row: "total / target" and the goal bar. */
-  function goalRow(g) {
-    var row = el('div', 'nv-goal nv-goal--' + g.status);
-    row.setAttribute('data-nutrient', g.nutrient);
-    var top = el('div', 'nv-goal__top');
-    top.appendChild(el('span', 'nv-goal__label', g.label));
-    top.appendChild(el('span', 'nv-goal__value', g.valueText));
-    row.appendChild(top);
-    goalFoot(row, g, g.weekText);
-    return row;
   }
 
   /** Creates the view inside a container element. */
@@ -248,6 +251,8 @@
     function drawNumbersCore() {
       facts.textContent = '';
       sectionBox.textContent = '';
+      Array.prototype.forEach.call(foot.querySelectorAll('.nv-footnote'), function (n) { n.remove(); });
+      if (fixed && fixed.onStars) fixed.onStars(false);
       how.textContent = '';
       how.classList.remove('nv-how--estimate');
       if (fixed) {
@@ -275,12 +280,24 @@
       function isShown(k) { return !compact || shown.indexOf(k) >= 0; }
       function shownGoal(k) { return isShown(k) ? (goalFor[k] || null) : null; }
       /** A goal row where there is a goal, else the plain nutrient row (null when it has nothing to show). */
-      function rowFor(def) { return goalFor[def.key] ? goalRow(goalFor[def.key]) : nutrientRow(def, v[def.key], showMissing); }
+      var counts = (fixed && fixed.missing) || {};
+      var anyStar = false;
+      /** True when some food did not report the nutrient (only mandatory label nutrients are ever counted). */
+      function starred(k) { return N.isMandatory(k) && counts[k] > 0 && (v[k] !== null || !!goalFor[k]); }
+      /** A bar row for the nutrient, drawn against its goal when it has one (null when it has nothing to show). */
+      function rowFor(def) {
+        var stars = starred(def.key);
+        var row = barRow(def, v[def.key], goalFor[def.key] || null, stars, showMissing);
+        if (row && stars) anyStar = true;
+        return row;
+      }
 
       // Key facts: calories, macro split, protein / carbs / fat
       var calGoal = shownGoal('calories');
       var cal = el('div', 'nv-cal');
-      cal.appendChild(el('span', 'nv-cal__value', calGoal ? calGoal.totalText : (v.calories === null ? '–' : N.format('calories', v.calories))));
+      var calStar = starred('calories');
+      if (calStar && (calGoal || v.calories !== null)) anyStar = true;
+      cal.appendChild(el('span', 'nv-cal__value', (calGoal ? calGoal.totalText : (v.calories === null ? '–' : N.format('calories', v.calories))) + (calStar ? '*' : '')));
       cal.appendChild(el('span', 'nv-cal__unit', calGoal ? '/ ' + calGoal.targetText + ' calories' : 'calories'));
       if (!calGoal && v.calories === null) cal.appendChild(el('span', 'nv-cal__missing', 'not provided'));
       if (calGoal) {
@@ -295,31 +312,9 @@
       }
       var split = macroBar(v);
       if (split) facts.appendChild(split);
-      var macros = el('div', 'nv-macros');
-      ['protein', 'carbs_total', 'fat'].forEach(function (k) {
-        var def = N.get(k);
-        var g = shownGoal(k);
-        var box = el('div', 'nv-macro nv-macro--' + k + (g ? ' nv-goal nv-goal--blend nv-goal--' + g.status : ''));
-        var value = el('span', 'nv-macro__value', g ? g.totalText : (v[k] === null ? '–' : N.format(k, v[k]) + ' g'));
-        box.setAttribute('data-nutrient', k);
-        if (g) {
-          value.appendChild(el('span', 'nv-macro__target', ' / ' + g.targetText + ' g'));
-        }
-        box.appendChild(value);
-        box.appendChild(el('span', 'nv-macro__label', def.label.replace('Total ', '')));
-        if (g) {
-          goalFoot(box, g, g.shortWeekText);
-        } else {
-          var pct = (v[k] === null || compact) ? null : N.percentDv(k, v[k]);
-          if (pct !== null) box.appendChild(el('span', 'nv-macro__pct', Math.round(pct) + '% DV'));
-        }
-        macros.appendChild(box);
-      });
-      facts.appendChild(macros);
-
       // Then one row each: the other shown nutrients when compact, else sodium / sugars / fiber
       var keys = compact
-        ? N.LIST.map(function (n) { return n.key; }).filter(function (k) { return isShown(k) && ['calories', 'protein', 'carbs_total', 'fat'].indexOf(k) < 0; })
+        ? N.LIST.map(function (n) { return n.key; }).filter(function (k) { return isShown(k) && k !== 'calories'; })
         : KEY_ROW;
       var keyRows = el('div', 'nv-keyrows');
       keys.forEach(function (k) {
@@ -336,6 +331,9 @@
       });
       if (compact) foldSections(goals.filter(function (g) { return !isShown(g.nutrient); }), rowFor);
       if (compact && fixed.onPick) makePickable();
+      // The host places the footnote at the bottom of its page (spec.onStars); without one it sits under the numbers
+      if (fixed && fixed.onStars) fixed.onStars(anyStar);
+      else if (anyStar) foot.appendChild(el('p', 'nv-footnote muted small', FOOTNOTE));
     }
 
     /** Makes each nutrient row and tile on the card a button that calls the spec's onPick with the nutrient key. */
@@ -473,5 +471,5 @@
     };
   }
 
-  root.PlateNutrientView = { create: create, version: VIEW_VERSION };
+  root.PlateNutrientView = { create: create, footnote: FOOTNOTE, version: VIEW_VERSION };
 })(window);

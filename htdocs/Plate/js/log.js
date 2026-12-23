@@ -13,7 +13,7 @@
 // Needs js/units.js, nutrients.js, food.js, nutrient-view.js, log-core.js, store.js and shell.js.
 // All text is inserted with textContent.
 
-const LOG_VERSION = '0.8';
+const LOG_VERSION = '0.9';
 
 (function () {
   'use strict';
@@ -233,6 +233,8 @@ const LOG_VERSION = '0.8';
 
       // Summary area: the day's totals now; goal charts and reports can be added above or in it later
       var summary = el('div', 'log-summary');
+      var footnote = el('p', 'nv-footnote muted small', PlateNutrientView.footnote);   // bottom of the day; shown when a total has a *
+      footnote.hidden = true;
       var goals = progress ? progress.forDay(key) : [];
       // Today shows its goals even before anything is logged, so the targets and catch-up figures are visible
       if (entries.length || (goals.length && key === today())) {
@@ -240,6 +242,7 @@ const LOG_VERSION = '0.8';
         view.setShowMissing(!!shell.settings.get('showMissing'));
         view.setValues({
           nutrients: C.totals(entries), compact: true, hideHead: true, goals: goals, shown: shell.settings.get('shownNutrients'),
+          missing: C.missingCounts(entries), onStars: function (any) { footnote.hidden = !any; },
           onPick: function (nutrient) { openFoods(nutrient, key); }
         });
       } else {
@@ -291,6 +294,7 @@ const LOG_VERSION = '0.8';
         }
         panel.appendChild(card);
       });
+      panel.appendChild(footnote);
     }
 
     /** Redraws the three panels around the selected day, re-centers the strip and updates the toolbar. */

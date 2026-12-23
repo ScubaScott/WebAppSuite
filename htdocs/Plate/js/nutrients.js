@@ -5,10 +5,15 @@
 (function (root) {
   'use strict';
 
-  var NUTRIENTS_VERSION = '0.2';
+  var NUTRIENTS_VERSION = '0.3';
 
   // Nutrients shown on the Log and Summary totals until the user picks their own (shownNutrients setting)
   var DEFAULT_SHOWN = ['calories', 'protein', 'carbs_total', 'fat'];
+
+  // Nutrients a US Nutrition Facts label must list (21 CFR 101.9); a food that lacks one of these in the data has a gap,
+  // while a missing voluntary nutrient (polyunsaturated and monounsaturated fat, vitamins A and C) is normal.
+  var MANDATORY = ['calories', 'fat', 'saturated_fat', 'trans_fat', 'cholesterol', 'sodium', 'carbs_total', 'fiber', 'sugars',
+    'added_sugars', 'protein', 'vitamin_d', 'calcium', 'iron', 'potassium'];
 
   // key, label, unit, section, FDA adult Daily Value in the same unit (null when none exists), fatsecret field name
   var LIST = [
@@ -56,6 +61,9 @@
   function fromFatsecretField(field) { return Object.prototype.hasOwnProperty.call(BY_FATSECRET, field) ? BY_FATSECRET[field] : null; }
 
   /** Lists the nutrients of one display section in order. */
+  /** True when a US label must list the nutrient. */
+  function isMandatory(key) { return MANDATORY.indexOf(key) >= 0; }
+
   function inSection(sectionId) { return LIST.filter(function (n) { return n.section === sectionId; }); }
 
   /** Normalizes a nutrient unit label ("MG", "µg", "UG") to g, mg, mcg, kcal, kj or iu; unknown text comes back lower case. */
@@ -124,7 +132,7 @@
   }
 
   var api = {
-    LIST: LIST, DEFAULT_SHOWN: DEFAULT_SHOWN, SECTIONS: SECTIONS, get: get, fromFatsecretField: fromFatsecretField, inSection: inSection,
+    LIST: LIST, DEFAULT_SHOWN: DEFAULT_SHOWN, MANDATORY: MANDATORY, isMandatory: isMandatory, SECTIONS: SECTIONS, get: get, fromFatsecretField: fromFatsecretField, inSection: inSection,
     unitName: unitName, convert: convert, percentDv: percentDv, amountFromPercentDv: amountFromPercentDv,
     scale: scale, times: times, format: format, version: NUTRIENTS_VERSION
   };

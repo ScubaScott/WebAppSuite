@@ -5,7 +5,7 @@
 // A change closes the old record yesterday and starts a new one today, so past days keep the target they had.
 // Each day is judged against its daily target. The week adds those targets up over the past days that have log entries:
 // the balance is how far their total is outside that budget, and the catch-up figure spreads it over the days left
-// (today included). A food that does not report a nutrient is counted as "missing", so totals read "at least".
+// (today included). A food that does not report a nutrient is counted as "missing" (the display marks such totals with *).
 // Needs nutrients.js and log-core.js.
 (function (root) {
   'use strict';

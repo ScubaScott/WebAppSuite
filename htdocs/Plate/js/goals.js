@@ -6,7 +6,7 @@
 // forAverage(entries, average), impact(day, excludeId, nutrients) } for the Log, Summary and Lookup screens. It is undefined while Goals is off.
 // Needs js/nutrients.js, log-core.js, goal-core.js, sheet.js, store.js and shell.js. All text is inserted with textContent.
 
-const GOALS_VERSION = '0.2';
+const GOALS_VERSION = '0.3';
 
 (function () {
   'use strict';
@@ -52,9 +52,8 @@ const GOALS_VERSION = '0.2';
     var target = (p.min !== null && p.max !== null && p.min !== p.max)
       ? G.amount(key, p.min) + '–' + G.amount(key, p.max)
       : G.amount(key, p.max !== null ? p.max : p.min);
-    var total = (p.missing ? 'at least ' : '') + G.amount(key, p.total);
+    var total = G.amount(key, p.total);
     var note = G.statusText(p, p.total);
-    if (p.missing) note += ' · ' + p.missing + ' not reported';
     var offTrack = !!week && week.catchUp !== null;          // the week only speaks up when the daily aim has moved
     return {
       nutrient: key, label: label(key), status: p.status, percent: p.percent,
@@ -277,7 +276,7 @@ const GOALS_VERSION = '0.2';
         w.days.forEach(function (d) {
           var cell = el('li', 'goal-day goal-day--' + d.status);
           var said = MARKS[d.status];
-          if (d.total !== null) said = (d.missing ? 'at least ' : '') + G.withUnit(w.nutrient, d.total) + ', ' + said;
+          if (d.total !== null) said = G.withUnit(w.nutrient, d.total) + ', ' + said;
           cell.setAttribute('aria-label', weekday(d.date) + (said ? ': ' + said : ''));
           cell.title = cell.getAttribute('aria-label');
           cell.append(el('span', 'goal-day__name', weekday(d.date).slice(0, 2)), el('span', 'goal-day__dot'));
