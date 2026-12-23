@@ -1,4 +1,4 @@
-// Plate food v0.3: pure functions, no DOM and no network.
+// Plate food v0.4: pure functions, no DOM and no network.
 // Maps each source's answer (api/lookup.php source entries, api/restaurant.php item detail) to ONE Food shape and
 // converts any amount in any unit to nutrients (the portion converter).
 //
@@ -15,7 +15,7 @@
 (function (root) {
   'use strict';
 
-  var FOOD_VERSION = '0.3';
+  var FOOD_VERSION = '0.4';
 
   var node = typeof module !== 'undefined' && module.exports;
   var U = node ? require('./units.js') : root.PlateUnits;
@@ -127,7 +127,7 @@
       });
     }
     food.density = chooseDensity(food, densityFromServing(parsed, base));
-    return food;
+    return addPerPiece(food);
   }
 
   /** Maps a whole api/lookup.php answer to { off: Food|null, usda: Food|null }. */
@@ -206,6 +206,39 @@
     servings.forEach(function (s) { if (!fromServing && s._density) fromServing = s._density; });
     food.density = chooseDensity(food, fromServing);
     servings.forEach(function (s) { delete s._density; delete s.isDefault; });
+    return addPerPiece(food);
+  }
+
+  /** Singular of a counted word ("strips" becomes "strip", "cookies" "cookie", "sandwiches" "sandwich"). */
+  function singular(word) {
+    var w = String(word).trim();
+    if (/ies$/i.test(w) && w.length > 4) return w.slice(0, -3) + 'y';
+    if (/(ch|sh|x|ss|z)es$/i.test(w)) return w.slice(0, -2);
+    if (/[^s]s$/i.test(w)) return w.slice(0, -1);
+    return w;
+  }
+
+  /**
+   * Adds a "per <piece>" serving after the source's own servings for each one counted in pieces ("3 strips" gives
+   * "per strip"), so a number of pieces can be typed directly. Its numbers are the counted serving divided by the count.
+   */
+  function addPerPiece(food) {
+    var added = [];
+    food.servings.forEach(function (s) {
+      var h = U.parseServing(s.label).household;
+      if (!h || h.unit || !h.word || !(h.count > 1)) return;       // only a plain count of a non-unit word
+      var label = 'per ' + singular(h.word).toLowerCase();
+      var taken = food.servings.concat(added).some(function (x) { return x.label.toLowerCase() === label; });
+      if (taken || (!s.perServing && !s.baseAmount)) return;
+      added.push({
+        id: '',
+        label: label,
+        baseKind: s.baseKind,
+        baseAmount: s.baseAmount ? s.baseAmount / h.count : null,
+        perServing: s.perServing ? N.times(s.perServing, 1 / h.count) : null
+      });
+    });
+    added.forEach(function (s) { s.id = 'serving:' + food.servings.length; food.servings.push(s); });
     return food;
   }
 

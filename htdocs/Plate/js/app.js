@@ -3,7 +3,7 @@
 // (js/api.js), then shown as a side-by-side nutrient table. All API text is inserted with
 // textContent, never innerHTML, because Open Food Facts text is written by the public.
 
-const APP_VERSION = '0.9';
+const APP_VERSION = '1.0';
 
 (function () {
   'use strict';
