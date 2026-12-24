@@ -1,6 +1,6 @@
 /* Stylesheet version identifier */
 :root {
-    --version: "1.7";
+    --version: "1.8";
 }
 
 /* CSS Theme Definitions & Custom Properties: Default to Grass theme */
@@ -829,4 +829,62 @@ body {
     border-radius: 8px;
     background: var(--input-field-bg);
     cursor: pointer;
+}
+
+/* Floating hold-to-remove meter shown above a held bag; the red fill drains as the hold time runs out */
+.remove-meter {
+    position: fixed;
+    z-index: 1200;
+    width: 160px;
+    height: 32px;
+    transform: translateX(-50%);
+    border-radius: 16px;
+    overflow: hidden;
+    background: rgba(15, 23, 42, 0.92);
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+}
+.remove-meter.show {
+    opacity: 1;
+    visibility: visible;
+}
+.remove-meter-fill {
+    position: absolute;
+    inset: 0;
+    background: #ef4444;
+    transform-origin: left center;
+}
+.remove-meter-text {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    font-size: 0.85rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+/* Deleted: green "Removed" pop, then fade out */
+.remove-meter.done {
+    animation: meterPop 0.7s ease-out forwards;
+}
+.remove-meter.done .remove-meter-fill {
+    animation: none !important;
+    transform: scaleX(1);
+    background: #16a34a;
+}
+@keyframes meterDrain {
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0); }
+}
+@keyframes meterPop {
+    0% { transform: translateX(-50%) scale(1); opacity: 1; }
+    30% { transform: translateX(-50%) scale(1.3); opacity: 1; }
+    100% { transform: translateX(-50%) scale(1); opacity: 0; }
 }

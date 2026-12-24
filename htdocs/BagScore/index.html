@@ -84,6 +84,12 @@
         </div>
     </div>
 
+    <!-- Floating hold-to-remove meter: drains while a bag is held, shows "Removed" when it is deleted -->
+    <div id="remove-meter" class="remove-meter" aria-hidden="true">
+        <div class="remove-meter-fill" id="remove-meter-fill"></div>
+        <span class="remove-meter-text" id="remove-meter-text">Removing</span>
+    </div>
+
     <!-- Settings Modal Dialog -->
     <div id="settingsModal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-label="Settings">
         <div class="settings-dialog">
@@ -167,7 +173,7 @@
 
     <!-- Footer displaying application version and profile sync status -->
     <footer class="app-footer">
-        <p>Version <span id="appVersion">2.5</span></p>
+        <p>Version <span id="appVersion">2.6</span></p>
     </footer>
 
     <!-- Application JavaScript Logic -->
@@ -605,7 +611,7 @@
         }
 
         // Board press handling: a quick tap places a bag; holding on an existing bag for 3 s removes it
-        const LONG_PRESS_MS = 2000;   // hold time that removes a bag (matches the .bag.pressing animation length)
+        const LONG_PRESS_MS = 2000;   // hold time that removes a bag (the .bag.pressing animation uses the same length)
         const MOVE_CANCEL_PX = 10;    // finger drift that cancels the press
         const BAG_HIT_RADIUS = 24;    // px from a bag's center that counts as pressing it
         const boardEl = document.getElementById('board-element');
@@ -623,9 +629,45 @@
             return null;
         }
 
+        const removeMeter = document.getElementById('remove-meter');
+        const removeMeterFill = document.getElementById('remove-meter-fill');
+        const removeMeterText = document.getElementById('remove-meter-text');
+        let removeMeterTimer = null;  // hides the meter shortly after "Removed" pops
+
+        // Show the floating meter above the held bag (clear of the finger), full and draining over the hold time
+        function showRemoveMeter(bagEl) {
+            clearTimeout(removeMeterTimer);
+            const r = bagEl.getBoundingClientRect();
+            const halfWidth = removeMeter.offsetWidth / 2 || 80;
+            const x = Math.min(window.innerWidth - halfWidth - 8, Math.max(halfWidth + 8, r.left + r.width / 2));
+            const y = Math.max(8, r.top - 80);
+            removeMeter.style.left = x + 'px';
+            removeMeter.style.top = y + 'px';
+            removeMeterText.textContent = 'Removing';
+            removeMeter.classList.remove('show', 'done');
+            removeMeterFill.style.animation = 'none';
+            void removeMeter.offsetWidth; // restart the drain animation from full
+            removeMeterFill.style.animation = `meterDrain ${LONG_PRESS_MS}ms linear forwards`;
+            removeMeter.classList.add('show');
+        }
+
+        // Hide the meter immediately (released early or moved away)
+        function hideRemoveMeter() {
+            clearTimeout(removeMeterTimer);
+            removeMeter.classList.remove('show', 'done');
+        }
+
+        // The bag was deleted: the meter says "Removed", pops, then goes away
+        function finishRemoveMeter() {
+            removeMeterText.textContent = 'Removed';
+            removeMeter.classList.add('done');
+            removeMeterTimer = setTimeout(hideRemoveMeter, 700);
+        }
+
         // Abort the current press and clear its feedback
         function cancelPress() {
             if (!press) return;
+            if (!press.fired) hideRemoveMeter();
             clearTimeout(press.timer);
             if (press.bagEl) press.bagEl.classList.remove('pressing');
             press = null;
@@ -639,9 +681,11 @@
             press = { x: e.clientX, y: e.clientY, target, bagEl, fired: false, timer: null };
             if (bagEl) {
                 bagEl.classList.add('pressing');
+                showRemoveMeter(bagEl);
                 const cur = press;
                 cur.timer = setTimeout(() => {
                     cur.fired = true;
+                    finishRemoveMeter();
                     removeBag(bagEl.dataset.team, parseInt(bagEl.dataset.index, 10));
                 }, LONG_PRESS_MS);
             }
@@ -783,7 +827,7 @@
         });
 
         // Application version identifier
-        const VERSION = '2.5';
+        const VERSION = '2.6';
         const APP_VERSION = VERSION;
         const versionEl = document.getElementById('appVersion');
         if (versionEl) {
