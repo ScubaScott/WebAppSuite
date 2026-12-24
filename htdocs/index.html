@@ -219,6 +219,12 @@
             gap: 20px;
         }
 
+        /* Shown on a card whose app cannot run in this browser */
+        .app-unsupported {
+            color: var(--md-text-sub);
+            font-size: 14px;
+        }
+
         /* App Card Styling */
         .app-card {
             background-color: var(--md-card-bg);
@@ -233,7 +239,8 @@
             color: inherit;
         }
 
-        .app-card:hover {
+        /* Cards without a link (app unavailable) get no hover lift */
+        .app-card[href]:hover {
             box-shadow: 0 4px 12px 0 rgba(60, 64, 67, 0.15);
             transform: translateY(-2px);
             border-color: transparent;
@@ -527,7 +534,7 @@
         </button>
         <div id="refreshStatus" class="refresh-status" aria-live="polite"></div>
         <p class="app-version" style="margin-top: 12px; font-size: 0.75rem; color: #a1a1aa;">Version <span
-                id="footerVersion">3.0</span></p>
+                id="footerVersion">3.1</span></p>
     </footer>
 
     <!-- Feedback toast for link copying -->
@@ -538,7 +545,7 @@
 
     <script>
         // Main application suite version identifier
-        const VERSION = '3.0';
+        const VERSION = '3.1';
         document.getElementById('footerVersion').textContent = VERSION;
 
         // Share button interaction using Web Share API with clipboard fallback
@@ -679,6 +686,20 @@
             });
             document.getElementById('adminBtn').hidden = !SuiteProfile.isAdmin();
         }
+
+        // Toys needs Web Bluetooth. Without it the tile stays (for users with access) but has no
+        // link, and the launch action is replaced by an explanation
+        function applyBluetoothSupport() {
+            if (navigator.bluetooth) return;
+            const card = document.querySelector('.app-card[data-app-id="toys"]');
+            if (!card) return;
+            card.removeAttribute('href');
+            const note = document.createElement('div');
+            note.className = 'app-unsupported';
+            note.textContent = 'Bluetooth is not supported in this browser.';
+            card.querySelector('.app-action').replaceWith(note);
+        }
+        applyBluetoothSupport();
 
         // Initialize user profile launcher widget and footer indicator
         if (window.SuiteProfile) {
