@@ -1,11 +1,11 @@
-// Recipes ingredient parser v1.0: pure functions, no DOM and no storage.
+// Recipes ingredient parser v1.1: pure functions, no DOM and no storage.
 // Turns typed or pasted lines ("1 1/2 cups flour, sifted", "1 (14 oz) can tomatoes", "For the sauce:") into
 // ingredient parts: { type, amount, amount_max, unit, item, note, scalable, original }. Also reads amounts and
 // splits pasted directions into steps.
 (function (root) {
   'use strict';
 
-  var PARSER_VERSION = '1.0';
+  var PARSER_VERSION = '1.1';
   var node = typeof module !== 'undefined' && module.exports;
   var U = node ? require('./units.js') : root.RecipeUnits;
 
@@ -106,6 +106,18 @@
     return out;
   }
 
+  /** "flour, sifted" as { item: 'flour', note: 'sifted' }: split at the first comma outside brackets. */
+  function splitName(text) {
+    var t = String(text || '').trim();
+    var depth = 0;
+    for (var i = 0; i < t.length; i++) {
+      if (t[i] === '(') depth++;
+      else if (t[i] === ')') depth--;
+      else if (t[i] === ',' && depth === 0) return { item: t.slice(0, i).trim(), note: t.slice(i + 1).trim() };
+    }
+    return { item: t, note: '' };
+  }
+
   /** Every non-blank line of a pasted ingredient list. */
   function parseList(text) {
     return String(text || '').split(/\r?\n/).map(parseLine).filter(Boolean);
@@ -118,7 +130,7 @@
     }).filter(Boolean);
   }
 
-  var api = { amount: amount, number: number, parseLine: parseLine, parseList: parseList, parseSteps: parseSteps, version: PARSER_VERSION };
+  var api = { amount: amount, number: number, parseLine: parseLine, parseList: parseList, parseSteps: parseSteps, splitName: splitName, version: PARSER_VERSION };
   root.RecipeParser = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);

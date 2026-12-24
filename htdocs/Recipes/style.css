@@ -1,4 +1,4 @@
-/* Recipes v1.0: light holiday theme. Every colour is a token on :root. */
+/* Recipes v1.1: light holiday theme. Every colour is a token on :root. */
 :root {
   color-scheme: light;
   --bg: #fdf8f2;                 /* warm snow */
@@ -130,7 +130,8 @@ textarea { resize: vertical; }
 .heart { color: var(--accent); }
 .stepper { display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 10px; font-size: 1.1rem; }
 .btn.round { border-radius: 50%; width: 44px; height: 44px; padding: 0; font-size: 1.4rem; }
-.card .chips { justify-content: flex-start; }
+.scale-row { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 700; }
+.scale-row .scale-input { width: 90px; text-align: center; }
 .ingredients { list-style: none; margin: 0; padding: 0; }
 .ingredients li { padding: 7px 0; border-bottom: 1px solid var(--border); }
 .ingredients li:last-child { border-bottom: 0; }
@@ -148,11 +149,12 @@ textarea { resize: vertical; }
 .field-row > * { flex: 1; }
 .check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .check input { width: 22px; height: 22px; accent-color: var(--green); }
-.ing-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--border); }
-.ing-row .ing-item, .ing-row .ing-note { grid-column: 1 / -1; }
-.ing-row .check { font-size: 0.85rem; }
-.ing-row .row-tools { grid-column: 2; }
-.ing-row--heading .ing-item { font-weight: 800; }
+.ing-row { display: flex; gap: 4px; align-items: center; padding: 3px 0; }
+.ing-row input.ing-amount { width: 56px; flex: none; padding: 8px 4px; text-align: center; }
+.ing-row select.ing-unit { width: 80px; flex: none; padding: 8px 2px; }
+.ing-row .ing-name { flex: 1; }
+.ing-row .ing-name--heading { font-weight: 800; color: var(--accent); }
+.btn.ing-btn { flex: none; min-width: 32px; width: 32px; padding: 0; border-color: transparent; color: var(--muted); }
 .row-tools { display: flex; gap: 6px; justify-content: flex-end; }
 .step-row { margin-bottom: 10px; }
 .step-row .row-tools { margin-top: 4px; }

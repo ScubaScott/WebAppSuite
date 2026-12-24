@@ -1,4 +1,4 @@
-// Recipes view screen v1.0: one recipe with its servings control, ingredients, steps, rating and photos.
+// Recipes view screen v1.1: one recipe with its servings control, ingredients, steps, rating and photos.
 // Scaling changes only what is shown; the saved recipe is never altered.
 (function () {
   'use strict';
@@ -50,20 +50,35 @@
         tags.length ? el('div', { class: 'chips' }, tags.map(t => el('span', { class: 'tag', text: t.name }))) : '');
     }
 
-    function setFactor(value) { factor = value; drawScale(); drawIngredients(); drawSteps(); }
+    // Sets the scale and redraws what depends on it; the box being typed in is left alone
+    function setFactor(value, typing) {
+      factor = value;
+      if (!typing) factorInput.value = Number(factor.toFixed(2));
+      factorInput.removeAttribute('aria-invalid');
+      drawServings();
+      drawIngredients();
+      drawSteps();
+    }
 
-    function drawScale() {
-      scaleBox.textContent = '';
-      const multipliers = el('div', { class: 'chips' }, [[0.5, '½×'], [1, '1×'], [2, '2×'], [3, '3×']].map(([m, label]) =>
-        button(label, () => setFactor(m), 'chip', { 'aria-pressed': String(Math.abs(factor - m) < 1e-9) })));
-      if (base) {
-        const servings = Number((base * factor).toFixed(2));
-        scaleBox.append(el('div', { class: 'stepper' },
-          button('−', () => setFactor(Math.max(1, Math.ceil(servings) - 1) / base), 'round', { 'aria-label': 'Fewer', disabled: servings <= 1 }),
-          el('strong', { 'aria-live': 'polite', text: servings + ' ' + recipe.servings.label }),
-          button('+', () => setFactor((Math.floor(servings) + 1) / base), 'round', { 'aria-label': 'More' })));
-      }
-      scaleBox.append(multipliers);
+    const factorInput = el('input', { class: 'scale-input', inputmode: 'decimal', 'aria-label': 'Scale', autocomplete: 'off',
+      onfocus: e => e.target.select(),
+      oninput: e => {
+        const value = RecipeParser.number(e.target.value.replace(',', '.'));
+        if (value > 0 && value <= 100) setFactor(value, true);
+        else e.target.setAttribute('aria-invalid', 'true');
+      },
+      onblur: () => setFactor(factor) });
+    const stepper = el('div', { class: 'stepper' });
+    scaleBox.append(base ? stepper : '', el('label', { class: 'scale-row' }, 'Scale', factorInput, '\u00d7'));
+
+    function drawServings() {
+      if (!base) return;
+      const servings = Number((base * factor).toFixed(2));
+      stepper.textContent = '';
+      stepper.append(
+        button('\u2212', () => setFactor(Math.max(1, Math.ceil(servings) - 1) / base), 'round', { 'aria-label': 'Fewer', disabled: servings <= 1 }),
+        el('strong', { 'aria-live': 'polite', text: servings + ' ' + recipe.servings.label }),
+        button('+', () => setFactor((Math.floor(servings) + 1) / base), 'round', { 'aria-label': 'More' }));
     }
 
     function drawIngredients() {

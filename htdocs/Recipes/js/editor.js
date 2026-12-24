@@ -1,11 +1,8 @@
-// Recipes editor v1.0: adds or changes a recipe. The work in progress is kept as a draft on the device, so it
+// Recipes editor v1.1: adds or changes a recipe. The work in progress is kept as a draft on the device, so it
 // survives the page being reloaded (a phone may do that while the camera is open).
 (function () {
   'use strict';
   const { el, button, photo, data, save, go } = RecipeApp;
-
-  const UNIT_CHOICES = ['tsp', 'tbsp', 'cup', 'oz', 'lb', 'fl oz', 'qt', 'g', 'kg', 'ml', 'l',
-    'pinch', 'clove', 'can', 'jar', 'package', 'slice', 'stick'];
 
   function readDraft() {
     try { return JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) { return null; }
@@ -13,22 +10,23 @@
 
   function clearDraft() { localStorage.removeItem(DRAFT_KEY); }
 
+  // An ingredient as the editor holds it: the amount as typed text, a unit id and one box for the name and note
   function newLine(type) {
-    return { id: RecipeStore.uuid(), type: type || 'item', amountText: '', unit: '', item: '', note: '', scalable: true, original: '' };
+    return { id: RecipeStore.uuid(), type: type || 'item', amountText: '', unit: '', name: '', scalable: true, original: '' };
   }
 
-  // A parsed or saved ingredient as the editor holds it (amounts as typed text)
   function toLine(i) {
     return Object.assign(newLine(i.type), {
       id: i.id || RecipeStore.uuid(), amountText: RecipeScaler.editText(i.amount, i.amount_max),
-      unit: RecipeUnits.label(i.unit), item: i.item, note: i.note, scalable: i.scalable !== false, original: i.original || ''
+      unit: i.unit || '', name: [i.item, i.note].filter(Boolean).join(', '), scalable: i.scalable !== false, original: i.original || ''
     });
   }
+
+  const isBlank = line => line.type === 'item' && !line.amountText.trim() && !line.name.trim();
 
   function toModel(recipe) {
     const model = JSON.parse(JSON.stringify(recipe));
     model.ingredients = recipe.ingredients.map(toLine);
-    if (!model.ingredients.length) model.ingredients.push(newLine());
     if (!model.steps.length) model.steps.push('');
     return model;
   }
@@ -44,6 +42,12 @@
     const restored = !!(draft && draft.key === key);
     const model = restored ? draft.model : toModel(existing || RecipeCore.emptyRecipe());
     let dirty = restored;
+    // A draft saved by version 1.0 holds the name and note apart
+    model.ingredients.forEach(line => {
+      if (line.name !== undefined) return;
+      line.name = [line.item, line.note].filter(Boolean).join(', ');
+      line.unit = RecipeUnits.normalize(line.unit) || line.unit || '';
+    });
 
     function changed() {
       dirty = true;
@@ -67,37 +71,87 @@
 
     /* ---------------------------------------------------------- ingredients */
 
+    // One line per ingredient. A blank line always waits at the end; blank lines are dropped on save.
     const ingredientBox = el('div', {});
+    let reordering = false;
+    const reorderBtn = button('Reorder', () => { reordering = !reordering; drawIngredients(); });
 
-    function drawIngredients() {
-      ingredientBox.textContent = '';
-      model.ingredients.forEach((line, index) => {
-        const input = (name, placeholder, cls, extra) => el('input', Object.assign({
-          class: cls, value: line[name], placeholder, 'aria-label': placeholder,
-          oninput: e => { line[name] = e.target.value; e.target.removeAttribute('aria-invalid'); changed(); }
-        }, extra));
-        const row = el('div', { class: 'ing-row' + (line.type === 'heading' ? ' ing-row--heading' : '') });
-        if (line.type === 'heading') {
-          row.append(input('item', 'Section name (For the sauce)', 'ing-item'));
-        } else {
-          row.append(
-            input('amountText', 'Amount', 'ing-amount', { inputmode: 'text' }),
-            input('unit', 'Unit', 'ing-unit', { list: 'unitList', autocapitalize: 'off' }),
-            input('item', 'Ingredient', 'ing-item'),
-            input('note', 'Note (chopped, softened)', 'ing-note'),
-            el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: line.scalable,
-              onchange: e => { line.scalable = e.target.checked; changed(); } }), 'Scale this amount'));
-        }
-        row.append(rowTools(model.ingredients, index, drawIngredients, 'line'));
-        ingredientBox.append(row);
-      });
+    function needsBlank() {
+      const last = model.ingredients[model.ingredients.length - 1];
+      return !last || last.type === 'heading' || !isBlank(last);
     }
 
-    function addLine(type) {
-      model.ingredients.push(newLine(type));
+    function addBlank() {
+      const line = newLine();
+      model.ingredients.push(line);
+      ingredientBox.append(ingredientRow(line));
+    }
+
+    function ingredientRow(line) {
+      const update = (name, e) => {
+        line[name] = e.target.value;
+        e.target.removeAttribute('aria-invalid');
+        changed();
+        if (needsBlank()) addBlank();
+      };
+      const input = (name, label, cls, extra) => el('input', Object.assign(
+        { class: cls, value: line[name], placeholder: label, 'aria-label': label, oninput: e => update(name, e) }, extra));
+      const row = el('div', { class: 'ing-row' });
+
+      if (line.type === 'heading') {
+        row.append(input('name', 'Section name (For the sauce)', 'ing-name ing-name--heading'));
+      } else {
+        const units = [''].concat(RecipeUnits.IDS);
+        if (line.unit && !units.includes(line.unit)) units.push(line.unit);
+        const unit = el('select', { class: 'ing-unit', 'aria-label': 'Measurement', onchange: e => update('unit', e) },
+          units.map(u => el('option', { value: u, text: RecipeUnits.label(u) || '\u2013' })));
+        unit.value = line.unit;
+        row.append(
+          input('amountText', 'Qty', 'ing-amount', { inputmode: 'decimal' }),
+          unit,
+          input('name', 'Ingredient', 'ing-name', { enterkeyhint: 'next', onkeydown: e => {
+            if (e.key !== 'Enter' || !row.nextElementSibling) return;
+            e.preventDefault();
+            row.nextElementSibling.querySelector('input').focus();
+          } }));
+      }
+
+      const move = step => {
+        const from = model.ingredients.indexOf(line);
+        model.ingredients.splice(from + step, 0, model.ingredients.splice(from, 1)[0]);
+        changed();
+        drawIngredients();
+      };
+      const index = model.ingredients.indexOf(line);
+      if (reordering) {
+        row.append(
+          button('\u2191', () => move(-1), 'ing-btn', { 'aria-label': 'Move line up', disabled: index === 0 }),
+          button('\u2193', () => move(1), 'ing-btn', { 'aria-label': 'Move line down', disabled: index === model.ingredients.length - 1 }));
+      } else {
+        row.append(button('\u2715', () => {
+          model.ingredients.splice(model.ingredients.indexOf(line), 1);
+          changed();
+          drawIngredients();
+        }, 'ing-btn', { 'aria-label': 'Remove line', tabindex: -1 }));
+      }
+      return row;
+    }
+
+    function drawIngredients() {
+      if (needsBlank()) model.ingredients.push(newLine());
+      reorderBtn.textContent = reordering ? 'Done reordering' : 'Reorder';
+      ingredientBox.textContent = '';
+      model.ingredients.forEach(line => ingredientBox.append(ingredientRow(line)));
+    }
+
+    // A section heading takes the place of the waiting blank line, and a new blank line follows it
+    function addSection() {
+      const last = model.ingredients[model.ingredients.length - 1];
+      if (last && isBlank(last)) model.ingredients.pop();
+      const at = model.ingredients.push(newLine('heading')) - 1;
       changed();
       drawIngredients();
-      ingredientBox.lastElementChild.querySelector('input').focus();
+      ingredientBox.children[at].querySelector('input').focus();
     }
 
     // A textarea for pasting several lines at once
@@ -109,7 +163,7 @@
     }
 
     const pasteIngredients = pasteBox('Paste a list', 'One ingredient per line, for example:\n1 1/2 cups flour\n2-3 cloves garlic, minced', text => {
-      model.ingredients = model.ingredients.filter(l => l.item || l.amountText).concat(RecipeParser.parseList(text).map(toLine));
+      model.ingredients = model.ingredients.filter(l => !isBlank(l)).concat(RecipeParser.parseList(text).map(toLine));
       drawIngredients();
     });
 
@@ -213,14 +267,16 @@
       const lines = [];
       for (let i = 0; i < model.ingredients.length; i++) {
         const line = model.ingredients[i];
-        const amount = RecipeParser.amount(line.type === 'heading' ? '' : line.amountText);
+        if (isBlank(line)) continue;
+        const heading = line.type === 'heading';
+        const amount = RecipeParser.amount(heading ? '' : line.amountText);
         if (!amount) {
           ingredientBox.children[i].querySelector('.ing-amount').setAttribute('aria-invalid', 'true');
-          await SuiteDialog.alert('"' + line.amountText + '" is not an amount. Use numbers such as 2, 1 1/2 or 2-3, and put words in the note.', { title: 'Check an amount' });
+          await SuiteDialog.alert('"' + line.amountText + '" is not an amount. Use a number such as 2, 1.5 or 1/2.', { title: 'Check an amount' });
           return;
         }
-        lines.push(Object.assign({}, line, { amount: amount.amount, amount_max: amount.max,
-          unit: RecipeUnits.normalize(line.unit) || line.unit.trim() }));
+        const named = heading ? { item: line.name, note: '' } : RecipeParser.splitName(line.name);
+        lines.push(Object.assign({}, line, named, { amount: amount.amount, amount_max: amount.max, unit: line.unit }));
       }
       const built = RecipeCore.buildRecipe(Object.assign({}, model, { ingredients: lines }),
         { id: existing ? existing.id : RecipeStore.uuid(), now: RecipeStore.now(), createdAt: existing && existing.created_at });
@@ -266,9 +322,8 @@
           }))),
       el('section', { class: 'card' }, el('h3', { text: 'Photos' }), photoBox, fileInput, addPhotoBtn),
       el('section', { class: 'card' }, el('h3', { text: 'Ingredients' }),
-        el('datalist', { id: 'unitList' }, UNIT_CHOICES.map(u => el('option', { value: u }))),
         ingredientBox,
-        el('div', { class: 'toolbar' }, button('+ Ingredient', () => addLine('item')), button('+ Section', () => addLine('heading')), pasteIngredients.toggle),
+        el('div', { class: 'toolbar' }, button('+ Section', addSection), pasteIngredients.toggle, reorderBtn),
         pasteIngredients.box),
       el('section', { class: 'card' }, el('h3', { text: 'Directions' }), stepBox,
         el('div', { class: 'toolbar' }, button('+ Step', () => { model.steps.push(''); changed(); drawSteps(); stepBox.lastElementChild.querySelector('textarea').focus(); }), pasteSteps.toggle),

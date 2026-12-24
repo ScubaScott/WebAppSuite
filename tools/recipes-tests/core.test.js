@@ -45,6 +45,11 @@ test('ingredient lines', () => {
 
 const at = (line, factor) => { const s = S.scale(P.parseLine(line), factor); return (s.quantity + ' ' + s.unit).trim(); };
 
+test('name and note', () => {
+  assert.deepStrictEqual(P.splitName('flour, sifted'), { item: 'flour', note: 'sifted' });
+  assert.deepStrictEqual(P.splitName('beans (black, rinsed)'), { item: 'beans (black, rinsed)', note: '' });
+});
+
 test('scaling', () => {
   assert.strictEqual(at('1 cup flour', 1), '1 cup');
   assert.strictEqual(at('1 cup flour', 2), '2 cups');
