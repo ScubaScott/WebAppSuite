@@ -1,6 +1,6 @@
 /* Stylesheet version identifier */
 :root {
-    --version: "1.8";
+    --version: "1.9";
 }
 
 /* CSS Theme Definitions & Custom Properties: Default to Grass theme */
@@ -379,6 +379,9 @@ h1 {
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     touch-action: manipulation;
+    /* No browser tap-highlight flash or focus outline when tapping the board */
+    -webkit-tap-highlight-color: transparent;
+    outline: none;
     box-sizing: border-box;
 
     display: flex;
@@ -484,6 +487,9 @@ h1 {
     transition: transform 0.1s ease;
     padding: 10px;
     box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
 }
 
 .circle-target:active {
