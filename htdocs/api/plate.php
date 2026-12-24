@@ -1,12 +1,12 @@
 <?php
 // WebAppSuite Plate Sync API
-// Per-user server copy of the records Plate keeps on the phone (settings, log entries and goals;
-// recipes later), synced record by record: the version with the later updated_at wins. Any signed-in
+// Per-user server copy of the records Plate keeps on the phone (settings, log entries, goals,
+// recipes and water cups), synced record by record: the version with the later updated_at wins. Any signed-in
 // profile may use it and each profile only ever sees its own rows. Source data from Open Food Facts,
 // USDA or fatsecret is never stored here, and no API key passes through this endpoint.
 
 // API endpoint version identifier
-$API_VERSION = '1.4';
+$API_VERSION = '1.5';
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
@@ -20,8 +20,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit;
 }
 
-// Record types Plate syncs (log_entries, recipes and goals are empty until their milestones)
-const PLATE_STORES = ['settings', 'log_entries', 'recipes', 'goals'];
+// Record types Plate syncs
+const PLATE_STORES = ['settings', 'log_entries', 'recipes', 'goals', 'water'];
 const PLATE_MAX_BODY_BYTES = 524288;      // 512 KB request limit
 const PLATE_MAX_RECORD_BYTES = 65536;     // 64 KB per record (recipes carry ingredient snapshots)
 const PLATE_MAX_PUSH_RECORDS = 200;       // records per push request
@@ -33,6 +33,7 @@ const PLATE_RECIPE_SERVINGS_MAX = 1000;
 const PLATE_LOG_NAME_MAX = 120;
 const PLATE_LOG_PORTION_MAX = 200;
 const PLATE_LOG_MAX_NUTRIENTS = 80;
+const PLATE_WATER_CUPS_MAX = 100;         // cups in one day
 
 // Sends a JSON error and stops
 function plateFail($status, $error, $extra = []) {
@@ -196,6 +197,11 @@ function plateValidateRecord($store, $record) {
         if ($record['id'] !== 'settings') {
             return 'Invalid settings id.';
         }
+    } elseif ($store === 'water') {
+        // One record per day: the id is the day
+        if (!plateValidDay($record['id'])) {
+            return 'Invalid water day.';
+        }
     } elseif (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $record['id'])) {
         return 'Invalid record id.';
     }
@@ -217,6 +223,10 @@ function plateValidateRecord($store, $record) {
     }
     if ($store === 'recipes' && !$record['deleted']) {
         return plateValidateRecipe($record);
+    }
+    if ($store === 'water' && !$record['deleted']
+        && (!isset($record['cups']) || !is_int($record['cups']) || $record['cups'] < 0 || $record['cups'] > PLATE_WATER_CUPS_MAX)) {
+        return 'Invalid cup count.';
     }
     return null;
 }

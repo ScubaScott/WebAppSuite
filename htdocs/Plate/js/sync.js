@@ -1,5 +1,5 @@
 /**
- * Plate sync v0.1: per-user server copy of the user's own records (api/plate.php).
+ * Plate sync v0.2: per-user server copy of the user's own records (api/plate.php).
  *
  * Records sync one by one: the version with the later updated_at wins, soft deletes travel as
  * ordinary records. The local IndexedDB stays the source the UI reads, so the app works offline;
@@ -26,7 +26,7 @@
   const BATCH_RECORDS = 200;            // matches the server limit
   const BATCH_BYTES = 450000;           // stay under the server's 512 KB body limit
   // Record types that sync
-  const SYNC_STORES = ['settings', 'log_entries', 'recipes', 'goals'];
+  const SYNC_STORES = ['settings', 'log_entries', 'recipes', 'goals', 'water'];
   const FIXED_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
   function create(deps) {

@@ -1,6 +1,6 @@
-// Plate store v0.1: IndexedDB persistence for the user's own records, one object store per record type, keyed by id.
+// Plate store v0.2: IndexedDB persistence for the user's own records, one object store per record type, keyed by id.
 // Record types: settings (the one record with id "settings") and the log_entries, recipes and goals stores, which are
-// created now and stay empty until their modules exist. Every record carries id, updated_at (fixed-format ISO UTC) and
+// used by their modules, plus water (cups drunk, one record per day whose id is the day). Every record carries id, updated_at (fixed-format ISO UTC) and
 // deleted (soft delete). When IndexedDB is unavailable an in-memory copy keeps the app working for the session and
 // isPersistent() reports false so Settings can say the data will not be kept.
 // Writes announce themselves to onChange listeners (the sync dirty list) unless they are flagged { remote: true }.
@@ -9,8 +9,8 @@ const PlateStore = (function () {
   'use strict';
 
   var DB_NAME = 'plate';
-  var DB_VERSION = 1;
-  var STORE_NAMES = ['settings', 'log_entries', 'recipes', 'goals'];
+  var DB_VERSION = 2;
+  var STORE_NAMES = ['settings', 'log_entries', 'recipes', 'goals', 'water'];
 
   var db = null;
   var persistent = false;
@@ -30,7 +30,12 @@ const PlateStore = (function () {
           if (!d.objectStoreNames.contains(name)) d.createObjectStore(name, { keyPath: 'id' });
         });
       };
-      req.onsuccess = function () { db = req.result; persistent = true; resolve(true); };
+      req.onsuccess = function () {
+        db = req.result;
+        db.onversionchange = function () { db.close(); };   // lets a newer build in another tab upgrade the database
+        persistent = true;
+        resolve(true);
+      };
       req.onerror = function () { resolve(false); };
       req.onblocked = function () { resolve(false); };
     });

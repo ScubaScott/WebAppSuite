@@ -9,7 +9,7 @@
 (function (root) {
   'use strict';
 
-  var LOG_CORE_VERSION = '0.4';
+  var LOG_CORE_VERSION = '0.5';
 
   var node = typeof module !== 'undefined' && module.exports;
   var N = node ? require('./nutrients.js') : root.PlateNutrients;
@@ -274,7 +274,7 @@
   }
 
   /** JSON text: the live entries without internal ids, nutrients the entry does not have left out. */
-  function toJson(entries, goals, recipes) {
+  function toJson(entries, goals, recipes, water) {
     var list = exportOrder(entries).map(function (e) {
       var nutrients = {};
       N.LIST.forEach(function (n) { if (e.nutrients && isNum(e.nutrients[n.key])) nutrients[n.key] = e.nutrients[n.key]; });
@@ -300,14 +300,35 @@
         };
       });
     }
+    // Water: cups drunk per day
+    if (water) {
+      out.water = water.filter(function (w) { return !w.deleted && w.cups > 0; })
+        .map(function (w) { return { date: w.id, cups: w.cups }; })
+        .sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+    }
     return JSON.stringify(out, null, 2) + '\n';
+  }
+
+  /**
+   * Which water cups to draw when only some fit. goal: cups tracked; filled: cups drunk; width: pixels available.
+   * Returns { start, count, left, right }: cups start .. start+count-1 (0-based) are drawn, left and right say whether
+   * an ellipsis stands for cups before or after them. Once drinking passes the middle of the row, the last full cup
+   * stays there and earlier cups leave on the left, until the final cup is in view.
+   */
+  function waterWindow(goal, filled, width, cupWidth, moreWidth) {
+    if (goal * cupWidth <= width) return { start: 0, count: goal, left: false, right: false };
+    // Room for both ellipses is always kept, so the number of cups does not change as the row moves
+    var count = Math.max(1, Math.min(goal - 1, Math.floor((width - 2 * moreWidth) / cupWidth)));
+    var middle = Math.ceil(count / 2);
+    var start = Math.max(0, Math.min(goal - count, Math.min(filled, goal) - middle));
+    return { start: start, count: count, left: start > 0, right: start + count < goal };
   }
 
   var api = {
     MEALS: MEALS, SOURCES: SOURCES, QUICK_FIELDS: QUICK_FIELDS, QUICK_LABELS: QUICK_LABELS, NAME_MAX: NAME_MAX,
     isDayKey: isDayKey, dayKey: dayKey, shiftDay: shiftDay, dayLabel: dayLabel, mealForHour: mealForHour, mealLabel: mealLabel,
     weekStartKey: weekStartKey, dailyAverage: dailyAverage, displayName: displayName, buildEntry: buildEntry, quickEntry: quickEntry, totals: totals, missingCounts: missingCounts,
-    entriesForDay: entriesForDay, groupByMeal: groupByMeal, toCsv: toCsv, toJson: toJson, version: LOG_CORE_VERSION
+    entriesForDay: entriesForDay, groupByMeal: groupByMeal, toCsv: toCsv, toJson: toJson, waterWindow: waterWindow, version: LOG_CORE_VERSION
   };
   root.PlateLogCore = api;
   if (node) module.exports = api;

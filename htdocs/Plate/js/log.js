@@ -1,10 +1,11 @@
-// Plate Log module v0.8: the daily food log.
+// Plate Log module v1.1: the daily food log.
 // A day pager (swipe left or right, or use the arrows) shows one day at a time with all four meals and the day's totals in
 // the standard nutrient display; a date picker jumps to any day and Today comes back. Each meal has an Add button that opens
 // Lookup (camera scanner started) aimed at that day and meal; its three-dot menu has Copy to (the date and meal picker, then
 // copies of the entries), Create meal and Delete all, and a closed Nutrients graph shows the meal's share of the day for each
 // nutrient chosen on the Goals tab. Tapping a nutrient in the day totals or the graph lists the day's foods by that nutrient
-// (where a high sodium figure came from). Entries are one static point-in-time record each (see
+// (where a high sodium figure came from). Above Breakfast a row of cups tracks water: tapping an empty cup fills up to it,
+// tapping a full cup empties it and those after it (the number of cups is set on the Goals tab). Entries are one static point-in-time record each (see
 // js/log-core.js): there are no source ids and nothing stored here is ever used as lookup data. Tapping an entry opens its
 // detail with Move, Change amount (a new lookup that replaces it), Copy to (the same lookup repeated as a new entry) and Delete.
 // The module offers services through the shell: log.add (saves a looked-up item straight to the log), log.addMany (saves several
@@ -13,7 +14,7 @@
 // Needs js/units.js, nutrients.js, food.js, nutrient-view.js, log-core.js, store.js and shell.js.
 // All text is inserted with textContent.
 
-const LOG_VERSION = '1.0';
+const LOG_VERSION = '1.1';
 
 (function () {
   'use strict';
@@ -22,6 +23,8 @@ const LOG_VERSION = '1.0';
   var N = PlateNutrients;
   var QUICK_LABELS = C.QUICK_LABELS;
   var SETTLE_MS = 140;                  // scroll quiet time that counts as "the swipe finished" where scrollend is missing
+  var CUP_PX = 28;                      // width of one water cup button (.water__cup in app.css)
+  var MORE_PX = 18;                     // width of a water ellipsis (.water__more in app.css)
 
   /** Creates an element with optional class and text. */
   function el(tag, className, text) {
@@ -182,6 +185,8 @@ const LOG_VERSION = '1.0';
 
   function render(container, shell) {
     var all = [];                       // live entries from the store
+    var water = {};                     // day -> water record ({ id: day, cups, ... })
+    var cupObservers = [];              // ResizeObservers of the drawn water rows
     var progress = null;                // goal answers from the goals.prepare service, null while Goals is off
     var day = today();                  // the selected day
     var panelDays = [];                 // the three days now in the DOM (previous, selected, next)
@@ -215,13 +220,87 @@ const LOG_VERSION = '1.0';
     /** Reloads the live entries from the store. */
     function load() {
       var prepare = shell.service('goals.prepare');
-      return Promise.all([PlateStore.getAll('log_entries'), prepare ? prepare() : null]).then(function (got) {
+      return Promise.all([PlateStore.getAll('log_entries'), prepare ? prepare() : null, PlateStore.getAll('water')]).then(function (got) {
         all = got[0].filter(function (e) { return !e.deleted; });
         progress = got[1];
+        water = {};
+        got[2].forEach(function (w) { if (!w.deleted) water[w.id] = w; });
       });
     }
 
     function saveEntry(entry) { return PlateStore.put('log_entries', entry).then(load).then(renderAll); }
+
+    // ---- Water ----
+    /** The water card of one day: a row of cups, redrawn in place when tapped or when its width changes. */
+    function waterCard(key, label) {
+      var card = el('section', 'card water');
+      var row = el('div', 'water__row');
+      row.setAttribute('role', 'group');
+      card.appendChild(row);
+      var drawnStart = null;              // first cup drawn last time, to slide the row when it moves
+      var drawnWidth = 0;
+
+      function filledNow() { return water[key] ? water[key].cups : 0; }
+
+      /** Draws the cups that fit; poured is the 0-based cup to start filling with an animation, if any. */
+      function draw(poured) {
+        var width = row.clientWidth;
+        if (!width) return;
+        drawnWidth = width;
+        var goal = Number(shell.settings.get('waterCups')) || 10;
+        var filled = Math.min(filledNow(), goal);
+        var view = C.waterWindow(goal, filled, width, CUP_PX, MORE_PX);
+        var focused = row.contains(document.activeElement) ? document.activeElement.getAttribute('data-cup') : null;
+        row.textContent = '';
+        row.setAttribute('aria-label', 'Water, ' + label + ': ' + filled + ' of ' + goal + ' cups');
+        var strip = el('div', 'water__strip');
+        if (drawnStart !== null && view.start !== drawnStart) strip.classList.add(view.start > drawnStart ? 'water__strip--forward' : 'water__strip--back');
+        drawnStart = view.start;
+        if (view.left) row.appendChild(el('span', 'water__more', '\u2026'));
+        for (var i = view.start; i < view.start + view.count; i++) strip.appendChild(cupButton(i, filled, i === poured));
+        row.appendChild(strip);
+        if (view.right) row.appendChild(el('span', 'water__more', '\u2026'));
+        if (focused !== null) {
+          var again = row.querySelector('[data-cup="' + focused + '"]');
+          if (again) again.focus({ preventScroll: true });
+        }
+      }
+
+      /** One cup; the last full one carries its number. */
+      function cupButton(i, filled, pour) {
+        var full = i < filled;
+        var b = el('button', 'water__cup' + (full ? ' is-full' : '') + (pour ? ' is-pouring' : ''));
+        b.type = 'button';
+        b.setAttribute('data-cup', i);
+        b.setAttribute('aria-pressed', full ? 'true' : 'false');
+        b.setAttribute('aria-label', 'Cup ' + (i + 1));
+        var glass = el('span', 'water__glass');
+        glass.appendChild(el('span', 'water__fill'));
+        if (i === filled - 1) glass.appendChild(el('span', 'water__number', String(i + 1)));
+        b.appendChild(glass);
+        b.addEventListener('click', function () { setCups(full ? i : i + 1, full ? undefined : i); });
+        return b;
+      }
+
+      function setCups(cups, poured) {
+        var record = { id: key, updated_at: PlateStore.nowIso(), deleted: false, cups: cups };
+        water[key] = record;
+        draw(poured);
+        PlateStore.put('water', record).catch(function () {
+          SuiteDialog.alert('The water count could not be saved.', { title: 'Not saved' });
+        });
+      }
+
+      // Draws once the row has a width, and again if that width changes (rotation, window resize)
+      if (window.ResizeObserver) {
+        var observer = new ResizeObserver(function () { if (row.clientWidth !== drawnWidth) draw(); });
+        observer.observe(row);
+        cupObservers.push(observer);
+      } else {
+        window.setTimeout(draw, 0);
+      }
+      return card;
+    }
 
     // ---- Drawing one day ----
     /** Builds one day panel: heading, the day's totals and the four meals. */
@@ -249,6 +328,7 @@ const LOG_VERSION = '1.0';
         summary.appendChild(el('p', 'muted log-empty', 'Nothing logged yet. Use + on a meal to start.'));
       }
       panel.appendChild(summary);
+      panel.appendChild(waterCard(key, label));
 
       var groups = C.groupByMeal(entries);
       var dayTotals = C.totals(entries);
@@ -300,6 +380,8 @@ const LOG_VERSION = '1.0';
     /** Redraws the three panels around the selected day, re-centers the strip and updates the toolbar. */
     function renderAll() {
       closeMenu();
+      cupObservers.forEach(function (o) { o.disconnect(); });
+      cupObservers = [];
       panelDays = [C.shiftDay(day, -1), day, C.shiftDay(day, 1)];
       panels.forEach(function (p, i) { drawDay(p, panelDays[i]); });
       picker.value = day;
@@ -346,7 +428,7 @@ const LOG_VERSION = '1.0';
     });
     window.addEventListener('resize', function () { if (!container.hidden) strip.scrollLeft = strip.clientWidth; });
 
-    shell.settings.onChange(function (key) { if ((key === 'showMissing' || key === 'shownNutrients') && !container.hidden) renderAll(); });
+    shell.settings.onChange(function (key) { if ((key === 'showMissing' || key === 'shownNutrients' || key === 'waterCups') && !container.hidden) renderAll(); });
     shell.onDataChanged(function () { if (!container.hidden) load().then(renderAll); });
 
     // ---- Entry detail ----

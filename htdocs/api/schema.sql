@@ -289,8 +289,8 @@ CREATE TABLE IF NOT EXISTS `plate_sync_state` (
 
 CREATE TABLE IF NOT EXISTS `plate_records` (
     `user_id` INT UNSIGNED NOT NULL,
-    `store` VARCHAR(32) NOT NULL,               -- settings, log_entries, recipes, goals
-    `record_id` VARCHAR(36) NOT NULL,           -- client UUID, or 'settings'
+    `store` VARCHAR(32) NOT NULL,               -- settings, log_entries, recipes, goals, water
+    `record_id` VARCHAR(36) NOT NULL,           -- client UUID, or 'settings', or the day for water
     `data_json` MEDIUMTEXT NOT NULL,            -- the full client record
     `client_updated_at` CHAR(24) NOT NULL,      -- record updated_at, fixed-format ISO UTC (compares as text)
     `deleted` TINYINT(1) NOT NULL DEFAULT 0,

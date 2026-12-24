@@ -1,16 +1,17 @@
-// Plate Goals module v0.2: daily nutrient targets, set here and shown across the app.
+// Plate Goals module v0.5: daily nutrient targets, set here and shown across the app.
 // The tab lists every nutrient: a tick shows it on the Log and Summary totals (synced shownNutrients setting), and tapping
 // it sets, changes or removes its goal. It also fills goals in from the FDA Daily Values, and shows the week: a mark per day, the balance so far and what gets back on track. All judging is in
-// js/goal-core.js; a change applies from today on.
+// js/goal-core.js; a change applies from today on. The Water card sets how many cups the Log tracks (synced waterCups).
 // The module offers one service, goals.prepare, which loads the goals and log once and returns { forDay(day),
 // forAverage(entries, average), impact(day, excludeId, nutrients) } for the Log, Summary and Lookup screens. It is undefined while Goals is off.
 // Needs js/nutrients.js, log-core.js, goal-core.js, sheet.js, store.js and shell.js. All text is inserted with textContent.
 
-const GOALS_VERSION = '0.4';
+const GOALS_VERSION = '0.5';
 
 (function () {
   'use strict';
 
+  var CUPS_MAX = 40;                    // most water cups the Log can track
   var C = PlateLogCore;
   var G = PlateGoalCore;
   var N = PlateNutrients;
@@ -133,8 +134,41 @@ const GOALS_VERSION = '0.4';
     buttons.append(fdaBtn);
     listCard.append(list, buttons, el('p', 'muted small', 'A change applies from today on; earlier days keep the goal they had.'));
 
+    var waterCard = el('section', 'card');
+    waterCard.appendChild(el('h2', null, 'Water'));
+    var cupsLabel = el('label', 'field-label', 'Cups to track each day');
+    cupsLabel.setAttribute('for', 'waterCupsInput');
+    var stepper = el('div', 'water-stepper');
+    var fewer = el('button', 'btn', '\u2212');
+    fewer.type = 'button';
+    fewer.setAttribute('aria-label', 'One cup fewer');
+    var cupsInput = el('input', 'text-input');
+    cupsInput.id = 'waterCupsInput';
+    cupsInput.type = 'number';
+    cupsInput.min = '1';
+    cupsInput.max = String(CUPS_MAX);
+    cupsInput.inputMode = 'numeric';
+    var more = el('button', 'btn', '+');
+    more.type = 'button';
+    more.setAttribute('aria-label', 'One cup more');
+    stepper.append(fewer, cupsInput, more);
+    waterCard.append(cupsLabel, stepper);
+
     var weekCard = el('section', 'card');
-    container.append(listCard, weekCard);
+    container.append(listCard, waterCard, weekCard);
+
+    function cupGoal() { return Number(shell.settings.get('waterCups')) || 10; }
+
+    /** Keeps the number within 1..CUPS_MAX and saves it; anything that is not a number restores the saved one. */
+    function setCupGoal(value) {
+      var n = Math.round(Number(value));
+      n = (String(value).trim() === '' || !isFinite(n)) ? cupGoal() : Math.max(1, Math.min(CUPS_MAX, n));
+      cupsInput.value = String(n);
+      if (n !== cupGoal()) shell.settings.set('waterCups', n);
+    }
+    fewer.addEventListener('click', function () { setCupGoal(cupGoal() - 1); });
+    more.addEventListener('click', function () { setCupGoal(cupGoal() + 1); });
+    cupsInput.addEventListener('change', function () { setCupGoal(cupsInput.value); });
 
     function shownNutrients() { return shell.settings.get('shownNutrients') || N.DEFAULT_SHOWN; }
 
@@ -250,6 +284,7 @@ const GOALS_VERSION = '0.4';
     });
 
     function draw() {
+      cupsInput.value = String(cupGoal());
       var by = {};
       G.activeGoals(goals, today()).forEach(function (g) { by[g.nutrient] = g; });
       var shown = shownNutrients();

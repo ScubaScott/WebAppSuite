@@ -1,4 +1,4 @@
-// Plate shell v1.2: hash router, bottom navigation, Settings, the module registry and account sync wiring.
+// Plate shell v1.6: hash router, bottom navigation, Settings, the module registry and account sync wiring.
 // A module is { id, label, reachable, defaultOn, about, services, render(container, shell) }; it registers itself with
 // PlateShell.register() and gets one persistent container, so its state survives switching to Settings and back.
 // render() may return { onShow(context, info) }, called every time the module's route is shown (context is the one-shot
@@ -18,7 +18,7 @@
 // names the profile whose records are on this device; a different profile signing in is asked before the records are
 // removed.
 
-const SHELL_VERSION = '1.5';
+const SHELL_VERSION = '1.6';
 
 (function (root) {
   'use strict';
@@ -26,8 +26,8 @@ const SHELL_VERSION = '1.5';
   var SETTINGS_KEY = 'plateSettings';          // device-only settings (and the pre-sync copy of showMissing)
   var SYNC_SWITCH_KEY = 'plate_sync_on';       // "0" when the user turned sync off on this device
   var OWNER_KEY = 'plate_data_owner';          // username whose records are stored on this device
-  var DEFAULTS = { showMissing: false, devTools: false, enabledModules: {}, homeModule: 'log', weekStart: 0, moduleOrder: [], shownNutrients: null };
-  var SYNCED_KEYS = ['showMissing', 'enabledModules', 'homeModule', 'weekStart', 'moduleOrder', 'shownNutrients'];   // stored in the synced settings record
+  var DEFAULTS = { showMissing: false, devTools: false, enabledModules: {}, homeModule: 'log', weekStart: 0, moduleOrder: [], shownNutrients: null, waterCups: 10 };
+  var SYNCED_KEYS = ['showMissing', 'enabledModules', 'homeModule', 'weekStart', 'moduleOrder', 'shownNutrients', 'waterCups'];   // stored in the synced settings record
   var DEV_TAPS = 5;                            // taps on the version line that reveal the developer tools
   var EPOCH = '1970-01-01T00:00:00.000Z';      // updated_at for a migrated record, so a server copy always wins
 
@@ -423,14 +423,15 @@ const SHELL_VERSION = '1.5';
     var entries = await PlateStore.getAll('log_entries');
     var goals = await PlateStore.getAll('goals');
     var recipes = await PlateStore.getAll('recipes');
+    var water = await PlateStore.getAll('water');
     var live = function (r) { return !r.deleted; };
-    // The CSV holds log entries only; the JSON also holds the goals, saved meals and recipes
-    if (!entries.some(live) && !(kind !== 'csv' && (goals.some(live) || recipes.some(live)))) {
+    // The CSV holds log entries only; the JSON also holds the goals, saved meals, recipes and water
+    if (!entries.some(live) && !(kind !== 'csv' && (goals.some(live) || recipes.some(live) || water.some(live)))) {
       if (dialogs()) await dialogs().alert('There are no log entries to export yet.', { title: 'Nothing to export' });
       return;
     }
     var csv = kind === 'csv';
-    var text = csv ? '\uFEFF' + PlateLogCore.toCsv(entries) : PlateLogCore.toJson(entries, goals, recipes);
+    var text = csv ? '\uFEFF' + PlateLogCore.toCsv(entries) : PlateLogCore.toJson(entries, goals, recipes, water);
     var blob = new Blob([text], { type: csv ? 'text/csv;charset=utf-8' : 'application/json' });
     var link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
