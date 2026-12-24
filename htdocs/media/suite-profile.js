@@ -2,7 +2,7 @@
 // Provides seamless offline-first user profile management and background cloud sync.
 
 // Library version identifier
-const SUITE_PROFILE_VERSION = '2.9';
+const SUITE_PROFILE_VERSION = '3.0';
 
 (function (root, factory) {
     if (typeof define === 'function' && define.amd) {
@@ -68,6 +68,7 @@ const SUITE_PROFILE_VERSION = '2.9';
             path.indexOf('/HarleyVinDecoder') !== -1 ||
             path.indexOf('/Toys') !== -1 ||
             path.indexOf('/Plate') !== -1 ||
+            path.indexOf('/Recipes') !== -1 ||
             path.indexOf('/cycle') !== -1) {
             return '../api/' + endpoint;
         }
@@ -1282,6 +1283,7 @@ const SUITE_PROFILE_VERSION = '2.9';
             path.indexOf('/HarleyVinDecoder') !== -1 ||
             path.indexOf('/Toys') !== -1 ||
             path.indexOf('/Plate') !== -1 ||
+            path.indexOf('/Recipes') !== -1 ||
             path.indexOf('/cycle') !== -1
         ) {
             swPath = '../sw.js';

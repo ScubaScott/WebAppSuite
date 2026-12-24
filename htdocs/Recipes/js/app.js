@@ -1,0 +1,211 @@
+// Recipes app v1.0: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
+// Screens are registered in RecipeApp.screens by view.js, editor.js and settings.js. A screen is
+// render(container, id) and may return { canLeave() } to hold back navigation.
+const APP_VERSION = '1.0';
+const DRAFT_KEY = 'recipesDraft';        // unsaved editor work: { key: recipe id or 'new', model }
+
+const RecipeApp = (function () {
+  'use strict';
+
+  const screens = {};
+  const data = { recipes: [], groups: [], tags: [], settings: { id: 'settings', sort: 'title' } };
+  const listState = { search: '', favorite: false, tagIds: [], filtersOpen: false };
+  let current = null;                    // what the screen on show returned
+  let currentHash = '';
+  let urls = [];                         // object URLs of the screen on show
+
+  /** Builds an element. props: class, text, on<event>, or any attribute; kids: elements or strings. */
+  function el(tag, props, ...kids) {
+    const node = document.createElement(tag);
+    Object.entries(props || {}).forEach(([key, value]) => {
+      if (value === undefined || value === null || value === false) return;
+      if (key === 'class') node.className = value;
+      else if (key === 'text') node.textContent = value;
+      else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+      else if (key === 'value') node.value = value;
+      else node.setAttribute(key, value === true ? '' : value);
+    });
+    kids.flat().forEach(kid => { if (kid !== null && kid !== undefined && kid !== false) node.append(kid); });
+    return node;
+  }
+
+  function button(label, onclick, cls, extra) {
+    return el('button', Object.assign({ type: 'button', class: 'btn ' + (cls || ''), text: label, onclick }, extra));
+  }
+
+  /** An <img> of a stored photo ('thumb' or 'full'), filled once it has been read. */
+  function photo(id, size, cls, alt) {
+    const img = el('img', { class: cls, alt: alt || '' });
+    RecipeStore.get('photos', id).then(rec => {
+      if (!rec) return;
+      const url = URL.createObjectURL(rec[size]);
+      urls.push(url);
+      img.src = url;
+    });
+    return img;
+  }
+
+  /** Reads all records, adding the starter tags on first use. */
+  async function load() {
+    let groups = await RecipeStore.getAll('tag_groups');
+    if (!groups.length) {
+      const starters = RecipeCore.starterTags();
+      for (const g of starters.groups) await RecipeStore.put('tag_groups', g);
+      for (const t of starters.tags) await RecipeStore.put('tags', t);
+      groups = starters.groups;
+    }
+    data.groups = groups;
+    data.tags = await RecipeStore.getAll('tags');
+    data.recipes = await RecipeStore.getAll('recipes');
+    data.settings = (await RecipeStore.get('settings', 'settings')) || data.settings;
+  }
+
+  /** Saves a record and keeps the in-memory list in step. */
+  async function save(store, record) {
+    await RecipeStore.put(store, record);
+    const list = { recipes: data.recipes, tags: data.tags, tag_groups: data.groups }[store];
+    if (!list) return record;
+    const index = list.findIndex(r => r.id === record.id);
+    if (index < 0) list.push(record); else list[index] = record;
+    return record;
+  }
+
+  const liveGroups = () => data.groups.filter(g => !g.deleted).sort((a, b) => a.sort - b.sort);
+  const liveTags = groupId => data.tags.filter(t => !t.deleted && t.group_id === groupId)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const findRecipe = id => data.recipes.find(r => r.id === id && !r.deleted);
+
+  function go(hash) {
+    if (location.hash === hash) route(); else location.hash = hash;
+  }
+
+  /** Shows the screen named by the address. The list keeps the suite's Back to Apps link; other screens have Back. */
+  async function route() {
+    const hash = location.hash || '#/';
+    if (current && current.canLeave && hash !== currentHash && !(await current.canLeave())) {
+      history.replaceState(null, '', currentHash);
+      return;
+    }
+    currentHash = hash;
+    const [, name = '', id = ''] = hash.split('/');
+    const screen = screens[name] || screens[''];
+    const home = screen === screens[''];
+    urls.forEach(URL.revokeObjectURL);
+    urls = [];
+    document.getElementById('appsLink').hidden = !home;
+    document.getElementById('backBtn').hidden = home;
+    document.getElementById('gearBtn').hidden = !home;
+    document.getElementById('gearSpacer').hidden = home;
+    const view = document.getElementById('view');
+    view.textContent = '';
+    window.scrollTo(0, 0);
+    current = screen.render(view, id) || null;
+  }
+
+  // Where Back goes from each screen
+  function parentOf(hash) {
+    const [, name, id] = hash.split('/');
+    if (name === 'edit' && id) return '#/recipe/' + id;
+    if (name === 'tags' || name === 'deleted') return '#/settings';
+    return '#/';
+  }
+
+  /* ------------------------------------------------------------- the list */
+
+  function card(recipe) {
+    const time = RecipeCore.minutesText(RecipeCore.totalMinutes(recipe));
+    return el('a', { class: 'card recipe-card', href: '#/recipe/' + recipe.id },
+      recipe.photo_ids.length ? photo(recipe.photo_ids[0], 'thumb', 'recipe-card__img')
+        : el('div', { class: 'recipe-card__img recipe-card__img--none', 'aria-hidden': 'true', text: '🍲' }),
+      el('div', { class: 'recipe-card__body' },
+        el('h2', { text: recipe.title }),
+        el('p', { class: 'muted' }, time,
+          recipe.rating ? el('span', { class: 'stars', 'aria-label': recipe.rating + ' of 5 stars', text: ' ' + '★'.repeat(recipe.rating) }) : null)),
+      recipe.favorite ? el('span', { class: 'recipe-card__fav', 'aria-label': 'Favorite', text: '♥' }) : null);
+  }
+
+  function renderList(view) {
+    const results = el('div', { class: 'cards' });
+    const filters = el('div', { class: 'filters card' });
+    const filterBtn = button('', () => { listState.filtersOpen = !listState.filtersOpen; drawFilters(); }, 'chip');
+
+    function drawResults() {
+      results.textContent = '';
+      const found = RecipeCore.find(data.recipes, data.tags,
+        { search: listState.search, favorite: listState.favorite, tagIds: listState.tagIds, sort: data.settings.sort });
+      if (!found.length) {
+        const none = !data.recipes.some(r => !r.deleted);
+        results.append(el('p', { class: 'empty', text: none ? 'No recipes yet. Add your first one.' : 'No recipes match.' }));
+      }
+      results.append(...found.map(card));
+    }
+
+    function toggle(id) {
+      const at = listState.tagIds.indexOf(id);
+      if (at < 0) listState.tagIds.push(id); else listState.tagIds.splice(at, 1);
+      drawFilters();
+      drawResults();
+    }
+
+    function drawFilters() {
+      filterBtn.textContent = 'Tags' + (listState.tagIds.length ? ' (' + listState.tagIds.length + ')' : '');
+      filterBtn.setAttribute('aria-expanded', listState.filtersOpen);
+      filters.hidden = !listState.filtersOpen;
+      filters.textContent = '';
+      liveGroups().forEach(group => {
+        const tags = liveTags(group.id);
+        if (!tags.length) return;
+        filters.append(el('div', {}, el('h3', { text: group.name }), el('div', { class: 'chips' },
+          tags.map(t => button(t.name, () => toggle(t.id), 'chip', { 'aria-pressed': String(listState.tagIds.includes(t.id)) })))));
+      });
+      if (listState.tagIds.length) filters.append(button('Clear tags', () => { listState.tagIds = []; drawFilters(); drawResults(); }));
+    }
+
+    const favBtn = button('♥ Favorites', () => {
+      listState.favorite = !listState.favorite;
+      favBtn.setAttribute('aria-pressed', String(listState.favorite));
+      drawResults();
+    }, 'chip', { 'aria-pressed': String(listState.favorite) });
+
+    const sort = el('select', { 'aria-label': 'Sort by', onchange: async e => {
+      data.settings = Object.assign({}, data.settings, { sort: e.target.value, updated_at: RecipeStore.now(), deleted: false });
+      await RecipeStore.put('settings', data.settings);
+      drawResults();
+    } }, [['title', 'A to Z'], ['newest', 'Newest'], ['updated', 'Recently changed'], ['rating', 'Top rated']]
+      .map(([value, label]) => el('option', { value, text: label })));
+    sort.value = data.settings.sort;
+
+    view.append(
+      RecipeStore.isPersistent() ? '' : el('p', { class: 'note', text: 'This browser is not saving data. Recipes will be lost when the page closes.' }),
+      button('+ New recipe', () => go('#/new'), 'btn--primary btn--wide'),
+      el('input', { type: 'search', class: 'search', placeholder: 'Search recipes or ingredients', 'aria-label': 'Search recipes',
+        value: listState.search, oninput: e => { listState.search = e.target.value; drawResults(); } }),
+      el('div', { class: 'toolbar' }, favBtn, filterBtn, sort),
+      filters,
+      results);
+    drawFilters();
+    drawResults();
+  }
+
+  screens[''] = { render: renderList };
+
+  async function start() {
+    document.getElementById('version').textContent = 'v' + APP_VERSION;
+    document.getElementById('backBtn').addEventListener('click', () => go(parentOf(currentHash)));
+    document.getElementById('gearBtn').addEventListener('click', () => go('#/settings'));
+    await RecipeStore.open();
+    await load();
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    // Pictures that no recipe or draft refers to are left over from discarded edits
+    let draft = null;
+    try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) { /* no usable draft */ }
+    const used = data.recipes.flatMap(r => r.photo_ids || []);
+    await RecipePhotos.removeExcept(used.concat((draft && draft.model && draft.model.photo_ids) || []));
+    window.addEventListener('hashchange', route);
+    route();
+  }
+
+  document.addEventListener('DOMContentLoaded', start);
+
+  return { el, button, photo, screens, data, save, go, liveGroups, liveTags, findRecipe };
+})();

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#ffffff">
+  <title>Recipes host check</title>
+  <link rel="stylesheet" href="../media/suite-header.css">
+  <link rel="stylesheet" href="../media/suite-footer.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="suite-header">
+    <a href="index.html#/settings" class="suite-header__back">‹ Back</a>
+    <h1 class="suite-header__title">Host check</h1>
+    <span class="suite-header__spacer"></span>
+  </header>
+  <main class="page">
+    <section class="card">
+      <h3>Recipe sites</h3>
+      <p class="muted">Can this server read pages that website import will need?</p>
+      <button type="button" class="btn btn--primary btn--wide" id="runBtn">Run check</button>
+      <ul class="ingredients" id="sites"></ul>
+      <label class="field"><span>Try another recipe link</span><input type="url" id="ownUrl" inputmode="url"></label>
+      <button type="button" class="btn btn--wide" id="ownBtn">Check this link</button>
+      <p id="ownResult"></p>
+    </section>
+    <section class="card">
+      <h3>Database space</h3>
+      <div id="space" class="muted">Run the check to see it.</div>
+    </section>
+  </main>
+  <footer class="app-footer"><small id="version">v1.0</small></footer>
+  <script src="../media/suite-profile.js"></script>
+  <script src="js/hostcheck.js"></script>
+</body>
+</html>

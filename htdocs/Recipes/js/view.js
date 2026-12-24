@@ -1,0 +1,116 @@
+// Recipes view screen v1.0: one recipe with its servings control, ingredients, steps, rating and photos.
+// Scaling changes only what is shown; the saved recipe is never altered.
+(function () {
+  'use strict';
+  const { el, button, photo, data, save, go } = RecipeApp;
+
+  function starRow(recipe, redraw) {
+    return el('div', { class: 'star-row', role: 'group', 'aria-label': 'Rating' },
+      [1, 2, 3, 4, 5].map(n => button(n <= recipe.rating ? '★' : '☆', async () => {
+        await change(recipe, { rating: recipe.rating === n ? 0 : n });
+        redraw();
+      }, 'star', { 'aria-label': n + ' stars', 'aria-pressed': String(recipe.rating === n) })));
+  }
+
+  async function change(recipe, fields) {
+    Object.assign(recipe, fields, { updated_at: RecipeStore.now() });
+    await save('recipes', recipe);
+  }
+
+  function render(view, id) {
+    const recipe = RecipeApp.findRecipe(id);
+    if (!recipe) {
+      view.append(el('p', { class: 'empty', text: 'This recipe is not here.' }));
+      return;
+    }
+    const base = recipe.servings.amount;
+    let factor = 1;
+    const head = el('div', { class: 'recipe-head' });
+    const scaleBox = el('div', { class: 'card' });
+    const ingredients = el('ul', { class: 'ingredients' });
+    const stepNote = el('p', { class: 'note', text: 'Times and pan sizes do not scale. Steps marked ⚠ name an amount that was not changed.' });
+    const steps = el('ol', { class: 'steps' });
+
+    function drawHead() {
+      const times = [['Prep', recipe.prep_min], ['Cook', recipe.cook_min], ['Total', RecipeCore.totalMinutes(recipe)]]
+        .filter(t => t[1]).map(t => t[0] + ' ' + RecipeCore.minutesText(t[1])).join('  ·  ');
+      const tags = recipe.tag_ids.map(tid => data.tags.find(t => t.id === tid && !t.deleted)).filter(Boolean);
+      const url = RecipeCore.safeUrl(recipe.source.url);
+      const sourceName = recipe.source.name || (url ? new URL(url).hostname.replace(/^www\./, '') : '');
+      head.textContent = '';
+      head.append(
+        el('div', { class: 'title-row' }, el('h2', { text: recipe.title }),
+          button(recipe.favorite ? '♥' : '♡', async () => { await change(recipe, { favorite: !recipe.favorite }); drawHead(); },
+            'heart', { 'aria-label': 'Favorite', 'aria-pressed': String(recipe.favorite) })),
+        starRow(recipe, drawHead),
+        recipe.description ? el('p', { class: 'pre', text: recipe.description }) : '',
+        times ? el('p', { class: 'muted', text: times }) : '',
+        sourceName ? el('p', { class: 'muted' }, 'From ',
+          url ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: sourceName }) : sourceName) : '',
+        tags.length ? el('div', { class: 'chips' }, tags.map(t => el('span', { class: 'tag', text: t.name }))) : '');
+    }
+
+    function setFactor(value) { factor = value; drawScale(); drawIngredients(); drawSteps(); }
+
+    function drawScale() {
+      scaleBox.textContent = '';
+      const multipliers = el('div', { class: 'chips' }, [[0.5, '½×'], [1, '1×'], [2, '2×'], [3, '3×']].map(([m, label]) =>
+        button(label, () => setFactor(m), 'chip', { 'aria-pressed': String(Math.abs(factor - m) < 1e-9) })));
+      if (base) {
+        const servings = Number((base * factor).toFixed(2));
+        scaleBox.append(el('div', { class: 'stepper' },
+          button('−', () => setFactor(Math.max(1, Math.ceil(servings) - 1) / base), 'round', { 'aria-label': 'Fewer', disabled: servings <= 1 }),
+          el('strong', { 'aria-live': 'polite', text: servings + ' ' + recipe.servings.label }),
+          button('+', () => setFactor((Math.floor(servings) + 1) / base), 'round', { 'aria-label': 'More' })));
+      }
+      scaleBox.append(multipliers);
+    }
+
+    function drawIngredients() {
+      ingredients.textContent = '';
+      recipe.ingredients.forEach(line => {
+        if (line.type === 'heading') {
+          ingredients.append(el('li', { class: 'ingredients__heading', text: line.item }));
+          return;
+        }
+        const shown = RecipeScaler.scale(line, factor);
+        const amount = (shown.quantity + ' ' + shown.unit).trim();
+        ingredients.append(el('li', {},
+          amount ? el('strong', { text: amount + ' ' }) : '', line.item,
+          line.note ? el('span', { class: 'muted', text: ', ' + line.note }) : ''));
+      });
+    }
+
+    function drawSteps() {
+      const scaled = Math.abs(factor - 1) > 1e-9;
+      stepNote.hidden = !scaled;
+      steps.textContent = '';
+      recipe.steps.forEach(step => {
+        steps.append(el('li', { class: 'pre' }, step,
+          scaled && RecipeCore.mentionsAmount(step) ? el('span', { class: 'warn', title: 'Amount not scaled', text: ' ⚠' }) : ''));
+      });
+    }
+
+    async function remove() {
+      const ok = await SuiteDialog.confirm('It moves to Recently deleted in Settings, where you can restore it.',
+        { title: 'Delete ' + recipe.title + '?', confirmLabel: 'Delete recipe', danger: true });
+      if (!ok) return;
+      await change(recipe, { deleted: true, deleted_at: RecipeStore.now() });
+      go('#/');
+    }
+
+    view.append(
+      recipe.photo_ids.length ? photo(recipe.photo_ids[0], 'full', 'cover', recipe.title) : '',
+      head, scaleBox,
+      recipe.ingredients.length ? el('section', { class: 'card' }, el('h3', { text: 'Ingredients' }), ingredients) : '',
+      recipe.steps.length ? el('section', { class: 'card' }, el('h3', { text: 'Directions' }), stepNote, steps) : '',
+      recipe.notes ? el('section', { class: 'card' }, el('h3', { text: 'Notes' }), el('p', { class: 'pre', text: recipe.notes })) : '',
+      recipe.nutrition_text ? el('section', { class: 'card' }, el('h3', { text: 'Nutrition' }), el('p', { class: 'pre', text: recipe.nutrition_text })) : '',
+      recipe.photo_ids.length > 1 ? el('div', { class: 'gallery' }, recipe.photo_ids.slice(1).map(pid => photo(pid, 'full', 'gallery__img'))) : '',
+      el('div', { class: 'actions' }, button('Edit', () => go('#/edit/' + recipe.id), 'btn--primary'), button('Delete', remove, 'btn--danger')));
+    drawHead();
+    setFactor(1);
+  }
+
+  RecipeApp.screens.recipe = { render };
+})();

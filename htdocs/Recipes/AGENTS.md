@@ -1,0 +1,21 @@
+# Recipes - Sub-Application AI Agent Guidelines
+
+A recipe keeper in `htdocs/Recipes/`. Follow this together with the root `AGENTS.md`. The governing plan is `docs/PLAN.md` (milestones, data model, server rules). Each milestone ends with the owner testing it live; do not start the next without their go-ahead.
+
+## Look
+- **Light, bright, holiday colors** (this replaces the suite's usual dark look for this app). Warm snow background, white cards, evergreen-black text, cranberry red for main actions, evergreen for chosen tags, gold only for stars and small marks. A red and green ribbon under the header. No animation behind recipes.
+- Every colour is a token on `:root` in `style.css`; a new colour needs a token. Keep text contrast at least 4.5:1.
+- Standard suite header (Back to Apps and settings gear on the list; a Back button on every other screen) and footer version.
+
+## Files
+- `index.html` + `js/app.js`: shared helpers (`RecipeApp.el`), records in memory, hash router, recipe list.
+- `js/view.js`, `js/editor.js`, `js/settings.js`: one recipe with scaling; add and edit (draft in localStorage `recipesDraft`); Settings, tag groups, recently deleted.
+- `js/store.js` (IndexedDB `recipes`), `js/photo-store.js` (shrinks photos; full and thumbnail blobs).
+- Pure modules, tested in Node: `js/units.js`, `js/ingredient-parser.js`, `js/scaler.js`, `js/recipe-core.js`.
+- `hostcheck.html` + `js/hostcheck.js` + `../api/recipes-hostcheck.php`: admin-only check of recipe site access and database size. `../api/recipes-fetch.php` is the guarded page fetch (public addresses only) that website import will reuse.
+
+## Rules
+- Scaling never changes the saved recipe, and never converts volume to weight.
+- Insert all user and imported text with `textContent`. Source links are http or https only.
+- Records are soft-deleted; "Delete forever" leaves an empty tombstone (`purged`).
+- Tests: `node tools/recipes-tests/core.test.js`, `php tools/recipes-tests/fetch.test.php`, `node tools/recipes-tests/browser.test.js` (see its header).
