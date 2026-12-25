@@ -1,0 +1,54 @@
+/* Launcher v1.0: the "App tiles" settings window on the main page. */
+.tiles-dialog {
+    width: min(420px, calc(100vw - 24px));
+    max-height: min(640px, calc(100vh - 24px));
+    padding: 0;
+    border: 1px solid var(--md-border);
+    border-radius: 12px;
+    background: var(--md-card-bg);
+    color: var(--md-text-main);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+}
+.tiles-dialog[open] { display: flex; flex-direction: column; }
+.tiles-dialog::backdrop { background: rgba(32, 33, 36, 0.5); }
+.tiles-dialog h2 { margin: 0; padding: 16px 16px 4px; font-family: 'Google Sans', sans-serif; font-size: 20px; font-weight: 500; }
+.tiles-dialog__help { margin: 0; padding: 0 16px 8px; color: var(--md-text-sub); font-size: 14px; }
+.tiles-list { list-style: none; margin: 0; padding: 0 16px; overflow-y: auto; }
+.tiles-list li { display: flex; align-items: center; gap: 8px; min-height: 56px; border-top: 1px solid var(--md-border); }
+.tiles-list label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+.tiles-list input { flex: none; width: 22px; height: 22px; accent-color: var(--md-primary); }
+.tiles-list input:not(:checked) + span { color: var(--md-text-sub); }
+.tiles-btn {
+    min-width: 44px;
+    min-height: 44px;
+    border: 1px solid var(--md-border);
+    border-radius: 8px;
+    background: var(--md-card-bg);
+    color: var(--md-text-main);
+    font: inherit;
+    cursor: pointer;
+}
+.tiles-btn:active { transform: scale(0.96); }
+.tiles-btn:disabled { opacity: 0.35; cursor: default; }
+.tiles-btn--primary { background: var(--md-primary); border-color: var(--md-primary); color: #ffffff; padding: 0 24px; }
+.tiles-dialog__actions { display: flex; justify-content: space-between; gap: 8px; padding: 12px 16px 16px; border-top: 1px solid var(--md-border); }
+.tiles-dialog__actions .tiles-btn:not(.tiles-btn--primary) { padding: 0 16px; }
+.tiles-empty { color: var(--md-text-sub); text-align: center; }
+.icon-btn.tiles-gear { width: 44px; height: 44px; }
+
+/* Narrow phones: tighten the header so the icons and the sign-in button stay on one line */
+@media (max-width: 440px) {
+    body header { padding: 8px 10px; }
+    body .header-left, body .header-right { gap: 2px; }
+    body .header-right .icon-btn:not(.tiles-gear):not(.admin-btn) { width: 36px; }
+    body .profile-container { white-space: nowrap; }
+}
+
+/* The narrowest phones: the logo already opens About, so its second button gives up its place */
+@media (max-width: 380px) {
+    body .header-right .about-btn { display: none; }
+    body header { padding: 8px 4px; }
+    body .header-right { gap: 0; }
+    body .header-brand-btn { width: 32px; }
+    body .header-right .icon-btn.tiles-gear, body .header-right .icon-btn.admin-btn { width: 40px; }
+}
