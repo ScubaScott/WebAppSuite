@@ -165,4 +165,37 @@ test('cookbook cover', () => {
   assert.ok(wide.title.y > 25 && wide.title.y < 45 && tall.title.y < 20 && tall.photo.w < 75, 'the title starts over the picture');
 });
 
+test('nutrition', () => {
+  const N = require(dir + 'nutrition-core.js');
+  const sugar = { for: 'sugar', name: 'Sugars, granulated', source: 'usda', basis: { amount: 100, unit: 'g' }, values: { calories: 387, sugars: 99.8 },
+    portions: [N.portion('cup', 200), N.portion('tsp', 4.2), N.portion('serving 1 cube', 2.3)] };
+  const egg = { for: 'eggs', name: 'Egg', source: 'usda', basis: { amount: 100, unit: 'g' }, values: { calories: 143, protein: 12.56 },
+    portions: [N.portion('large', 50), N.portion('medium', 44)] };
+  const line = (amount, unit, item, food, extra) => Object.assign({ id: 'x', type: 'item', amount, unit, item, food }, extra);
+  const m = (l, f) => N.measure(l, f);
+  assert.strictEqual(m(line(1, 'cup', 'sugar'), sugar).mult, 2);
+  assert.ok(Math.abs(m(line(2, 'tbsp', 'sugar'), sugar).mult - 0.25) < 0.001, 'a spoon follows the cup weight');
+  assert.ok(Math.abs(m(line(1, 'lb', 'sugar'), sugar).mult - 4.5359) < 0.001);
+  assert.strictEqual(m(line(1, 'cup', 'sugar', null, { amount_max: 2 }), sugar).mult, 3);
+  assert.strictEqual(m(line(null, '', 'sugar'), sugar).status, 'noamount');
+  assert.strictEqual(m(line(2, '', 'eggs'), egg).status, 'weight', 'the size of an egg is asked');
+  assert.strictEqual(m(line(2, '', 'eggs'), Object.assign({ weigh: { unit: '', grams: 50 } }, egg)).mult, 1);
+  const label = { for: 'broth', basis: { amount: 1, unit: 'cup' }, values: { sodium: 800 }, portions: [] };
+  assert.strictEqual(m(line(2, 'cup', 'broth'), label).mult, 2);
+  assert.strictEqual(m(line(1, 'can', 'broth'), label).status, 'weight');
+
+  const recipe = { updated_at: '2026-01-02', ingredients: [line(1, 'cup', 'Sugar', sugar), line(2, '', 'eggs', Object.assign({ weigh: { unit: '', grams: 50 } }, egg)),
+    line(1, 'tsp', 'salt', { for: 'salt', skip: true }), line(1, 'cup', 'milk')] };
+  const t = N.totals(recipe, {});
+  assert.deepStrictEqual([t.counted, t.of, Math.round(t.total.calories), t.partial.protein, t.partial.calories], [2, 3, 917, true, undefined]);
+
+  // Remembered by name on another recipe, and dropped when the line's name changes
+  const known = N.memory([recipe]);
+  assert.strictEqual(N.totals({ ingredients: [line(2, 'cup', 'sugar')] }, known).total.calories, 1548);
+  assert.strictEqual(N.cleanFood(sugar, 'brown sugar'), null);
+  const saved = C.buildRecipe({ title: 'x', ingredients: [line(1, 'cup', 'sugar', sugar), line(1, 'cup', 'oats', sugar)] },
+    { id: 'i', now: '2026-01-01T00:00:00.000Z' }).record;
+  assert.deepStrictEqual(saved.ingredients.map(i => !!i.food), [true, false]);
+});
+
 console.log(passed + ' tests passed' + (process.exitCode ? ', some FAILED' : ''));

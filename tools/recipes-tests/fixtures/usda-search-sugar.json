@@ -1,0 +1,76 @@
+{
+ "foods": [
+  {
+   "fdcId": 170674,
+   "dataType": "SR Legacy",
+   "description": "Sugar, turbinado",
+   "foodNutrients": [
+    {
+     "nutrientId": 1008,
+     "unitName": "KCAL",
+     "value": 399
+    }
+   ]
+  },
+  {
+   "fdcId": 168833,
+   "dataType": "SR Legacy",
+   "description": "Sugars, brown",
+   "foodNutrients": [
+    {
+     "nutrientId": 1008,
+     "unitName": "KCAL",
+     "value": 380
+    }
+   ]
+  },
+  {
+   "fdcId": 746784,
+   "dataType": "Foundation",
+   "description": "Sugars, granulated",
+   "foodNutrients": [
+    {
+     "nutrientId": 1008,
+     "unitName": "KCAL",
+     "value": 385
+    }
+   ]
+  },
+  {
+   "fdcId": 169655,
+   "dataType": "SR Legacy",
+   "description": "Sugars, granulated",
+   "foodNutrients": [
+    {
+     "nutrientId": 1008,
+     "unitName": "KCAL",
+     "value": 387
+    }
+   ]
+  },
+  {
+   "fdcId": 169658,
+   "dataType": "SR Legacy",
+   "description": "Sugars, maple",
+   "foodNutrients": [
+    {
+     "nutrientId": 1008,
+     "unitName": "KCAL",
+     "value": 354
+    }
+   ]
+  },
+  {
+   "fdcId": 169656,
+   "dataType": "SR Legacy",
+   "description": "Sugars, powdered",
+   "foodNutrients": [
+    {
+     "nutrientId": 1008,
+     "unitName": "KCAL",
+     "value": 389
+    }
+   ]
+  }
+ ]
+}

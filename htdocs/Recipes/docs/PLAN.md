@@ -133,3 +133,7 @@ Build M1 only, save this plan as `htdocs/Recipes/docs/PLAN.md`, and stop for rev
 | :-- | :-- | :-- |
 | **Sites that fail web import** | Open (flagged after M3) | The owner wants these improved. Web import worked on some sites and not others; Allrecipes, Food Network and Simply Recipes answered 403 to the server in the host check. Collect the failing links, then sort them into refusals (the site says no; do not disguise the request to get past it) and pages that loaded but parsed badly (fix the parser and add a saved sample). For refusals, look at routes where the owner's own browser supplies the page, such as sharing or pasting it. |
 | **Photo import on real pictures** | Not yet confirmed | Only tested on a computer-made image. Confirm with a real printed recipe (card or cookbook page) and check amounts, shadows and two-column layouts. |
+
+## Nutrition (information only, no goals)
+
+Built: USDA generic food search, typed label figures, weights, leaving a line out, and matches remembered by ingredient name. Next if wanted: a built-in list of common pantry items for offline and automatic matching; the same generic search in Plate.

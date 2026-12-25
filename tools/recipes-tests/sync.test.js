@@ -166,7 +166,7 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   await press(a, 'As text');
   check(await a.evaluate(() => [...document.querySelectorAll('button')].some(x => x.textContent === 'Email')), 'text and email are offered');
   await press(a, 'Print or save as PDF');
-  await sleep(500);
+  await a.waitForFunction(() => window.printed > 0, { timeout: 8000, polling: 100 }).catch(() => {});
   check(await a.evaluate(() => window.printed === 1 && /Ingredients/.test(document.getElementById('printSheet').textContent)), 'a recipe prints');
   await a.emulateMediaType('print');
   check(await a.evaluate(() => getComputedStyle(document.querySelector('.suite-header')).display === 'none' &&

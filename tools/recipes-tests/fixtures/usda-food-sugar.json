@@ -1,0 +1,118 @@
+{
+ "fdcId": 169655,
+ "description": "Sugars, granulated",
+ "dataType": "SR Legacy",
+ "foodNutrients": [
+  {
+   "nutrient": {
+    "id": 1008,
+    "unitName": "kcal"
+   },
+   "amount": 387.0
+  },
+  {
+   "nutrient": {
+    "id": 1003,
+    "unitName": "g"
+   },
+   "amount": 0.0
+  },
+  {
+   "nutrient": {
+    "id": 1004,
+    "unitName": "g"
+   },
+   "amount": 0.0
+  },
+  {
+   "nutrient": {
+    "id": 1005,
+    "unitName": "g"
+   },
+   "amount": 99.98
+  },
+  {
+   "nutrient": {
+    "id": 1079,
+    "unitName": "g"
+   },
+   "amount": 0.0
+  },
+  {
+   "nutrient": {
+    "id": 2000,
+    "unitName": "g"
+   },
+   "amount": 99.8
+  },
+  {
+   "nutrient": {
+    "id": 1087,
+    "unitName": "mg"
+   },
+   "amount": 1.0
+  },
+  {
+   "nutrient": {
+    "id": 1089,
+    "unitName": "mg"
+   },
+   "amount": 0.05
+  },
+  {
+   "nutrient": {
+    "id": 1092,
+    "unitName": "mg"
+   },
+   "amount": 2.0
+  },
+  {
+   "nutrient": {
+    "id": 1093,
+    "unitName": "mg"
+   },
+   "amount": 1.0
+  },
+  {
+   "nutrient": {
+    "id": 1258,
+    "unitName": "g"
+   },
+   "amount": 0.0
+  }
+ ],
+ "foodPortions": [
+  {
+   "amount": 1.0,
+   "modifier": "cup",
+   "gramWeight": 200.0,
+   "measureUnit": {
+    "name": "undetermined"
+   }
+  },
+  {
+   "amount": 1.0,
+   "modifier": "serving 1 cube",
+   "gramWeight": 2.3,
+   "measureUnit": {
+    "name": "undetermined"
+   }
+  },
+  {
+   "amount": 1.0,
+   "modifier": "tsp",
+   "gramWeight": 4.2,
+   "measureUnit": {
+    "name": "undetermined"
+   }
+  },
+  {
+   "amount": 1.0,
+   "modifier": "serving packet",
+   "gramWeight": 2.8,
+   "measureUnit": {
+    "name": "undetermined"
+   }
+  }
+ ]
+}

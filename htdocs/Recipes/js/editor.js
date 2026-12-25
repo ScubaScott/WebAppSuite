@@ -1,4 +1,4 @@
-// Recipes editor v1.2: adds or changes a recipe. The work in progress is kept as a draft on the device, so it
+// Recipes editor v1.3: adds or changes a recipe. The work in progress is kept as a draft on the device, so it
 // survives the page being reloaded (a phone may do that while the camera is open).
 (function () {
   'use strict';
@@ -18,7 +18,7 @@
   function toLine(i) {
     return Object.assign(newLine(i.type), {
       id: i.id || RecipeStore.uuid(), amountText: RecipeScaler.editText(i.amount, i.amount_max),
-      unit: i.unit || '', name: [i.item, i.note].filter(Boolean).join(', '), scalable: i.scalable !== false, original: i.original || ''
+      unit: i.unit || '', name: [i.item, i.note].filter(Boolean).join(', '), scalable: i.scalable !== false, original: i.original || '', food: i.food
     });
   }
 

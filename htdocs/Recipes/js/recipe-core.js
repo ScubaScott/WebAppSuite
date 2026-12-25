@@ -1,10 +1,11 @@
-// Recipes core v1.5: pure functions, no DOM, no storage and no network.
+// Recipes core v1.6: pure functions, no DOM, no storage and no network.
 // Recipe and tag records, cleaning what the editor hands over, search, tag filtering, sorting and spotting amounts
 // written inside directions. Every record carries id, created_at, updated_at and deleted.
 (function (root) {
   'use strict';
 
-  var CORE_VERSION = '1.5';
+  var CORE_VERSION = '1.6';
+  var Nutrition = root.RecipeNutrition || (typeof require === 'function' ? require('./nutrition-core.js') : null);
   var TITLE_MAX = 200;
   var TEXT_MAX = 5000;
   var LINES_MAX = 200;
@@ -189,13 +190,16 @@
       ingredients: (fields.ingredients || []).filter(function (i) { return text(i.item) || typeof i.amount === 'number'; })
         .map(function (i) {
           var heading = i.type === 'heading';
-          return {
+          var line = {
             id: i.id, type: heading ? 'heading' : 'item',
             amount: !heading && typeof i.amount === 'number' ? i.amount : null,
             amount_max: !heading && typeof i.amount_max === 'number' ? i.amount_max : null,
             unit: heading ? '' : text(i.unit, 30), item: text(i.item, 300), note: heading ? '' : text(i.note, 300),
             scalable: i.scalable !== false, original: text(i.original, 600)
           };
+          var food = heading ? null : Nutrition.cleanFood(i.food, line.item);
+          if (food) line.food = food;
+          return line;
         }),
       steps: (fields.steps || []).map(function (s) { return text(s); }).filter(Boolean),
       notes: text(fields.notes), source: { name: text(source.name, 200), url: safeUrl(source.url) },

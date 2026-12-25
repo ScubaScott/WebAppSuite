@@ -1,0 +1,72 @@
+{
+ "fdcId": 789890,
+ "description": "Flour, wheat, all-purpose, enriched, bleached",
+ "dataType": "Foundation",
+ "foodNutrients": [
+  {
+   "nutrient": {
+    "id": 1008,
+    "unitName": "kcal"
+   },
+   "amount": 366.0
+  },
+  {
+   "nutrient": {
+    "id": 1003,
+    "unitName": "g"
+   },
+   "amount": 10.9
+  },
+  {
+   "nutrient": {
+    "id": 1004,
+    "unitName": "g"
+   },
+   "amount": 1.48
+  },
+  {
+   "nutrient": {
+    "id": 1005,
+    "unitName": "g"
+   },
+   "amount": 77.3
+  },
+  {
+   "nutrient": {
+    "id": 1087,
+    "unitName": "mg"
+   },
+   "amount": 19.0
+  },
+  {
+   "nutrient": {
+    "id": 1089,
+    "unitName": "mg"
+   },
+   "amount": 5.62
+  },
+  {
+   "nutrient": {
+    "id": 1092,
+    "unitName": "mg"
+   },
+   "amount": 136.0
+  },
+  {
+   "nutrient": {
+    "id": 1093,
+    "unitName": "mg"
+   },
+   "amount": 2.0
+  }
+ ],
+ "foodPortions": [
+  {
+   "amount": 1.0,
+   "gramWeight": 30.0,
+   "measureUnit": {
+    "name": "RACC"
+   }
+  }
+ ]
+}

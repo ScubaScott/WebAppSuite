@@ -1,4 +1,4 @@
-// Recipes view screen v1.3: one recipe with its servings control, ingredients, steps, rating and photos.
+// Recipes view screen v1.4: one recipe with its servings control, ingredients, steps, rating and photos.
 // Scaling and the US or metric choice change only what is shown; the saved recipe is never altered.
 (function () {
   'use strict';
@@ -162,7 +162,7 @@
       recipe.ingredients.length ? el('section', { class: 'card' }, el('h3', { text: 'Ingredients' }), ingredients) : '',
       recipe.steps.length ? el('section', { class: 'card' }, el('h3', { text: 'Directions' }), stepNote, steps) : '',
       recipe.notes ? el('section', { class: 'card' }, el('h3', { text: 'Notes' }), el('p', { class: 'pre', text: recipe.notes })) : '',
-      recipe.nutrition_text ? el('section', { class: 'card' }, el('h3', { text: 'Nutrition' }), el('p', { class: 'pre', text: recipe.nutrition_text })) : '',
+      RecipeApp.nutritionCard(recipe),
       recipe.photo_ids.length > 1 ? el('div', { class: 'gallery' }, recipe.photo_ids.slice(1).map(pid => photo(pid, 'full', 'gallery__img'))) : '',
       madeBox, RecipeApp.cookbookCard(recipe.id), printCard, RecipeShare.card(recipe, () => factor, () => units),
       el('div', { class: 'actions' }, button('Edit', () => go('#/edit/' + recipe.id), 'btn--primary'), button('Delete', remove, 'btn--danger')));

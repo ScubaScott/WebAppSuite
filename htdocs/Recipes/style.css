@@ -1,4 +1,4 @@
-/* Recipes v1.9: light holiday theme. Every colour is a token on :root. */
+/* Recipes v2.0: light holiday theme. Every colour is a token on :root. */
 :root {
   color-scheme: light;
   --bg: #fdf8f2;                 /* warm snow */
@@ -245,3 +245,28 @@ section.card + .actions { margin-top: 12px; }
 .scale-row input[type="range"] { flex: 1; min-height: 44px; accent-color: var(--green); }
 .nudge + .chips { margin-top: 10px; }
 .toolbar + select { margin-top: 10px; }
+
+/* Nutrition: the totals table and the ingredient matching screen */
+.nutrition { width: 100%; border-collapse: collapse; }
+.nutrition th, .nutrition td { padding: 5px 0; border-bottom: 1px solid var(--border); text-align: left; }
+.nutrition th { font-weight: 400; }
+.nutrition td { text-align: right; font-weight: 700; }
+details > summary { min-height: 44px; padding: 10px 0; cursor: pointer; color: var(--green); font-weight: 600; }
+.food-line { margin-top: 10px; }
+.food-line__state { margin: 2px 0 10px; }
+.food-line--nomatch, .food-line--weight { border-left: 4px solid var(--gold); }
+.food-line--ok { border-left: 4px solid var(--green); }
+.food-heading { margin: 16px 0 0; }
+.food-panel { margin-top: 12px; }
+.food-search { display: flex; gap: 8px; }
+.food-search input { flex: 1; min-width: 0; }
+.food-results { display: grid; gap: 6px; margin-top: 8px; }
+.food-result { display: flex; flex-direction: column; align-items: flex-start; width: 100%; height: auto; text-align: left; font-weight: 600; }
+.food-result small { font-weight: 400; }
+.food-basis, .weigh__row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.food-basis input, .food-basis select, .weigh-input { width: auto !important; max-width: 9rem; }
+.weigh-input { max-width: 6rem; }
+.food-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.food-fields .field { display: flex; flex-direction: column; justify-content: flex-end; }
+.food-fields input { width: 100%; }
+.weigh { margin-bottom: 10px; }

@@ -1,7 +1,7 @@
-// Recipes app v1.9: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
+// Recipes app v2.0: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
 // Screens are registered in RecipeApp.screens by view.js, editor.js and settings.js. A screen is
 // render(container, id) and may return { canLeave() } to hold back navigation.
-const APP_VERSION = '1.9';
+const APP_VERSION = '2.0';
 const DRAFT_KEY = 'recipesDraft';        // unsaved editor work: { key: recipe id or 'new', model }
 const OWNER_KEY = 'recipes_owner';       // the profile whose records are on this device
 
@@ -116,7 +116,7 @@ const RecipeApp = (function () {
   // Where Back goes from each screen
   function parentOf(hash) {
     const [, name, id] = hash.split('/');
-    if ((name === 'edit' || name === 'cook') && id) return '#/recipe/' + id;
+    if ((name === 'edit' || name === 'cook' || name === 'nutrition') && id) return '#/recipe/' + id;
     if (name === 'tags' || name === 'deleted') return '#/settings';
     if (name === 'book' || name === 'shared') return '#/books';
     if (name === 'cover') return '#/book/' + id;
