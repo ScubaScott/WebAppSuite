@@ -3,7 +3,7 @@
 // Sending someone a copy of a recipe, and shared cookbooks. Used by recipes.php after sign-in; requires recipes-lib.php.
 // Every read of another profile's recipe or photo is checked here against an accepted cookbook membership.
 
-$RECIPES_SOCIAL_VERSION = '1.1';
+$RECIPES_SOCIAL_VERSION = '1.2';
 
 const RECIPES_MAX_PENDING_SENDS = 100;               // unanswered recipes one profile may have waiting with others
 const RECIPES_SHARED_FIELDS = ['id', 'updated_at', 'title', 'description', 'servings', 'prep_min', 'cook_min', 'total_min',
@@ -301,6 +301,7 @@ function recipesSocial(PDO $pdo, $user) {
         $entry = ['ownerId' => $ownerId, 'owner' => $row['username'], 'cookbookId' => $row['cookbook_id'], 'name' => $book['name'], 'role' => $row['role']];
         if ($row['status'] !== 'accepted') { $out['invites'][] = $entry; continue; }
         $entry['sections'] = $book['sections'] ?? null;
+        $entry['cover'] = $book['cover'] ?? null;
         $entry['recipes'] = [];
         foreach ($book['recipe_ids'] as $id) {
             $recipe = recipesRecord($pdo, $ownerId, 'recipes', $id);
@@ -339,7 +340,7 @@ function recipesSharedPhoto(PDO $pdo, $user, $ownerId, $photoId, $size) {
             return recipesPhotoGet($pdo, (int) $ownerId, $photoId, $size);
         }
     }
-    // Section pictures of a cookbook this profile has joined
+    // Cover and section pictures of a cookbook this profile has joined
     foreach (recipesSocial($pdo, $user)['joined'] as $book) {
         if ($book['ownerId'] === (int) $ownerId && in_array($photoId, recipesSectionPhotos($book), true)) {
             return recipesPhotoGet($pdo, (int) $ownerId, $photoId, $size);

@@ -1,4 +1,4 @@
-// Recipes sync v1.2: keeps the signed-in profile's recipes, tags and settings the same on every device through
+// Recipes sync v1.3: keeps the signed-in profile's recipes, tags and settings the same on every device through
 // api/recipes.php, then their photos. The device copy stays the one the screens read, so the app works offline;
 // changes made meanwhile wait in a "dirty" list. Records sync one by one and the later updated_at wins.
 const RecipeSync = (function () {
@@ -135,7 +135,7 @@ const RecipeSync = (function () {
   /** Uploads photos the server lacks and fetches the thumbnails this device lacks. */
   async function syncPhotos() {
     const wanted = new Set((await RecipeStore.getAll('recipes')).filter(r => !r.purged).flatMap(r => r.photo_ids || []));
-    (await RecipeStore.getAll('cookbooks')).forEach(book => (book.sections || []).forEach(s => { if (s.photo_id) wanted.add(s.photo_id); }));
+    (await RecipeStore.getAll('cookbooks')).forEach(book => RecipeCore.bookPhotos(book).forEach(id => wanted.add(id)));
     const server = await call('photos');
     const have = new Set(server.ids);
     let changed = 0;

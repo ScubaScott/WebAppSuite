@@ -1,4 +1,4 @@
-// Recipes printing v1.2: builds a plain sheet for the printer (also Save as PDF) from one recipe or a cookbook.
+// Recipes printing v1.3: builds a plain sheet for the printer (also Save as PDF) from one recipe or a cookbook.
 // Pictures get soft edges, and a recipe's sits beside its ingredients. The sheet is hidden on screen; print.css shows
 // only it on paper.
 const RecipePrint = (function () {
@@ -86,6 +86,27 @@ const RecipePrint = (function () {
     return image;
   }
 
+  /**
+   * A cookbook's cover as a page: the picture with the title and words placed over it. Also the editor's preview,
+   * so sizes are relative to the page. image: a loaded <img> or null.
+   */
+  function coverPage(cover, name, image) {
+    const node = el('div', '', 'book-cover');
+    const put = (child, part) => {
+      const at = cover.at[part];
+      child.classList.add('book-cover__' + part);
+      child.style.left = at.x + '%';
+      child.style.top = at.y + '%';
+      if (at.w) child.style.width = at.w + '%';
+      if (at.size) child.style.fontSize = at.size + 'cqw';
+      node.appendChild(child);
+    };
+    if (image) { const copy = image.cloneNode(); copy.alt = ''; put(copy, 'photo'); }
+    put(el('h1', cover.title || name, 'book-cover--' + cover.color), 'title');
+    if (cover.text) put(el('p', cover.text), 'text');
+    return node;
+  }
+
   /** Waits for the pictures, then opens the print window. */
   async function send(node) {
     await Promise.all(Array.from(node.querySelectorAll('img')).map(img => img.decode().catch(() => {})));
@@ -101,16 +122,19 @@ const RecipePrint = (function () {
   }
 
   /**
-   * Prints a cookbook: a contents page, then each recipe on its own page. sections: [{ title, text, image (a URL),
+   * Prints a cookbook: its cover page if it has one (front: { cover, image (a URL) }), the contents, then each recipe. sections: [{ title, text, image (a URL),
    * recipes: [{ recipe, image (a URL) }] }]. A section with a picture or text opens on a page of its own.
    */
-  async function cookbook(name, sections, units) {
+  async function cookbook(name, sections, units, front) {
+    const frontImage = front ? await feathered(front.image) : null;
+    if (frontImage) await frontImage.decode().catch(() => {});
     const node = sheet();
-    const cover = node.appendChild(el('article'));
-    cover.appendChild(el('h1', name));
+    if (front) node.appendChild(el('article')).appendChild(coverPage(front.cover, name, frontImage));
+    const contents = node.appendChild(el('article'));
+    contents.appendChild(el('h1', front ? 'Contents' : name));
     sections.forEach(section => {
-      if (section.title) cover.appendChild(el('h2', section.title));
-      list(cover, 'ul', section.recipes.map(r => [r.recipe.title]));
+      if (section.title) contents.appendChild(el('h2', section.title));
+      list(contents, 'ul', section.recipes.map(r => [r.recipe.title]));
     });
     for (const section of sections) {
       let heading = '';
@@ -131,5 +155,5 @@ const RecipePrint = (function () {
     return send(node);
   }
 
-  return { recipe, cookbook };
+  return { recipe, cookbook, coverPage, feathered };
 })();

@@ -1,4 +1,4 @@
-/* Recipes print v1.1: on paper only the print sheet shows, black on white. */
+/* Recipes print v1.2: on paper only the print sheet shows, black on white. */
 #printSheet { display: none; }
 
 @media print {
@@ -20,3 +20,14 @@
   #printSheet .pre { white-space: pre-wrap; }
   #printSheet .source { font-size: 9pt; margin-top: 12pt; overflow-wrap: anywhere; }
 }
+
+/* A cookbook's cover page: the same rules draw the editor's preview and the printed sheet, so sizes follow the page's width */
+.book-cover { position: relative; width: 100%; max-width: 7.5in; aspect-ratio: 15 / 19.6; container-type: inline-size; overflow: hidden; margin: 0 auto; background: #fff; color: #000; }
+.book-cover > *, #printSheet .book-cover > * { position: absolute; transform: translate(-50%, -50%); margin: 0; text-align: center; }
+.book-cover .book-cover__photo, #printSheet .book-cover img.book-cover__photo { display: block; height: auto; max-width: none; max-height: none; margin: 0; z-index: 1; }
+.book-cover .book-cover__title, #printSheet .book-cover h1.book-cover__title { z-index: 2; width: 92%; line-height: 1.1; font-family: Georgia, 'Times New Roman', serif; font-weight: 700; overflow-wrap: break-word; }
+.book-cover .book-cover__text, #printSheet .book-cover p.book-cover__text { z-index: 2; line-height: 1.4; white-space: pre-wrap; overflow-wrap: break-word; }
+.book-cover .book-cover--white { color: #fff; text-shadow: 0 0 0.12em #000, 0 0.04em 0.2em rgba(0, 0, 0, 0.8); }
+.book-cover .book-cover--black { color: #111; text-shadow: 0 0 0.15em #fff, 0 0 0.3em #fff; }
+.book-cover .book-cover--red { color: #b3122f; text-shadow: 0 0 0.15em #fff, 0 0 0.3em #fff; }
+.book-cover .book-cover--green { color: #1e6b45; text-shadow: 0 0 0.15em #fff, 0 0 0.3em #fff; }

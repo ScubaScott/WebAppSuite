@@ -3,7 +3,7 @@
 // Each profile's own recipes, tags, tag groups and settings, synced record by record (the later updated_at wins),
 // and the photos those recipes use. Used by recipes.php; every query is limited to the signed-in profile's rows.
 
-$RECIPES_LIB_VERSION = '1.3';
+$RECIPES_LIB_VERSION = '1.4';
 
 const RECIPES_STORES = ['settings', 'tag_groups', 'tags', 'recipes', 'cookbooks'];
 const RECIPES_MAX_RECORD_BYTES = 409600;             // one record
@@ -61,6 +61,8 @@ function recipesCheckRecord($store, $record) {
         foreach ($record['recipe_ids'] as $id) {
             if (!recipesUuid($id)) return 'Invalid recipe id.';
         }
+        $cover = $record['cover'] ?? null;
+        if ($cover !== null && (!is_array($cover) || (($cover['photo_id'] ?? '') !== '' && !recipesUuid($cover['photo_id'])))) return 'Invalid cover.';
         $sections = $record['sections'] ?? [];
         if (!recipesList($sections, 100)) return 'Invalid sections.';
         foreach ($sections as $s) {
@@ -72,9 +74,11 @@ function recipesCheckRecord($store, $record) {
     return null;
 }
 
-/** The pictures of a cookbook's sections. */
+/** The pictures a cookbook itself holds: its cover's and its sections'. */
 function recipesSectionPhotos($book) {
-    return array_values(array_filter(array_column($book['sections'] ?? [], 'photo_id')));
+    $ids = array_column($book['sections'] ?? [], 'photo_id');
+    $ids[] = $book['cover']['photo_id'] ?? '';
+    return array_values(array_filter($ids));
 }
 
 /**

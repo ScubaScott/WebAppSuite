@@ -1,4 +1,4 @@
-// Recipes cookbooks v1.3: the list of cookbooks, one cookbook, and the cookbook chips on a recipe.
+// Recipes cookbooks v1.4: the list of cookbooks, one cookbook, and the cookbook chips on a recipe.
 // A cookbook holds recipe ids; a recipe can be in several. Deleted recipes are simply not shown. It reads in sections:
 // by meal on its own, or the owner's sections, each with a title, text, a picture and recipes in a chosen order.
 (function () {
@@ -74,7 +74,8 @@
       for (const { recipe } of s.items) recipes.push({ recipe, image: await url(recipe.photo_ids[0]) });
       sections.push({ title: s.title, text: s.text, image: await url(s.photo_id), recipes });
     }
-    await RecipePrint.cookbook(book.name, sections, data.settings.units);
+    const front = book.cover ? { cover: book.cover, image: await url(book.cover.photo_id) } : null;
+    await RecipePrint.cookbook(book.name, sections, data.settings.units, front);
   }
 
   const recipeRow = (recipe, tools) => el('div', { class: 'book-row' },
@@ -178,6 +179,7 @@
         el('div', { class: 'toolbar' },
           button(mode === 'add' ? 'Done' : '+ Add recipes', () => { mode = mode === 'add' ? 'view' : 'add'; draw(); }, 'btn--primary'),
           button(mode === 'arrange' ? 'Done' : 'Edit sections', () => { mode = mode === 'arrange' ? 'view' : 'arrange'; draw(); }),
+          mode === 'view' ? button('Cover page', () => go('#/cover/' + book.id)) : '',
           inside.length && mode === 'view' ? button('Print cookbook', () => printBook(book)) : ''));
 
       if (mode === 'add') {

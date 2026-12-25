@@ -1,4 +1,4 @@
-// Recipes sharing between users v1.3: recipes sent to you, cookbooks shared with you, and who is in your own.
+// Recipes sharing between users v1.4: recipes sent to you, cookbooks shared with you, and who is in your own.
 // What the server says is kept in the "shared" store (and its pictures in "shared_photos") for reading offline. It is
 // read-only and apart from your own records; anything no longer shared with you goes at the next refresh.
 const RecipeSocial = (function () {
@@ -54,7 +54,7 @@ const RecipeSocial = (function () {
   async function prunePhotos() {
     const { joined, mine } = current();
     const wanted = new Set();
-    joined.forEach(b => (b.sections || []).forEach(s => { if (s.photo_id) wanted.add(b.ownerId + ':' + s.photo_id); }));
+    joined.forEach(b => RecipeCore.bookPhotos(b).forEach(id => wanted.add(b.ownerId + ':' + id)));
     joined.flatMap(b => b.recipes).concat(mine.flatMap(b => b.added))
       .forEach(item => (item.recipe.photo_ids || []).forEach(id => wanted.add(item.owner + ':' + id)));
     for (const photo of await RecipeStore.getAll('shared_photos')) {
@@ -212,7 +212,9 @@ const RecipeSocial = (function () {
       for (const { item } of s.items) recipes.push({ recipe: item.recipe, image: await url(item.owner, (item.recipe.photo_ids || [])[0]) });
       sections.push({ title: s.title, text: s.text, image: await url(book.ownerId, s.photo_id), recipes });
     }
-    await RecipePrint.cookbook(book.name, sections, data.settings.units);
+    const cover = RecipeCore.cleanCover(book.cover);
+    const front = cover ? { cover, image: await url(book.ownerId, cover.photo_id) } : null;
+    await RecipePrint.cookbook(book.name, sections, data.settings.units, front);
   }
 
   const split = id => { const at = id.indexOf('~'); return [Number(id.slice(0, at)), id.slice(at + 1)]; };

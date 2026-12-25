@@ -306,6 +306,52 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   const pills = await a.evaluate(() => [...document.querySelectorAll('.filters .chip')].map(x => x.textContent));
   check(pills.join() === 'Dinner', 'only tags in use are offered: ' + pills.join());
 
+  // A cover page: add it, place things, sync it, share it and print it first
+  await a.goto(URL_APP + '#/cover/' + bookId, { waitUntil: 'networkidle0' });
+  await sleep(600);
+  await press(a, 'Add a cover page');
+  await sleep(500);
+  await (await a.$('input[type=file]')).uploadFile(picture);
+  await sleep(1500);
+  await a.evaluate(() => { const w = document.querySelector('textarea[aria-label="Words at the bottom"]'); w.value = 'From our kitchen'; w.dispatchEvent(new Event('change')); });
+  await sleep(700);
+  const cover = () => a.evaluate(i => RecipeApp.data.cookbooks.find(k => k.id === i).cover, bookId);
+  const boxes = () => a.evaluate(() => ['photo', 'title'].map(p => { const r = document.querySelector('.book-cover__' + p).getBoundingClientRect(); return [r.top, r.bottom, r.left + r.width / 2]; }));
+  const [ph, ti] = await boxes();
+  check(ti[0] < ph[1] && ti[1] > ph[0] && Math.abs(ti[2] - ph[2]) < 3, 'the title starts centered over the picture');
+  const before2 = (await cover()).at.title;
+  await a.evaluate(() => document.querySelector('.book-cover__title').scrollIntoView({ block: 'center' }));
+  const grip = await (await a.$('.book-cover__title')).boundingBox();
+  await a.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await a.mouse.down();
+  await a.mouse.move(grip.x + grip.width / 2 + 40, grip.y + grip.height / 2 + 60, { steps: 5 });
+  await a.mouse.up();
+  await sleep(700);
+  const after2 = (await cover()).at.title;
+  check(after2.x > before2.x + 5 && after2.y > before2.y + 5, 'the title can be dragged');
+  await press(a, 'Center');
+  await sleep(600);
+  check((await cover()).at.title.x === 50, 'and centered again');
+  check(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the cover editor fits a phone');
+  await a.screenshot({ path: path.join(site, 'cover-edit.png'), fullPage: true });
+  await idle(a);
+  const coverPhoto = (await cover()).photo_id;
+  const kept = await a.evaluate(async () => (await (await fetch('../api/recipes.php?action=photos&token=' + SuiteProfile.getUser().token)).json()).ids);
+  seenBooks = (await social(ivy)).joined;
+  check(kept.includes(coverPhoto) && seenBooks[0].cover.text === 'From our kitchen', 'the cover and its picture are on the server and shared');
+  await a.evaluate(i => { location.hash = '#/book/' + i; }, bookId);
+  await sleep(500);
+  await a.evaluate(() => { window.printed = 0; window.print = () => { window.printed++; }; });
+  await press(a, 'Print cookbook');
+  await sleep(1500);
+  check(await a.evaluate(() => { const first = document.querySelector('#printSheet article'); return !!first.querySelector('.book-cover img') && /Contents/.test(first.nextElementSibling.textContent); }),
+    'the cover prints before the contents');
+  await a.emulateMediaType('print');
+  await a.setViewport({ width: 720, height: 1000 });
+  await (await a.$('#printSheet article')).screenshot({ path: path.join(site, 'cover-print.png') });
+  await a.emulateMediaType('screen');
+  await a.setViewport({ width: 390, height: 844 });
+
   // Backup from A
   await a.goto(URL_APP + '#/settings', { waitUntil: 'networkidle0' });
   const backup = await a.evaluate(async () => {
@@ -323,13 +369,13 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   await (await d.$('#restoreFile')).uploadFile(file);
   await d.waitForSelector('dialog.suite-dialog[open]');
   check(/2 recipes were restored/.test(await d.$eval('.sd-message', e => e.textContent)), 'restore reports the recipes');
-  check((await titles(d)) === 'Cocoa B,Toast' && (await photoState(d)) === 'full,full', 'restore brings back recipes and photos');
+  check((await titles(d)) === 'Cocoa B,Toast' && (await photoState(d)) === 'full,full,full', 'restore brings back recipes and photos');
 
   // Removing a photo removes it from the server
   await change(a, { photo_ids: [] });
   await idle(a);
   const count = await a.evaluate(async () => (await (await fetch('../api/recipes.php?action=photos&token=' + SuiteProfile.getUser().token)).json()).ids.length);
-  check(count === 1, 'a removed photo is deleted on the server (the section picture stays)');
+  check(count === 2, 'a removed photo is deleted on the server (the section and cover pictures stay)');
 
   // A different profile on device B is asked before holly's records leave it
   await b.goto(URL_APP + '#/settings', { waitUntil: 'networkidle0' });

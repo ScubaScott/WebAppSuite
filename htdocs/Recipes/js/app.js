@@ -1,7 +1,7 @@
-// Recipes app v1.8: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
+// Recipes app v1.9: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
 // Screens are registered in RecipeApp.screens by view.js, editor.js and settings.js. A screen is
 // render(container, id) and may return { canLeave() } to hold back navigation.
-const APP_VERSION = '1.8';
+const APP_VERSION = '1.9';
 const DRAFT_KEY = 'recipesDraft';        // unsaved editor work: { key: recipe id or 'new', model }
 const OWNER_KEY = 'recipes_owner';       // the profile whose records are on this device
 
@@ -83,7 +83,6 @@ const RecipeApp = (function () {
   const liveGroups = () => data.groups.filter(g => !g.deleted).sort((a, b) => a.sort - b.sort);
   const liveTags = groupId => data.tags.filter(t => !t.deleted && t.group_id === groupId)
     .sort((a, b) => a.name.localeCompare(b.name));
-  const sectionPhotos = book => (book.sections || []).map(s => s.photo_id).filter(Boolean);
   const findRecipe = id => data.recipes.find(r => r.id === id && !r.deleted);
 
   function go(hash) {
@@ -120,6 +119,7 @@ const RecipeApp = (function () {
     if ((name === 'edit' || name === 'cook') && id) return '#/recipe/' + id;
     if (name === 'tags' || name === 'deleted') return '#/settings';
     if (name === 'book' || name === 'shared') return '#/books';
+    if (name === 'cover') return '#/book/' + id;
     if (name === 'recipe' || name === 'sharedrecipe') return listHash;
     return '#/';
   }
@@ -279,7 +279,7 @@ const RecipeApp = (function () {
     // Pictures that no recipe or draft refers to are left over from discarded edits
     let draft = null;
     try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) { /* no usable draft */ }
-    const used = data.recipes.flatMap(r => r.photo_ids || []).concat(data.cookbooks.flatMap(sectionPhotos));
+    const used = data.recipes.flatMap(r => r.photo_ids || []).concat(data.cookbooks.flatMap(RecipeCore.bookPhotos));
     await RecipePhotos.removeExcept(used.concat((draft && draft.model && draft.model.photo_ids) || []));
     window.addEventListener('hashchange', route);
     await route();

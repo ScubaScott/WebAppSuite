@@ -32,7 +32,7 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   const shot = async name => { if (shots) await page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); };
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
-  check((await text('#version')) === 'v1.8', 'footer shows the version');
+  check((await text('#version')) === 'v1.9', 'footer shows the version');
   check(await page.$eval('#appsLink', e => !e.hidden), 'list has Back to Apps');
 
   await click('+ New recipe');
@@ -156,8 +156,8 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   await page.click('.cook-step');
   check(await page.evaluate(() => document.querySelectorAll('.cook-steps .is-done').length === 1), 'a step is checked off');
   await tap('⏱ 20 min');
-  await pause(1200);
-  check(await page.evaluate(() => !document.getElementById('timers').hidden && /19:5\d/.test(document.getElementById('timers').textContent)), 'the timer counts down');
+  check(await page.waitForFunction(() => !document.getElementById('timers').hidden && /19:5\d/.test(document.getElementById('timers').textContent),
+    { timeout: 6000, polling: 200 }).then(() => true, () => false), 'the timer counts down');
   await page.reload({ waitUntil: 'networkidle0' });
   await pause(800);
   check(await page.evaluate(() => document.querySelectorAll('.cook-steps .is-done').length === 1 && /Timed Loaf/.test(document.getElementById('timers').textContent)),

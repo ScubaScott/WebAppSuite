@@ -1,10 +1,10 @@
-// Recipes core v1.4: pure functions, no DOM, no storage and no network.
+// Recipes core v1.5: pure functions, no DOM, no storage and no network.
 // Recipe and tag records, cleaning what the editor hands over, search, tag filtering, sorting and spotting amounts
 // written inside directions. Every record carries id, created_at, updated_at and deleted.
 (function (root) {
   'use strict';
 
-  var CORE_VERSION = '1.4';
+  var CORE_VERSION = '1.5';
   var TITLE_MAX = 200;
   var TEXT_MAX = 5000;
   var LINES_MAX = 200;
@@ -106,6 +106,42 @@
       return { id: s.id, title: text(s.title, 100), text: text(s.text), photo_id: ID.test(s.photo_id) ? s.photo_id : '',
         recipe_ids: (Array.isArray(s.recipe_ids) ? s.recipe_ids : []).filter(function (id) { return ID.test(id); }).slice(0, 1000) };
     });
+  }
+
+  /**
+   * Where things start on a cover page, in percent of the page (sizes of text in percent of its width). ratio: the
+   * picture's height divided by its width. The title sits near the top of the picture, overlapping it.
+   */
+  function coverLayout(ratio) {
+    var shape = 15 / 19.6;                                  // the page's width over its height
+    var w = Math.round(Math.min(86, 76 / (ratio * shape)));
+    var top = 48 - w * ratio * shape / 2;
+    return { photo: { x: 50, y: 48, w: w }, title: { x: 50, y: Math.round(Math.max(8, top + 7)), size: 10 },
+      text: { x: 50, y: 93, w: 80, size: 3.4 } };
+  }
+
+  /** A cookbook's cover page, cleaned; null when it has none. */
+  function cleanCover(c) {
+    if (!c || typeof c !== 'object') return null;
+    var base = coverLayout(0.75), at = c.at || {};
+    var num = function (v, fallback, lo, hi) { return typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback; };
+    var part = function (name) {
+      var from = at[name] || {}, out = {};
+      Object.keys(base[name]).forEach(function (key) {
+        out[key] = num(from[key], base[name][key], key === 'size' ? 1 : 0, key === 'size' ? 25 : 100);
+      });
+      return out;
+    };
+    return { title: text(c.title, 100), text: text(c.text, 600), photo_id: ID.test(c.photo_id) ? c.photo_id : '',
+      color: ['white', 'black', 'red', 'green'].indexOf(c.color) >= 0 ? c.color : 'white',
+      at: { photo: part('photo'), title: part('title'), text: part('text') } };
+  }
+
+  /** The pictures a cookbook itself holds: its cover's and its sections'. */
+  function bookPhotos(book) {
+    var list = (book.sections || []).map(function (s) { return s.photo_id; });
+    if (book.cover) list.push(book.cover.photo_id);
+    return list.filter(Boolean);
   }
 
   /**
@@ -237,7 +273,7 @@
     if (store === 'settings') return r.id === 'settings' ? Object.assign(base, { sort: text(r.sort, 20) || 'title', units: r.units === 'us' || r.units === 'metric' ? r.units : '' }) : null;
     if (store === 'cookbooks') return Object.assign(base, { name: text(r.name, 80), description: text(r.description),
       recipe_ids: (Array.isArray(r.recipe_ids) ? r.recipe_ids : []).filter(function (id) { return ID.test(id); }).slice(0, 1000),
-      sections: cleanSections(r.sections) });
+      sections: cleanSections(r.sections), cover: cleanCover(r.cover) });
     if (store === 'tag_groups') return Object.assign(base, { name: text(r.name, 40), multiple: r.multiple !== false, sort: Number(r.sort) || 0 });
     if (store === 'tags') return ID.test(r.group_id) ? Object.assign(base, { name: text(r.name, 40), group_id: r.group_id }) : null;
     if (r.purged || r.deleted) return null;                  // a backup only brings recipes back
@@ -291,6 +327,7 @@
     TITLE_MAX: TITLE_MAX, PHOTOS_MAX: PHOTOS_MAX, EPOCH: EPOCH, starterTags: starterTags, safeUrl: safeUrl, emptyRecipe: emptyRecipe,
     buildRecipe: buildRecipe, totalMinutes: totalMinutes, minutesText: minutesText, find: find, mentionsAmount: mentionsAmount, restorePlan: restorePlan, asText: asText, cleanMade: cleanMade, durations: durations,
     mealOf: mealOf, cleanSections: cleanSections, sectionsFor: sectionsFor,
+    coverLayout: coverLayout, cleanCover: cleanCover, bookPhotos: bookPhotos,
     version: CORE_VERSION
   };
   root.RecipeCore = api;

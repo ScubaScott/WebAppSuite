@@ -157,4 +157,12 @@ test('cookbook sections', () => {
   assert.strictEqual(C.cleanSections([]), null);
 });
 
+test('cookbook cover', () => {
+  assert.strictEqual(C.cleanCover(null), null);
+  const c = C.cleanCover({ text: ' hi ', color: 'plaid', at: { title: { x: 200, y: 10 } } });
+  assert.deepStrictEqual([c.text, c.color, c.at.title.x, c.at.title.y, c.at.title.size], ['hi', 'white', 100, 10, 10]);
+  const wide = C.coverLayout(0.66), tall = C.coverLayout(1.5);
+  assert.ok(wide.title.y > 25 && wide.title.y < 45 && tall.title.y < 20 && tall.photo.w < 75, 'the title starts over the picture');
+});
+
 console.log(passed + ' tests passed' + (process.exitCode ? ', some FAILED' : ''));
