@@ -1,8 +1,9 @@
-// Recipes app v1.1: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
+// Recipes app v1.2: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
 // Screens are registered in RecipeApp.screens by view.js, editor.js and settings.js. A screen is
 // render(container, id) and may return { canLeave() } to hold back navigation.
-const APP_VERSION = '1.1';
+const APP_VERSION = '1.2';
 const DRAFT_KEY = 'recipesDraft';        // unsaved editor work: { key: recipe id or 'new', model }
+const OWNER_KEY = 'recipes_owner';       // the profile whose records are on this device
 
 const RecipeApp = (function () {
   'use strict';
@@ -33,14 +34,21 @@ const RecipeApp = (function () {
     return el('button', Object.assign({ type: 'button', class: 'btn ' + (cls || ''), text: label, onclick }, extra));
   }
 
-  /** An <img> of a stored photo ('thumb' or 'full'), filled once it has been read. */
+  /** An <img> of a stored photo ('thumb' or 'full'). A full copy not yet on this device shows the thumbnail until it arrives. */
   function photo(id, size, cls, alt) {
     const img = el('img', { class: cls, alt: alt || '' });
-    RecipeStore.get('photos', id).then(rec => {
-      if (!rec) return;
-      const url = URL.createObjectURL(rec[size]);
+    const show = blob => {
+      const url = URL.createObjectURL(blob);
       urls.push(url);
       img.src = url;
+    };
+    RecipeStore.get('photos', id).then(async rec => {
+      if (!rec) return;
+      show(rec[size] || rec.thumb);
+      if (size === 'full' && !rec.full) {
+        const full = await RecipeSync.fullPhoto(id);
+        if (full) show(full);
+      }
     });
     return img;
   }
@@ -108,6 +116,62 @@ const RecipeApp = (function () {
     if (name === 'edit' && id) return '#/recipe/' + id;
     if (name === 'tags' || name === 'deleted') return '#/settings';
     return '#/';
+  }
+
+  /* -------------------------------------------------------------- account */
+
+  const sessionUser = () => (typeof SuiteProfile !== 'undefined' ? SuiteProfile.getUser() : null);
+  let onHold = false;                    // the signed-in profile was not allowed to replace this device's records
+  let reconciling = null;
+
+  /** Redraws the screen with fresh records. The editor is left alone so nothing being typed is lost. */
+  async function refresh() {
+    await load();
+    if (/^#\/(new|edit)/.test(currentHash)) return;
+    const scroll = window.scrollY;
+    await route();
+    window.scrollTo(0, scroll);
+  }
+
+  /**
+   * Makes this device and the signed-in profile agree. Records stored for a different profile are only removed
+   * after asking; records made while signed out join the profile that signs in.
+   */
+  function reconcile() {
+    if (reconciling) return reconciling;
+    reconciling = (async () => {
+      const user = sessionUser();
+      if (!user || !user.token) { RecipeSync.syncNow(); return; }
+      const owner = localStorage.getItem(OWNER_KEY);
+      if (owner && owner !== user.username) {
+        const ok = await SuiteDialog.confirm('This device holds recipes for "' + owner + '".\nSigning in as "' + user.username +
+          '" removes them from this device. Anything already synced stays on the server.',
+          { title: 'Replace the recipes on this device?', confirmLabel: 'Remove and continue', danger: true, defaultCancel: true });
+        if (!ok) { onHold = true; return; }
+        await RecipeSync.detach();
+        await RecipeStore.clearAll();
+        localStorage.removeItem(DRAFT_KEY);
+        data.settings = { id: 'settings', sort: 'title' };
+        await refresh();
+      }
+      onHold = false;
+      localStorage.setItem(OWNER_KEY, user.username);
+      RecipeSync.attach(user.username);
+    })().finally(() => { reconciling = null; });
+    return reconciling;
+  }
+
+  /** One line saying where sync stands. */
+  function syncText() {
+    const user = sessionUser();
+    const s = RecipeSync.state();
+    if (!user || !user.token) return 'Not signed in: recipes stay on this device only.';
+    if (onHold) return 'Paused: this device holds another profile\'s recipes.';
+    if (s.status === 'syncing') return 'Syncing…';
+    if (s.status === 'error') return 'Could not sync: ' + s.message;
+    if (s.status === 'signed-out') return s.message;
+    return 'Up to date' + (s.lastSyncedAt ? ' (' + new Date(s.lastSyncedAt).toLocaleString() + ')' : '') +
+      (s.pending ? ', ' + s.pending + ' waiting to send' : '') + '.' + (s.photoMessage ? ' ' + s.photoMessage : '');
   }
 
   /* ------------------------------------------------------------- the list */
@@ -202,10 +266,16 @@ const RecipeApp = (function () {
     const used = data.recipes.flatMap(r => r.photo_ids || []);
     await RecipePhotos.removeExcept(used.concat((draft && draft.model && draft.model.photo_ids) || []));
     window.addEventListener('hashchange', route);
-    route();
+    await route();
+    RecipeSync.start({ session: sessionUser, onRemote: refresh, onStatus: () => {
+      const line = document.getElementById('syncLine');
+      if (line) line.textContent = syncText();
+    } });
+    window.addEventListener('suite-profile-changed', async () => { await reconcile(); refresh(); });
+    reconcile();
   }
 
   document.addEventListener('DOMContentLoaded', start);
 
-  return { el, button, photo, screens, data, save, go, liveGroups, liveTags, findRecipe };
+  return { el, button, photo, screens, data, save, go, liveGroups, liveTags, findRecipe, refresh, reconcile, syncText, sessionUser };
 })();

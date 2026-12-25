@@ -1,4 +1,4 @@
-// Recipes settings screens v1.0: Settings, tag groups and recently deleted.
+// Recipes settings screens v1.1: Settings, tag groups and recently deleted.
 (function () {
   'use strict';
   const { el, button, data, save, go } = RecipeApp;
@@ -9,6 +9,73 @@
     return (await SuiteDialog.prompt('', { title, value, maxLength: 40, confirmLabel }) || '').trim();
   }
 
+  // Signing in and out here is the same as on the launcher: one profile for every suite app
+  function accountCard() {
+    const user = RecipeApp.sessionUser();
+    const card = el('section', { class: 'card' }, el('h3', { text: 'Account and sync' }));
+    if (user && user.token) {
+      card.append(
+        el('p', {}, 'Signed in as ', el('strong', { text: user.username })),
+        el('p', { class: 'muted', id: 'syncLine', text: RecipeApp.syncText() }),
+        el('div', { class: 'toolbar' },
+          button('Sync now', async () => { await RecipeApp.reconcile(); RecipeSync.syncNow(); }, 'btn--primary'),
+          button('Sign out', async () => {
+            const ok = await SuiteDialog.confirm('This signs you out of all the suite apps. Your recipes stay on this device.',
+              { title: 'Sign out?', confirmLabel: 'Sign out' });
+            if (ok) SuiteProfile.logout();
+          })));
+      return card;
+    }
+    const name = el('input', { autocomplete: 'username', autocapitalize: 'off', 'aria-label': 'Profile name', placeholder: 'Profile name' });
+    const password = el('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Password', placeholder: 'Password, if the profile has one' });
+    const error = el('p', { class: 'warn', role: 'alert' });
+    const submit = el('button', { type: 'submit', class: 'btn btn--primary btn--wide', text: 'Sign in' });
+    card.append(
+      el('p', { class: 'muted', text: 'Sign in to keep your recipes on the server and on your other devices. A new name creates a new profile.' }),
+      el('form', { class: 'signin', onsubmit: async e => {
+        e.preventDefault();
+        if (!name.value.trim()) return;
+        submit.disabled = true;
+        error.textContent = '';
+        try {
+          await SuiteProfile.login(name.value, password.value);
+        } catch (err) {
+          error.textContent = err instanceof TypeError || err instanceof SyntaxError ? 'The server could not be reached.' : err.message;
+          submit.disabled = false;
+        }
+      } }, name, password, submit), error);
+    return card;
+  }
+
+  function backupCard() {
+    const note = el('p', { class: 'muted', role: 'status', text: 'One file with every recipe, tag and photo. Keep it somewhere safe.' });
+    const input = el('input', { type: 'file', accept: 'application/json,.json', hidden: true, id: 'restoreFile', onchange: async () => {
+      const file = input.files[0];
+      input.value = '';
+      if (!file) return;
+      note.textContent = 'Restoring…';
+      try {
+        const count = await RecipeBackup.restore(file);
+        await RecipeApp.refresh();
+        await SuiteDialog.alert(count + (count === 1 ? ' recipe was' : ' recipes were') + ' restored.', { title: 'Restore finished' });
+      } catch (err) {
+        note.textContent = err.message;
+      }
+    } });
+    return el('section', { class: 'card' }, el('h3', { text: 'Backup' }), note,
+      el('div', { class: 'toolbar' },
+        button('Save a backup file', async () => {
+          note.textContent = 'Preparing…';
+          try {
+            const done = await RecipeBackup.save();
+            note.textContent = 'Saved ' + done.recipes + ' recipes.' + (done.missing ? ' ' + done.missing + ' photos were not on this device.' : '');
+          } catch (err) {
+            note.textContent = 'The backup could not be made.';
+          }
+        }),
+        button('Restore from a file', () => input.click())), input);
+  }
+
   function renderSettings(view) {
     const space = el('p', { class: 'muted' });
     const isAdmin = typeof SuiteProfile !== 'undefined' && SuiteProfile.isAdmin();
@@ -16,9 +83,10 @@
     const link = (label, hash) => el('a', { class: 'btn btn--wide', href: hash, text: label });
     view.append(
       el('h2', { text: 'Settings' }),
+      accountCard(),
       el('section', { class: 'card' }, link('Tag groups and tags', '#/tags'), link('Recently deleted (' + gone + ')', '#/deleted')),
-      el('section', { class: 'card' }, el('h3', { text: 'This device' }),
-        el('p', { text: 'Recipes are stored only on this device for now. Sync and backup come next.' }), space),
+      backupCard(),
+      el('section', { class: 'card' }, el('h3', { text: 'This device' }), space),
       isAdmin ? el('section', { class: 'card' }, el('h3', { text: 'Admin' }),
         el('a', { class: 'btn btn--wide', href: 'hostcheck.html', text: 'Host check' })) : '');
     if (navigator.storage && navigator.storage.estimate) {

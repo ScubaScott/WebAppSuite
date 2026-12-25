@@ -303,3 +303,35 @@ CREATE TABLE IF NOT EXISTS `plate_records` (
         ON DELETE CASCADE
         ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Recipes: each profile's own records (recipes, tags, tag groups, settings), one row per record, the later updated_at
+-- wins. change_seq is a per-user counter used as the pull cursor. Photos are kept as rows because the host caps files.
+CREATE TABLE IF NOT EXISTS `recipes_sync_state` (
+    `user_id` INT UNSIGNED NOT NULL PRIMARY KEY,
+    `last_seq` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    CONSTRAINT `fk_recipes_sync_state_user` FOREIGN KEY (`user_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `recipes_records` (
+    `user_id` INT UNSIGNED NOT NULL,
+    `store` VARCHAR(16) NOT NULL,                -- recipes, tags, tag_groups, settings
+    `record_id` VARCHAR(64) NOT NULL,
+    `data_json` MEDIUMTEXT NOT NULL,             -- the full client record
+    `client_updated_at` CHAR(24) NOT NULL,       -- fixed-format ISO UTC (compares as text)
+    `deleted` TINYINT(1) NOT NULL DEFAULT 0,
+    `change_seq` BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (`user_id`, `store`, `record_id`),
+    INDEX `idx_recipes_records_seq` (`user_id`, `change_seq`),
+    CONSTRAINT `fk_recipes_records_user` FOREIGN KEY (`user_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `recipes_photos` (
+    `user_id` INT UNSIGNED NOT NULL,
+    `id` VARCHAR(36) NOT NULL,
+    `thumb_img` MEDIUMBLOB NOT NULL,             -- JPEG, about 30 KB
+    `full_img` MEDIUMBLOB NOT NULL,              -- JPEG, about 300 KB
+    `bytes` INT UNSIGNED NOT NULL,
+    `created_at` DATETIME NOT NULL,
+    PRIMARY KEY (`user_id`, `id`),
+    CONSTRAINT `fk_recipes_photos_user` FOREIGN KEY (`user_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

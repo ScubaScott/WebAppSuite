@@ -99,4 +99,16 @@ test('search, tags and sort', () => {
   assert.strictEqual(names({ tagIds: ['tag-meal-lunch', 'tag-diet-vegan'] }), '');
 });
 
+test('restore plan', () => {
+  const now = '2026-02-01T00:00:00.000Z', old = '2026-01-01T00:00:00.000Z', mid = '2026-01-15T00:00:00.000Z';
+  const id = n => '00000000-0000-4000-8000-00000000000' + n;
+  const rec = (n, at, extra) => Object.assign({ id: id(n), created_at: old, updated_at: at, deleted: false, title: 'R' + n, ingredients: [], steps: [], tag_ids: [], photo_ids: [] }, extra);
+  const plan = C.restorePlan('recipes', [rec(1, mid), rec(2, old), rec(3, mid, { deleted: true })],
+    [rec(1, old), rec(2, mid), rec(3, old), rec(4, old, { source: { url: 'javascript:alert(1)' } }), rec(5, old, { id: '<bad>' }), null], now);
+  assert.deepStrictEqual(plan.map(r => r.title), ['R2', 'R3']);
+  assert.strictEqual(plan[1].updated_at, now);
+  assert.strictEqual(C.restorePlan('recipes', [], [rec(4, old)], now).length, 1);
+  assert.strictEqual(C.restorePlan('tags', [], [{ id: 'tag-meal-x', updated_at: old, name: 'X', group_id: 'group-meal' }], now).length, 1);
+});
+
 console.log(passed + ' tests passed' + (process.exitCode ? ', some FAILED' : ''));

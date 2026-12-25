@@ -1,4 +1,4 @@
-// Recipes photo store v1.0: shrinks pictures on the device and keeps them in the photos store.
+// Recipes photo store v1.1: shrinks pictures on the device and keeps them in the photos store.
 // Each photo has a full copy (about 1280 px, at most 300 KB) and a thumbnail (about 320 px, at most 30 KB).
 // Re-encoding on a canvas drops the camera's location data.
 const RecipePhotos = (function () {
@@ -66,5 +66,18 @@ const RecipePhotos = (function () {
     }
   }
 
-  return { add, removeExcept };
+  /** Stores a photo from a backup file ({ id, full, thumb } as JPEG data URLs) unless it is already here. */
+  async function restore(saved) {
+    const jpeg = url => typeof url === 'string' && url.startsWith('data:image/jpeg;base64,');
+    if (!saved || !jpeg(saved.full) || !jpeg(saved.thumb)) return false;
+    const have = await RecipeStore.get('photos', saved.id);
+    if (have && have.full) return false;
+    const blob = async url => (await fetch(url)).blob();
+    const now = RecipeStore.now();
+    await RecipeStore.put('photos', { id: saved.id, created_at: now, updated_at: now, deleted: false,
+      full: await blob(saved.full), thumb: await blob(saved.thumb) });
+    return true;
+  }
+
+  return { add, restore, removeExcept };
 })();

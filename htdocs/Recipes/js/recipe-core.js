@@ -1,13 +1,14 @@
-// Recipes core v1.0: pure functions, no DOM, no storage and no network.
+// Recipes core v1.1: pure functions, no DOM, no storage and no network.
 // Recipe and tag records, cleaning what the editor hands over, search, tag filtering, sorting and spotting amounts
 // written inside directions. Every record carries id, created_at, updated_at and deleted.
 (function (root) {
   'use strict';
 
-  var CORE_VERSION = '1.0';
+  var CORE_VERSION = '1.1';
   var TITLE_MAX = 200;
   var TEXT_MAX = 5000;
   var LINES_MAX = 200;
+  var RECORD_MAX = 100000;                     // characters in one saved recipe, well inside the server's limit
   var PHOTOS_MAX = 6;
   var EPOCH = '1970-01-01T00:00:00.000Z';      // updated_at of starter records, so an edited copy always wins
 
@@ -85,6 +86,7 @@
     if (!rec.title) return { ok: false, error: 'Give the recipe a title.' };
     if (text(source.url) && !rec.source.url) return { ok: false, error: 'The source link must be a web address (http or https).' };
     if (rec.ingredients.length > LINES_MAX || rec.steps.length > LINES_MAX) return { ok: false, error: 'No more than ' + LINES_MAX + ' ingredients or steps.' };
+    if (JSON.stringify(rec).length > RECORD_MAX) return { ok: false, error: 'This recipe is too long to save. Shorten the directions or notes.' };
     return { ok: true, record: rec };
   }
 
@@ -139,9 +141,48 @@
     return /(\d|[½⅓⅔¼¾⅛])\s*-?\s*(cups?|tbsp|tablespoons?|tsp|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|liters?|litres?|quarts?|pints?|cans?|cloves?|sticks?|eggs?)\b/i.test(step);
   }
 
+  var ID = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|settings|(tag|group)-[a-z\-]{1,50})$/i;
+  var STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+  /** A record read from a backup file, cleaned field by field; null when it cannot be used. */
+  function cleanRecord(store, r) {
+    if (!r || typeof r !== 'object' || !ID.test(r.id) || !STAMP.test(r.updated_at)) return null;
+    var base = { id: r.id, created_at: STAMP.test(r.created_at) ? r.created_at : r.updated_at, updated_at: r.updated_at, deleted: !!r.deleted };
+    if (store === 'settings') return r.id === 'settings' ? Object.assign(base, { sort: text(r.sort, 20) || 'title' }) : null;
+    if (store === 'tag_groups') return Object.assign(base, { name: text(r.name, 40), multiple: r.multiple !== false, sort: Number(r.sort) || 0 });
+    if (store === 'tags') return ID.test(r.group_id) ? Object.assign(base, { name: text(r.name, 40), group_id: r.group_id }) : null;
+    if (r.purged || r.deleted) return null;                  // a backup only brings recipes back
+    try {
+      var ids = function (list) { return (Array.isArray(list) ? list : []).filter(function (id) { return ID.test(id); }); };
+      var built = buildRecipe(Object.assign({}, r, { tag_ids: ids(r.tag_ids), photo_ids: ids(r.photo_ids) }),
+        { id: r.id, now: r.updated_at, createdAt: base.created_at });
+      return built.ok ? built.record : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /**
+   * The records a restore should write: those missing here, newer than the copy here, or deleted here.
+   * A record brought back over a deletion is stamped now, so the restore also wins on other devices.
+   */
+  function restorePlan(store, current, incoming, now) {
+    var mine = {};
+    current.forEach(function (r) { mine[r.id] = r; });
+    var out = [];
+    (Array.isArray(incoming) ? incoming : []).forEach(function (raw) {
+      var rec = cleanRecord(store, raw);
+      if (!rec) return;
+      var have = mine[rec.id];
+      if (have && have.deleted && !rec.deleted) out.push(Object.assign(rec, { updated_at: now }));
+      else if (!have || rec.updated_at > have.updated_at) out.push(rec);
+    });
+    return out;
+  }
+
   var api = {
     TITLE_MAX: TITLE_MAX, PHOTOS_MAX: PHOTOS_MAX, EPOCH: EPOCH, starterTags: starterTags, safeUrl: safeUrl, emptyRecipe: emptyRecipe,
-    buildRecipe: buildRecipe, totalMinutes: totalMinutes, minutesText: minutesText, find: find, mentionsAmount: mentionsAmount,
+    buildRecipe: buildRecipe, totalMinutes: totalMinutes, minutesText: minutesText, find: find, mentionsAmount: mentionsAmount, restorePlan: restorePlan,
     version: CORE_VERSION
   };
   root.RecipeCore = api;
