@@ -1,5 +1,6 @@
-// Plate food v0.4: pure functions, no DOM and no network.
-// Maps each source's answer (api/lookup.php source entries, api/restaurant.php item detail) to ONE Food shape and
+// Plate food v0.5: pure functions, no DOM and no network.
+// Maps each source's answer (api/lookup.php source entries, api/restaurant.php item detail,
+// api/basic.php basic food) to ONE Food shape and
 // converts any amount in any unit to nutrients (the portion converter).
 //
 // Food = {
@@ -15,7 +16,7 @@
 (function (root) {
   'use strict';
 
-  var FOOD_VERSION = '0.4';
+  var FOOD_VERSION = '0.5';
 
   var node = typeof module !== 'undefined' && module.exports;
   var U = node ? require('./units.js') : root.PlateUnits;
@@ -24,6 +25,7 @@
   var SOURCE_NAMES = {
     off: 'Open Food Facts (ODbL)',
     usda: 'USDA FoodData Central',
+    usda_basic: 'USDA FoodData Central',
     fatsecret: 'fatsecret Platform'
   };
   /** Address of a food's page on Open Food Facts (where it can be corrected), or null for any other source.
@@ -209,6 +211,30 @@
     return addPerPiece(food);
   }
 
+  /** Maps api/basic.php item detail ({ name, values per 100 g, portions [{ label, grams }] }) to a Food, or null. */
+  function fromBasic(data, fetchedAt) {
+    var f = data && data.food;
+    if (!f || !f.values) return null;
+    var per100 = {};
+    N.LIST.forEach(function (n) { per100[n.key] = isNum(f.values[n.key]) ? f.values[n.key] : null; });
+    var fromServing = null;
+    var servings = (f.portions || []).filter(function (p) { return p && isNum(p.grams) && p.grams > 0; }).map(function (p, i) {
+      // A cup or spoon weight also says how heavy this food is for its volume
+      var first = /^(fl\.? ?oz|[a-z]+)/i.exec(p.label);
+      var unit = first ? U.normalizeUnit(first[1]) : null;
+      if (!fromServing && unit && U.kindOf(unit) === 'volume') {
+        fromServing = { gPerMl: p.grams / U.toBase(1, unit).amount, estimate: false, how: 'from the measure "' + p.label + '"' };
+      }
+      return { id: 'serving:' + i, label: '1 ' + p.label + ' (' + U.formatNumber(p.grams) + ' g)', baseKind: 'g', baseAmount: p.grams, perServing: null };
+    });
+    var food = {
+      source: 'usda_basic', sourceId: '', name: f.name || '', brand: '', attribution: SOURCE_NAMES.usda_basic,
+      fetchedAt: fetchedAt || null, notes: [], baseKind: 'g', per100: per100, servings: servings, beverage: null, density: null, other: []
+    };
+    food.density = chooseDensity(food, fromServing);
+    return food;
+  }
+
   /** Singular of a counted word ("strips" becomes "strip", "cookies" "cookie", "sandwiches" "sandwich"). */
   function singular(word) {
     var w = String(word).trim();
@@ -303,7 +329,7 @@
   }
 
   var api = {
-    fromLookupSource: fromLookupSource, fromLookup: fromLookup, fromFatsecret: fromFatsecret,
+    fromLookupSource: fromLookupSource, fromLookup: fromLookup, fromFatsecret: fromFatsecret, fromBasic: fromBasic,
     offProductUrl: offProductUrl, resolve: resolve, unitOptions: unitOptions, defaultAmount: defaultAmount,
     UNIT_CHOICES: UNIT_CHOICES, version: FOOD_VERSION
   };

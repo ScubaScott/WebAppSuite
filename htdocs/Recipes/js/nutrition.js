@@ -1,4 +1,4 @@
-// Recipes nutrition screen v1.0: the card on a recipe with its totals, and the screen where each ingredient is matched
+// Recipes nutrition screen v1.1: the card on a recipe with its totals, and the screen where each ingredient is matched
 // to a food (USDA search or typed figures), given a weight when one is needed, or left out. Figures are information
 // only: there are no goals.
 (function () {

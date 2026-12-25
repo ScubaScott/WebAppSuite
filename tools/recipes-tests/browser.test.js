@@ -32,7 +32,7 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   const shot = async name => { if (shots) await page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); };
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
-  check((await text('#version')) === 'v2.0', 'footer shows the version');
+  check((await text('#version')) === 'v2.1', 'footer shows the version');
   check(await page.$eval('#appsLink', e => !e.hidden), 'list has Back to Apps');
 
   await click('+ New recipe');

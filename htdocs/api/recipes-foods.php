@@ -3,7 +3,7 @@
 // Looks up plain ingredients ("sugar") in USDA FoodData Central for a signed-in profile, with Plate's USDA key.
 // Actions: search (GET q) -> { foods }, food (GET id) -> { food }. Limited to RECIPES_FOODS_PER_HOUR requests.
 
-$API_VERSION = '1.0';
+$API_VERSION = '1.1';
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
@@ -59,7 +59,7 @@ try {
 }
 
 $url = $action === 'search'
-    ? 'https://api.nal.usda.gov/fdc/v1/foods/search?query=' . rawurlencode($query) . '&dataType=Foundation,SR%20Legacy&pageSize=25&api_key=' . rawurlencode($key)
+    ? 'https://api.nal.usda.gov/fdc/v1/foods/search?query=' . rawurlencode(recipesFoodQuery($query)) . '&dataType=Foundation,SR%20Legacy&pageSize=200&api_key=' . rawurlencode($key)
     : 'https://api.nal.usda.gov/fdc/v1/food/' . $id . '?api_key=' . rawurlencode($key);
 $r = fs_http_multi(['usda' => ['url' => $url, 'headers' => ['Accept: application/json', 'User-Agent: Recipes/1.0']]])['usda'];
 if ($r['http'] === 429) {
@@ -70,7 +70,7 @@ if ($r['http'] !== 200) {
 }
 $json = json_decode($r['body'], true);
 if ($action === 'search') {
-    fs_respond(['success' => true, 'foods' => recipesFoodList($json)]);
+    fs_respond(['success' => true, 'foods' => recipesFoodList($json, $query)]);
 }
 $food = recipesFoodDetail($json);
 if ($food === null) {

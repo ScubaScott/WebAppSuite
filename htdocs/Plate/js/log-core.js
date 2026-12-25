@@ -1,4 +1,4 @@
-// Plate log core v0.3: pure functions, no DOM, no storage and no network.
+// Plate log core v0.4: pure functions, no DOM, no storage and no network.
 // A log entry is one static point-in-time record: the name, what was eaten and the nutrient numbers already scaled to the
 // portion eaten, plus a short source label. It never holds a source id, per-100 data, servings or a fetch time, and it is
 // never used as lookup data. This file builds entries from a lookup result or a Quick add form, validates them, adds up a
@@ -21,7 +21,7 @@
     { id: 'snack', label: 'Snack' }
   ];
   // Short attribution labels kept on an entry in place of any source id
-  var SOURCES = { off: 'Open Food Facts', usda: 'USDA', fatsecret: 'fatsecret', manual: 'Manual', recipe: 'Recipe' };
+  var SOURCES = { off: 'Open Food Facts', usda: 'USDA', usda_basic: 'USDA basic food', fatsecret: 'fatsecret', manual: 'Manual', recipe: 'Recipe' };
   // Quick add fields in display order (all canonical nutrient keys)
   var QUICK_FIELDS = ['calories', 'protein', 'carbs_total', 'fat', 'saturated_fat', 'sugars', 'fiber', 'sodium'];
   var QUICK_LABELS = {

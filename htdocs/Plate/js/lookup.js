@@ -1,5 +1,6 @@
-// Plate Lookup module v0.9: one search box for barcodes and food or menu-item names, plus the camera scanner.
+// Plate Lookup module v1.0: one search box for barcodes and food or menu-item names, plus the camera scanner.
 // A barcode (8 to 14 digits) goes to api/lookup.php (Open Food Facts and USDA); any other text goes to
+// api/basic.php (plain USDA foods, shown first) and
 // api/restaurant.php (fatsecret menu items, fuzzy matched). Every result is shown in the standard nutrient view
 // (js/nutrient-view.js) with the portion converter. Registers itself with PlateShell as the "Lookup" module.
 // Needs js/units.js, nutrients.js, food.js, nutrient-view.js, upc.js, scanner.js, api.js and shell.js.
@@ -11,7 +12,7 @@
 // "My recipes" (shows a saved recipe as one food to log by servings) sit under Quick add, and the Recipes editor can open
 // Lookup to add an ingredient (the Add button then reads "Add to recipe"). All API text is inserted with textContent, because Open Food Facts text is written by the public.
 
-const LOOKUP_VERSION = '0.9';
+const LOOKUP_VERSION = '1.0';
 
 (function () {
   'use strict';
@@ -460,23 +461,51 @@ const LOOKUP_VERSION = '0.9';
     }
 
     // ---- Menu-item search ----
-    /** Builds the grouped list of matching menu items. */
-    function showTextResults(data) {
+    /** A heading and its list of choices; each choice is { name, meta, open }. */
+    function resultGroup(title, choices) {
+      var section = el('div', 'brand-group');
+      section.appendChild(el('h3', 'brand-group__name', title));
+      var list = el('ul', 'item-list');
+      choices.forEach(function (choiceItem) {
+        var li = el('li');
+        var btn = el('button', 'item-btn');
+        btn.type = 'button';
+        btn.appendChild(el('span', 'item-btn__name', choiceItem.name));
+        if (choiceItem.meta) btn.appendChild(el('span', 'item-btn__meta', choiceItem.meta));
+        btn.addEventListener('click', choiceItem.open);
+        li.appendChild(btn);
+        list.appendChild(li);
+      });
+      section.appendChild(list);
+      return section;
+    }
+
+    /** Lists the basic foods first, then the matching menu items by restaurant or brand. */
+    function showTextResults(query, basics, menu, problem) {
       resultsBox.textContent = '';
       detail.hidden = true;
-      resultsBox.appendChild(el('h2', null, data.results.length ? data.results.length + ' match' + (data.results.length === 1 ? '' : 'es') : 'No matches'));
-      if (!data.results.length) {
-        resultsBox.appendChild(el('p', 'muted', 'Nothing close to "' + data.query + '" came back. Try fewer words, or just the restaurant name.'));
+      var items = menu ? menu.results : [];
+      var count = basics.length + items.length;
+      resultsBox.appendChild(el('h2', null, count ? count + ' match' + (count === 1 ? '' : 'es') : 'No matches'));
+      if (!count) {
+        resultsBox.appendChild(el('p', 'muted', 'Nothing close to "' + query + '" came back. Try fewer words, or just the restaurant name.'));
       }
-      groupByBrand(data.results).forEach(function (group) {
-        var section = el('div', 'brand-group');
-        section.appendChild(el('h3', 'brand-group__name', group.name));
-        var list = el('ul', 'item-list');
-        group.items.forEach(function (item) {
-          var li = el('li');
-          var btn = el('button', 'item-btn');
-          btn.type = 'button';
-          btn.appendChild(el('span', 'item-btn__name', item.food_name));
+      if (basics.length) {
+        var basicChoices = basics.map(function (f) {
+          return { name: f.name, meta: f.kcal === null ? '' : Math.round(f.kcal) + ' kcal per 100 g', open: function () { openBasic(f); } };
+        });
+        // Six to start with; the rest on request, so brand items are not pushed far down
+        var group = resultGroup('Basic foods', basicChoices.slice(0, 6));
+        if (basicChoices.length > 6) {
+          var more = el('button', 'btn btn--block', 'More basic foods');
+          more.type = 'button';
+          more.addEventListener('click', function () { group.replaceWith(resultGroup('Basic foods', basicChoices)); });
+          group.appendChild(more);
+        }
+        resultsBox.appendChild(group);
+      }
+      groupByBrand(items).forEach(function (group) {
+        resultsBox.appendChild(resultGroup(group.name, group.items.map(function (item) {
           var bits = [];
           if (item.serving) {
             if (item.serving.description) bits.push(item.serving.description);
@@ -485,16 +514,28 @@ const LOOKUP_VERSION = '0.9';
             bits.push(item.description);
           }
           if (!item.exact) bits.push('partial match');
-          if (bits.length) btn.appendChild(el('span', 'item-btn__meta', bits.join(' · ')));
-          btn.addEventListener('click', function () { openMenuItem(item); });
-          li.appendChild(btn);
-          list.appendChild(li);
-        });
-        section.appendChild(list);
-        resultsBox.appendChild(section);
+          return { name: item.food_name, meta: bits.join(' · '), open: function () { openMenuItem(item); } };
+        })));
       });
+      if (problem) resultsBox.appendChild(el('p', 'muted', problem));
       resultsBox.hidden = false;
       resultsBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    /** Loads one basic food and shows it. */
+    function openBasic(item) {
+      currentUpc = null;
+      showMessage('Loading ' + item.name + '…', 'info');
+      PlateApi.basicFood(item.id).then(function (data) {
+        showMessage('');
+        var food = PlateFood.fromBasic(data, new Date().toISOString());
+        if (!food) { showMessage('USDA has no figures for this food.', 'error'); return; }
+        sourceRow.hidden = true;
+        resultsBox.hidden = true;
+        showFood(food, true);
+      }).catch(function (err) {
+        showMessage(err && err.message ? err.message : 'The item could not be loaded.', 'error');
+      });
     }
 
     function openMenuItem(item) {
@@ -512,15 +553,20 @@ const LOOKUP_VERSION = '0.9';
       });
     }
 
+    /** Searches both sources at once; either one failing still shows the other's matches. */
     function searchText(query) {
       clearOutput();
       setBusy(true);
       showMessage('Searching…', 'info');
-      PlateApi.restaurantSearch(query, {}).then(function (data) {
+      var failed = function (err) { return { error: err && err.message ? err.message : 'The search failed.' }; };
+      Promise.all([
+        PlateApi.basicSearch(query).catch(failed),
+        PlateApi.restaurantSearch(query, {}).catch(failed)
+      ]).then(function (answers) {
+        var basic = answers[0], menu = answers[1];
+        if (basic.error && menu.error) { showMessage(menu.error, 'error'); return; }
         showMessage('');
-        showTextResults(data);
-      }).catch(function (err) {
-        showMessage(err && err.message ? err.message : 'The search failed.', 'error');
+        showTextResults(query, basic.foods || [], menu.error ? null : menu, basic.error || menu.error || '');
       }).then(function () { setBusy(false); });
     }
 

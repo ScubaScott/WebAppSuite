@@ -1,4 +1,4 @@
-// Plate API client v0.5.
+// Plate API client v0.6.
 // Calls api/lookup.php (barcode lookups) and api/restaurant.php (restaurant search, item detail, connection
 // check) and turns every failure into a message a person can act on.
 // InfinityFree answers with a JavaScript challenge page (it contains "aes.js") when its cookie has
@@ -89,6 +89,21 @@
     return restaurantCall(params, 'results');
   }
 
+  /** Shared handling of api/basic.php answers, like restaurantCall. */
+  function basicCall(params, expectedKey) {
+    return getJson('api/basic.php?' + params.toString()).then(function (r) {
+      if (r.status === 429) throw new LookupError('Too many searches. Wait a minute and try again.', 'rate');
+      if (!r.ok || !r.data[expectedKey]) throw new LookupError(serverMessage(r.data, r.status, 'The basic food search failed'), 'error');
+      return r.data;
+    });
+  }
+
+  /** Plain unbranded foods matching a name, the plain version first. */
+  function basicSearch(query) { return basicCall(new URLSearchParams({ q: query }), 'foods'); }
+
+  /** One basic food's figures and household measures. */
+  function basicFood(id) { return basicCall(new URLSearchParams({ id: id }), 'food'); }
+
   /** Every serving and field of one item. */
   function restaurantFood(foodId) {
     var params = new URLSearchParams();
@@ -104,7 +119,7 @@
   }
 
   root.PlateApi = {
-    lookup: lookup, restaurantSearch: restaurantSearch, restaurantFood: restaurantFood,
+    lookup: lookup, basicSearch: basicSearch, basicFood: basicFood, restaurantSearch: restaurantSearch, restaurantFood: restaurantFood,
     restaurantCheck: restaurantCheck, LookupError: LookupError
   };
 })(window);

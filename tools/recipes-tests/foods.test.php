@@ -11,7 +11,7 @@ $egg = recipesFoodDetail($load('usda-food-egg'));
 $flour = recipesFoodDetail($load('usda-food-flour'));
 
 if (($argv[1] ?? '') === 'dump') {
-    echo json_encode(['search' => $list, 'sugar' => $sugar, 'egg' => $egg, 'flour' => $flour]);
+    echo json_encode(['milk' => recipesFoodList($load('usda-search-milk'), 'milk'), 'search' => $list, 'sugar' => $sugar, 'egg' => $egg, 'flour' => $flour]);
     exit;
 }
 
@@ -22,8 +22,18 @@ function check($ok, $name) {
     if (!$ok) $failed++;
 }
 
-check(count($list) === 6 && $list[0]['kcal'] !== null, 'search gives names and calories');
-check($list[0]['name'] === 'Sugar, turbinado' && end($list)['name'] !== '', 'search keeps SR Legacy first');
+$milk = $load('usda-search-milk');
+$names = fn($q) => array_column(recipesFoodList($milk, $q), 'name');
+check($names('milk')[0] === 'Milk, whole', 'plain milk comes first: ' . implode(' | ', array_slice($names('milk'), 0, 4)));
+check(!preg_grep('/yogurt|whey|cheese|candies|crackers|chocolate|buttermilk|sheep/i', array_slice($names('milk'), 0, 4)), 'no look-alikes near the top');
+check($names('skim milk')[0] === 'Milk, nonfat' && $names('Fat Free Milk')[0] === 'Milk, nonfat', 'skim means nonfat: ' . implode(' | ', array_slice($names('skim milk'), 0, 4)));
+check(stripos($names('buttermilk')[0], 'buttermilk') !== false && stripos($names('chocolate milk')[0], 'chocolate') !== false, 'a named form is found');
+check(count($names('milk')) === count(array_unique($names('milk'))) && count($names('milk')) <= 25, 'one entry per short name');
+check(recipesFoodShortName('Milk, reduced fat, fluid, 2% milkfat, with added nonfat milk solids and vitamin A and vitamin D') === 'Milk, 2%', 'long names are shortened');
+check(recipesFoodQuery('Skim Milk') === 'nonfat milk', 'the question uses USDA words');
+
+check(count($list) === 5 && $list[0]['kcal'] !== null, 'search gives names and calories');
+check(recipesFoodList($load('usda-search-sugar'), 'sugar')[0]['name'] === 'Sugars, granulated', 'granulated sugar comes first');
 check($sugar['values']['calories'] == 387 && $sugar['values']['sugars'] == 99.8 && $sugar['values']['sodium'] == 1, 'sugar figures per 100 g');
 check(in_array(['label' => 'cup', 'grams' => 200.0], $sugar['portions']), 'sugar has a cup weight');
 check(in_array(['label' => 'large', 'grams' => 50.0], $egg['portions']), 'egg sizes come through');
