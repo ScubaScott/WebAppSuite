@@ -1,4 +1,4 @@
-// Recipes sharing between users v1.0: recipes sent to you, cookbooks shared with you, and who is in your own.
+// Recipes sharing between users v1.3: recipes sent to you, cookbooks shared with you, and who is in your own.
 // What the server says is kept in the "shared" store (and its pictures in "shared_photos") for reading offline. It is
 // read-only and apart from your own records; anything no longer shared with you goes at the next refresh.
 const RecipeSocial = (function () {
@@ -54,6 +54,7 @@ const RecipeSocial = (function () {
   async function prunePhotos() {
     const { joined, mine } = current();
     const wanted = new Set();
+    joined.forEach(b => (b.sections || []).forEach(s => { if (s.photo_id) wanted.add(b.ownerId + ':' + s.photo_id); }));
     joined.flatMap(b => b.recipes).concat(mine.flatMap(b => b.added))
       .forEach(item => (item.recipe.photo_ids || []).forEach(id => wanted.add(item.owner + ':' + id)));
     for (const photo of await RecipeStore.getAll('shared_photos')) {
@@ -168,14 +169,22 @@ const RecipeSocial = (function () {
           'small', { 'aria-label': 'Remove ' + item.recipe.title })))) : '',
       el('section', { class: 'card' }, el('h3', { text: 'Sharing' }),
         members.map(m => el('div', { class: 'member' },
-          el('span', {}, el('strong', { text: m.username }), ' ', el('span', { class: 'muted',
-            text: m.status === 'pending' ? 'invited' : m.role === 'contributor' ? 'can add recipes' : 'can view' })),
+          el('span', { class: 'member__name' }, el('strong', { text: m.username }),
+            m.status === 'pending' ? el('span', { class: 'muted', text: ' invited' }) : ''),
           button('Remove', async () => {
             const ok = await SuiteDialog.confirm('They will no longer see this cookbook. Copies they saved stay theirs.',
               { title: 'Remove ' + m.username + '?', confirmLabel: 'Remove from cookbook', danger: true });
             if (ok) { await act('remove_member', { cookbook_id: book.id, username: m.username }); redraw(); }
-          }, 'small'))),
-        el('label', { class: 'check' }, contribute, 'They can add their own recipes'),
+          }, 'small', { 'aria-label': 'Remove ' + m.username }),
+          el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: m.role === 'contributor', onchange: async e => {
+            const box = e.target;
+            box.disabled = true;
+            const done = await act('invite', { cookbook_id: book.id, username: m.username, role: box.checked ? 'contributor' : 'viewer' });
+            if (!done) box.checked = !box.checked;
+            box.disabled = false;
+            if (done) redraw();
+          } }), 'Can add recipes'))),
+        el('label', { class: 'check' }, contribute, 'New invitations can add recipes'),
         button('Invite someone', async () => {
           if (!signedIn()) { await SuiteDialog.alert('Sign in under the gear to share cookbooks.'); return; }
           const username = await askUsername('Invite to ' + book.name, 'Send invitation');
@@ -184,6 +193,26 @@ const RecipeSocial = (function () {
           if (await act('invite', { cookbook_id: book.id, username, role: contribute.checked ? 'contributor' : 'viewer' })) redraw();
         }, 'btn--wide'))
     ];
+  }
+
+  /** The sections of a shared cookbook, each item carrying what was shared. */
+  function sharedSections(book) {
+    const items = book.recipes.map(item => ({ id: item.recipe.id, title: item.recipe.title, meal: item.meal || '', item }));
+    return RecipeCore.sectionsFor(book.sections, items).filter(s => s.items.length || s.text || s.photo_id);
+  }
+
+  async function printShared(book) {
+    const url = async (owner, id) => {
+      const blob = id ? await photoBlob(owner, id, 'full') : null;
+      return blob ? URL.createObjectURL(blob) : '';
+    };
+    const sections = [];
+    for (const s of sharedSections(book)) {
+      const recipes = [];
+      for (const { item } of s.items) recipes.push({ recipe: item.recipe, image: await url(item.owner, (item.recipe.photo_ids || [])[0]) });
+      sections.push({ title: s.title, text: s.text, image: await url(book.ownerId, s.photo_id), recipes });
+    }
+    await RecipePrint.cookbook(book.name, sections, data.settings.units);
   }
 
   const split = id => { const at = id.indexOf('~'); return [Number(id.slice(0, at)), id.slice(at + 1)]; };
@@ -210,9 +239,13 @@ const RecipeSocial = (function () {
     view.append(el('h2', { text: book.name }), el('p', { class: 'muted', text: 'Shared by ' + book.owner }),
       el('div', { class: 'toolbar' },
         book.role === 'contributor' ? button('Add my recipes', () => { picks.hidden = !picks.hidden; if (!picks.hidden) drawPicks(); }, 'btn--primary') : '',
-        book.recipes.length ? button('Print cookbook', () => RecipePrint.cookbook(book.name, book.recipes.map(i => Object.assign({}, i.recipe, { photo_ids: [] })))) : ''),
+        book.recipes.length ? button('Print cookbook', () => printShared(book)) : ''),
       picks,
-      el('div', { class: 'cards' }, book.recipes.length ? book.recipes.map(sharedCard) : el('p', { class: 'empty', text: 'No recipes in this cookbook yet.' })),
+      ...(book.recipes.length ? sharedSections(book).map(s => el('div', { class: 'book-section' },
+        s.title ? el('h3', { text: s.title }) : '',
+        s.photo_id ? image(ownerId, s.photo_id, 'full', 'cover') : '',
+        s.text ? el('p', { class: 'pre', text: s.text }) : '',
+        el('div', { class: 'cards' }, s.items.map(i => sharedCard(i.item))))) : [el('p', { class: 'empty', text: 'No recipes in this cookbook yet.' })]),
       el('div', { class: 'actions' }, button('Leave cookbook', async () => {
         const ok = await SuiteDialog.confirm('It disappears from your devices. Copies you saved stay yours.',
           { title: 'Leave ' + book.name + '?', confirmLabel: 'Leave cookbook', danger: true });
@@ -227,6 +260,7 @@ const RecipeSocial = (function () {
     if (!item) { view.append(el('p', { class: 'empty', text: 'This recipe is not shared with you.' })); return; }
     const photoId = item.recipe.photo_ids && item.recipe.photo_ids[0];
     RecipeReadonly.render(view, item.recipe, {
+      units: data.settings.units,
       image: photoId ? image(owner, photoId, 'full', 'cover', item.recipe.title) : null,
       photoUrl: async () => { const blob = photoId ? await photoBlob(owner, photoId, 'full') : null; return blob ? URL.createObjectURL(blob) : ''; },
       extra: [button('Save a copy to my recipes', async () => {

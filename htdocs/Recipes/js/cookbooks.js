@@ -1,5 +1,6 @@
-// Recipes cookbooks v1.1: the list of cookbooks, one cookbook, and the cookbook chips on a recipe.
-// A cookbook holds recipe ids in order; a recipe can be in several. Deleted recipes are simply not shown.
+// Recipes cookbooks v1.3: the list of cookbooks, one cookbook, and the cookbook chips on a recipe.
+// A cookbook holds recipe ids; a recipe can be in several. Deleted recipes are simply not shown. It reads in sections:
+// by meal on its own, or the owner's sections, each with a title, text, a picture and recipes in a chosen order.
 (function () {
   'use strict';
   const { el, button, photo, data, save, go } = RecipeApp;
@@ -55,6 +56,33 @@
       RecipeSocial.booksSection());
   }
 
+  /** The cookbook's recipes arranged into sections. */
+  function layout(book) {
+    const items = recipesIn(book).map(r => ({ id: r.id, title: r.title, meal: RecipeCore.mealOf(r, data.tags), recipe: r }));
+    return RecipeCore.sectionsFor(book.sections, items);
+  }
+
+  async function printBook(book) {
+    const url = async id => {
+      const stored = id ? await RecipeStore.get('photos', id) : null;
+      return stored ? URL.createObjectURL((await RecipeSync.fullPhoto(id)) || stored.thumb) : '';
+    };
+    const sections = [];
+    for (const s of layout(book)) {
+      if (!s.items.length && !s.text && !s.photo_id) continue;
+      const recipes = [];
+      for (const { recipe } of s.items) recipes.push({ recipe, image: await url(recipe.photo_ids[0]) });
+      sections.push({ title: s.title, text: s.text, image: await url(s.photo_id), recipes });
+    }
+    await RecipePrint.cookbook(book.name, sections, data.settings.units);
+  }
+
+  const recipeRow = (recipe, tools) => el('div', { class: 'book-row' },
+    el('a', { class: 'card recipe-card', href: '#/recipe/' + recipe.id },
+      recipe.photo_ids.length ? photo(recipe.photo_ids[0], 'thumb', 'recipe-card__img') : el('div', { class: 'recipe-card__img recipe-card__img--none', 'aria-hidden': 'true', text: '🍲' }),
+      el('div', { class: 'recipe-card__body' }, el('h2', { text: recipe.title }))),
+    tools || '');
+
   function renderBook(view, id) {
     let book = data.cookbooks.find(c => c.id === id && !c.deleted);
     if (!book) {
@@ -62,23 +90,95 @@
       return;
     }
     const body = el('div', {});
-    let mode = 'view';                 // view | add | reorder
+    let mode = 'view';                 // view | add | arrange
     const update = async fields => { book = await save('cookbooks', stamp(book, fields)); draw(); };
+
+    /** The sections as they would be saved. Arranging an automatic cookbook starts from what is on screen. */
+    function working() {
+      return layout(book).map(s => ({ id: s.id || RecipeStore.uuid(), title: s.title, text: s.text, photo_id: s.photo_id,
+        recipe_ids: s.items.map(i => i.id) }));
+    }
+
+    /** Applies a change to the sections and saves them. */
+    const arrange = change => {
+      const sections = working();
+      change(sections);
+      return update({ sections: sections.length ? sections : null });
+    };
+    const shift = (list, index, step) => list.splice(index + step, 0, list.splice(index, 1)[0]);
+    const newSection = title => ({ id: RecipeStore.uuid(), title, text: '', photo_id: '', recipe_ids: [] });
+
+    function sectionEditor(section, index, all) {
+      const picker = el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
+        const file = picker.files[0];
+        if (!file) return;
+        let stored;
+        try { stored = await RecipePhotos.add(file); } catch (e) {
+          await SuiteDialog.alert('That picture could not be read.', { title: 'No picture added' });
+          return;
+        }
+        if (section.photo_id) await RecipeStore.remove('photos', section.photo_id);
+        arrange(list => { list[index].photo_id = stored.id; });
+      } });
+      const title = el('input', { 'aria-label': 'Section title', placeholder: 'Section title', maxlength: 100,
+        onchange: e => arrange(list => { list[index].title = e.target.value.trim(); }) });
+      title.value = section.title;
+      const words = el('textarea', { 'aria-label': 'Section text', placeholder: 'Words for this section (optional)', rows: 3,
+        onchange: e => arrange(list => { list[index].text = e.target.value.trim(); }) });
+      words.value = section.text;
+
+      return el('section', { class: 'card section-edit' },
+        el('div', { class: 'section-edit__head' }, title,
+          button('↑', () => arrange(list => shift(list, index, -1)), 'small', { 'aria-label': 'Move section up', disabled: index === 0 }),
+          button('↓', () => arrange(list => shift(list, index, 1)), 'small', { 'aria-label': 'Move section down', disabled: index === all.length - 1 })),
+        words,
+        section.photo_id ? photo(section.photo_id, 'thumb', 'section-edit__img') : '',
+        el('div', { class: 'toolbar' },
+          button(section.photo_id ? 'Change picture' : 'Add picture', () => picker.click()),
+          section.photo_id ? button('Remove picture', async () => {
+            await RecipeStore.remove('photos', section.photo_id);
+            arrange(list => { list[index].photo_id = ''; });
+          }) : '',
+          section.items.length > 1 ? button('Sort A to Z', () => arrange(list => {
+            list[index].recipe_ids = section.items.slice().sort((a, b) => a.title.localeCompare(b.title)).map(i => i.id);
+          })) : ''),
+        picker,
+        section.items.map((item, at) => {
+          const moveTo = el('select', { 'aria-label': 'Section of ' + item.title, onchange: e => arrange(list => {
+            list[index].recipe_ids = list[index].recipe_ids.filter(r => r !== item.id);
+            list[Number(e.target.value)].recipe_ids.push(item.id);
+          }) }, all.map((s, n) => el('option', { value: n, text: s.title || 'Section ' + (n + 1) })));
+          moveTo.value = String(index);
+          return el('div', { class: 'section-item' },
+            el('span', { text: item.title }),
+            button('↑', () => arrange(list => shift(list[index].recipe_ids, at, -1)), 'small', { 'aria-label': 'Move ' + item.title + ' up', disabled: at === 0 }),
+            button('↓', () => arrange(list => shift(list[index].recipe_ids, at, 1)), 'small', { 'aria-label': 'Move ' + item.title + ' down', disabled: at === section.items.length - 1 }),
+            all.length > 1 ? moveTo : '');
+        }),
+        button('Delete section', async () => {
+          if (section.text || section.photo_id) {
+            const ok = await SuiteDialog.confirm('Its text and picture go with it. The recipes move to the section next to it.',
+              { title: 'Delete this section?', confirmLabel: 'Delete section', danger: true });
+            if (!ok) return;
+          }
+          if (section.photo_id) await RecipeStore.remove('photos', section.photo_id);
+          arrange(list => {
+            const gone = list.splice(index, 1)[0];
+            const next = list[Math.max(0, index - 1)];
+            if (next) next.recipe_ids.push(...gone.recipe_ids);
+          });
+        }, 'small'));
+    }
 
     function draw() {
       const inside = recipesIn(book);
-      const ids = inside.map(r => r.id);
-      const move = (index, step) => {
-        const order = ids.slice();
-        order.splice(index + step, 0, order.splice(index, 1)[0]);
-        update({ recipe_ids: order });
-      };
+      const sections = layout(book);
       body.textContent = '';
       body.append(el('h2', { text: book.name }),
         el('div', { class: 'toolbar' },
           button(mode === 'add' ? 'Done' : '+ Add recipes', () => { mode = mode === 'add' ? 'view' : 'add'; draw(); }, 'btn--primary'),
-          inside.length > 1 ? button(mode === 'reorder' ? 'Done' : 'Reorder', () => { mode = mode === 'reorder' ? 'view' : 'reorder'; draw(); }) : '',
-          inside.length ? button('Print cookbook', () => RecipePrint.cookbook(book.name, inside)) : ''));
+          button(mode === 'arrange' ? 'Done' : 'Edit sections', () => { mode = mode === 'arrange' ? 'view' : 'arrange'; draw(); }),
+          inside.length && mode === 'view' ? button('Print cookbook', () => printBook(book)) : ''));
 
       if (mode === 'add') {
         const all = RecipeCore.find(data.recipes, data.tags, { sort: 'title' });
@@ -86,18 +186,28 @@
           el('input', { type: 'checkbox', checked: book.recipe_ids.includes(r.id), onchange: e =>
             update({ recipe_ids: e.target.checked ? book.recipe_ids.concat(r.id) : book.recipe_ids.filter(i => i !== r.id) }) }),
           r.title)) : el('p', { class: 'muted', text: 'There are no recipes yet.' })));
+      } else if (mode === 'arrange') {
+        body.append(
+          el('p', { class: 'muted', text: book.sections ? 'These are your own sections.' : 'Sorted by meal for now. Any change here makes these your own sections.' }),
+          ...sections.map((s, i) => sectionEditor(s, i, sections)),
+          el('div', { class: 'toolbar' },
+            button('+ Add section', () => arrange(list => list.push(newSection('New section'))), 'btn--primary'),
+            book.sections ? button('Sort by meal again', async () => {
+              const ok = await SuiteDialog.confirm('Your sections, with their text and pictures, are removed. The recipes stay.',
+                { title: 'Go back to sorting by meal?', confirmLabel: 'Sort by meal', danger: true });
+              if (!ok) return;
+              for (const s of book.sections) if (s.photo_id) await RecipeStore.remove('photos', s.photo_id);
+              update({ sections: null });
+            }) : ''));
       } else {
         if (!inside.length) body.append(el('p', { class: 'empty', text: 'No recipes in this cookbook yet.' }));
-        body.append(...inside.map((r, index) => el('div', { class: 'book-row' },
-          el('a', { class: 'card recipe-card', href: '#/recipe/' + r.id },
-            r.photo_ids.length ? photo(r.photo_ids[0], 'thumb', 'recipe-card__img') : el('div', { class: 'recipe-card__img recipe-card__img--none', 'aria-hidden': 'true', text: '🍲' }),
-            el('div', { class: 'recipe-card__body' }, el('h2', { text: r.title }))),
-          mode === 'reorder' ? el('div', { class: 'row-tools' },
-            button('↑', () => move(index, -1), 'small', { 'aria-label': 'Move up', disabled: index === 0 }),
-            button('↓', () => move(index, 1), 'small', { 'aria-label': 'Move down', disabled: index === inside.length - 1 })) : '')));
+        sections.forEach(s => body.append(el('div', { class: 'book-section' },
+          s.title ? el('h3', { text: s.title }) : '',
+          s.photo_id ? photo(s.photo_id, 'full', 'cover') : '',
+          s.text ? el('p', { class: 'pre', text: s.text }) : '',
+          s.items.map(i => recipeRow(i.recipe)))));
+        body.append(...RecipeSocial.ownerCards(book).filter(Boolean));
       }
-
-      if (mode === 'view') body.append(...RecipeSocial.ownerCards(book).filter(Boolean));
 
       body.append(el('div', { class: 'actions' },
         button('Rename', async () => { const name = await askName('Rename cookbook', book.name, 'Rename'); if (name) update({ name }); }),

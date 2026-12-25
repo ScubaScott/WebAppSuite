@@ -1,7 +1,7 @@
-// Recipes app v1.5: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
+// Recipes app v1.8: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
 // Screens are registered in RecipeApp.screens by view.js, editor.js and settings.js. A screen is
 // render(container, id) and may return { canLeave() } to hold back navigation.
-const APP_VERSION = '1.5';
+const APP_VERSION = '1.8';
 const DRAFT_KEY = 'recipesDraft';        // unsaved editor work: { key: recipe id or 'new', model }
 const OWNER_KEY = 'recipes_owner';       // the profile whose records are on this device
 
@@ -83,6 +83,7 @@ const RecipeApp = (function () {
   const liveGroups = () => data.groups.filter(g => !g.deleted).sort((a, b) => a.sort - b.sort);
   const liveTags = groupId => data.tags.filter(t => !t.deleted && t.group_id === groupId)
     .sort((a, b) => a.name.localeCompare(b.name));
+  const sectionPhotos = book => (book.sections || []).map(s => s.photo_id).filter(Boolean);
   const findRecipe = id => data.recipes.find(r => r.id === id && !r.deleted);
 
   function go(hash) {
@@ -116,7 +117,7 @@ const RecipeApp = (function () {
   // Where Back goes from each screen
   function parentOf(hash) {
     const [, name, id] = hash.split('/');
-    if (name === 'edit' && id) return '#/recipe/' + id;
+    if ((name === 'edit' || name === 'cook') && id) return '#/recipe/' + id;
     if (name === 'tags' || name === 'deleted') return '#/settings';
     if (name === 'book' || name === 'shared') return '#/books';
     if (name === 'recipe' || name === 'sharedrecipe') return listHash;
@@ -198,6 +199,9 @@ const RecipeApp = (function () {
     const filters = el('div', { class: 'filters card' });
     const filterBtn = button('', () => { listState.filtersOpen = !listState.filtersOpen; drawFilters(); }, 'chip');
 
+    // A chosen tag that no recipe carries any more would hide everything with no pill to turn it off
+    listState.tagIds = listState.tagIds.filter(id => data.recipes.some(r => !r.deleted && r.tag_ids.includes(id)));
+
     function drawResults() {
       results.textContent = '';
       const found = RecipeCore.find(data.recipes, data.tags,
@@ -221,8 +225,11 @@ const RecipeApp = (function () {
       filterBtn.setAttribute('aria-expanded', listState.filtersOpen);
       filters.hidden = !listState.filtersOpen;
       filters.textContent = '';
+      // Only tags that some recipe carries are offered
+      const used = new Set(data.recipes.filter(r => !r.deleted).flatMap(r => r.tag_ids));
+      if (!used.size) filters.append(el('p', { class: 'muted', text: 'No recipes are tagged yet.' }));
       liveGroups().forEach(group => {
-        const tags = liveTags(group.id);
+        const tags = liveTags(group.id).filter(t => used.has(t.id));
         if (!tags.length) return;
         filters.append(el('div', {}, el('h3', { text: group.name }), el('div', { class: 'chips' },
           tags.map(t => button(t.name, () => toggle(t.id), 'chip', { 'aria-pressed': String(listState.tagIds.includes(t.id)) })))));
@@ -240,7 +247,7 @@ const RecipeApp = (function () {
       data.settings = Object.assign({}, data.settings, { sort: e.target.value, updated_at: RecipeStore.now(), deleted: false });
       await RecipeStore.put('settings', data.settings);
       drawResults();
-    } }, [['title', 'A to Z'], ['newest', 'Newest'], ['updated', 'Recently changed'], ['rating', 'Top rated']]
+    } }, [['title', 'A to Z'], ['newest', 'Newest'], ['updated', 'Recently changed'], ['rating', 'Top rated'], ['made', 'Recently made']]
       .map(([value, label]) => el('option', { value, text: label })));
     sort.value = data.settings.sort;
 
@@ -272,7 +279,7 @@ const RecipeApp = (function () {
     // Pictures that no recipe or draft refers to are left over from discarded edits
     let draft = null;
     try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) { /* no usable draft */ }
-    const used = data.recipes.flatMap(r => r.photo_ids || []);
+    const used = data.recipes.flatMap(r => r.photo_ids || []).concat(data.cookbooks.flatMap(sectionPhotos));
     await RecipePhotos.removeExcept(used.concat((draft && draft.model && draft.model.photo_ids) || []));
     window.addEventListener('hashchange', route);
     await route();

@@ -3,7 +3,7 @@
 // Each profile's own recipes, tags, tag groups and settings, synced record by record (the later updated_at wins),
 // and the photos those recipes use. Used by recipes.php; every query is limited to the signed-in profile's rows.
 
-$RECIPES_LIB_VERSION = '1.1';
+$RECIPES_LIB_VERSION = '1.3';
 
 const RECIPES_STORES = ['settings', 'tag_groups', 'tags', 'recipes', 'cookbooks'];
 const RECIPES_MAX_RECORD_BYTES = 409600;             // one record
@@ -61,13 +61,24 @@ function recipesCheckRecord($store, $record) {
         foreach ($record['recipe_ids'] as $id) {
             if (!recipesUuid($id)) return 'Invalid recipe id.';
         }
+        $sections = $record['sections'] ?? [];
+        if (!recipesList($sections, 100)) return 'Invalid sections.';
+        foreach ($sections as $s) {
+            if (!is_array($s) || !recipesUuid($s['id'] ?? null) || !is_string($s['title'] ?? null) || !is_string($s['text'] ?? null)
+                || !recipesList($s['recipe_ids'] ?? null, 1000) || (($s['photo_id'] ?? '') !== '' && !recipesUuid($s['photo_id']))) return 'Invalid section.';
+        }
     }
     if (($store === 'tags' || $store === 'tag_groups' || $store === 'cookbooks') && !is_string($record['name'] ?? null)) return 'Invalid name.';
     return null;
 }
 
+/** The pictures of a cookbook's sections. */
+function recipesSectionPhotos($book) {
+    return array_values(array_filter(array_column($book['sections'] ?? [], 'photo_id')));
+}
+
 /**
- * Stores the records that are newer than the server copy. Photos a recipe no longer lists are removed.
+ * Stores the records that are newer than the server copy. Photos a recipe or cookbook no longer lists are removed.
  *
  * @return array ['accepted', 'stale' => [['store', 'record']], 'lastSeq']
  */
@@ -110,6 +121,10 @@ function recipesPush(PDO $pdo, $userId, $items) {
                     $before = json_decode($old['data_json'], true)['photo_ids'] ?? [];
                     foreach (array_diff($before, $record['photo_ids']) as $gone) $dropPhoto->execute([$userId, $gone]);
                 }
+                if ($store === 'cookbooks') {
+                    $before = recipesSectionPhotos(json_decode($old['data_json'], true));
+                    foreach (array_diff($before, recipesSectionPhotos($record)) as $gone) $dropPhoto->execute([$userId, $gone]);
+                }
             }
             $seq++;
             ($old ? $update : $insert)->execute([json_encode($record), $record['updated_at'], $record['deleted'] ? 1 : 0, $seq, $userId, $store, $record['id']]);
@@ -147,7 +162,7 @@ function recipesPhotoList(PDO $pdo, $userId) {
     return ['ids' => array_column($rows, 'id'), 'used' => (int) array_sum(array_column($rows, 'bytes')), 'limit' => RECIPES_PHOTO_QUOTA];
 }
 
-/** Stores one photo. Only a photo that one of the profile's recipes lists is kept. A photo never changes once stored. */
+/** Stores one photo. Only a photo that one of the profile's recipes or cookbooks lists is kept. A photo never changes once stored. */
 function recipesPhotoPut(PDO $pdo, $userId, $id, $thumb, $full) {
     if (!recipesUuid($id)) throw new RecipesError(400, 'Invalid photo id.');
     foreach ([[$thumb, RECIPES_MAX_THUMB_BYTES], [$full, RECIPES_MAX_FULL_BYTES]] as $pair) {
@@ -155,8 +170,8 @@ function recipesPhotoPut(PDO $pdo, $userId, $id, $thumb, $full) {
             throw new RecipesError(400, 'A photo is not a small enough JPEG.');
         }
     }
-    $used = $pdo->prepare('SELECT 1 FROM recipes_records WHERE user_id = ? AND store = ? AND data_json LIKE ? LIMIT 1');
-    $used->execute([$userId, 'recipes', '%"' . $id . '"%']);
+    $used = $pdo->prepare('SELECT 1 FROM recipes_records WHERE user_id = ? AND store IN (?, ?) AND data_json LIKE ? LIMIT 1');
+    $used->execute([$userId, 'recipes', 'cookbooks', '%"' . $id . '"%']);
     if (!$used->fetchColumn()) throw new RecipesError(409, 'No recipe uses this photo.');
     $have = recipesPhotoList($pdo, $userId);
     if (in_array($id, $have['ids'], true)) return ['id' => $id];

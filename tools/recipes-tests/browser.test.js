@@ -32,7 +32,7 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   const shot = async name => { if (shots) await page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); };
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
-  check((await text('#version')) === 'v1.5', 'footer shows the version');
+  check((await text('#version')) === 'v1.8', 'footer shows the version');
   check(await page.$eval('#appsLink', e => !e.hidden), 'list has Back to Apps');
 
   await click('+ New recipe');
@@ -135,6 +135,48 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   await page.goto(URL + '#/deleted', { waitUntil: 'networkidle0' });
   await click('Restore');
   check((await text('#view h2')) === 'Holiday Cocoa', 'restored from Recently deleted');
+
+  // Cook mode, timers, units and the made-it history
+  await page.evaluate(async () => {
+    const now = RecipeStore.now();
+    const built = RecipeCore.buildRecipe({ title: 'Timed Loaf', ingredients: [RecipeParser.parseLine('1 cup milk')], steps: ['Mix.', 'Bake 20-25 minutes.'] },
+      { id: RecipeStore.uuid(), now });
+    await RecipeApp.save('recipes', built.record);
+    location.hash = '#/recipe/' + built.record.id;
+  });
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const tap = label => page.evaluate(l => [...document.querySelectorAll('button')].find(b => b.textContent === l).click(), label);
+  const viewText = () => page.evaluate(() => document.getElementById('view').textContent);
+  await pause(300);
+  await tap('Metric');
+  check(/235 ml milk/.test(await viewText()), 'metric shows millilitres');
+  await tap('Start cooking');
+  await pause(300);
+  check(/235 ml/.test(await viewText()), 'cook mode keeps the chosen units');
+  await page.click('.cook-step');
+  check(await page.evaluate(() => document.querySelectorAll('.cook-steps .is-done').length === 1), 'a step is checked off');
+  await tap('⏱ 20 min');
+  await pause(1200);
+  check(await page.evaluate(() => !document.getElementById('timers').hidden && /19:5\d/.test(document.getElementById('timers').textContent)), 'the timer counts down');
+  await page.reload({ waitUntil: 'networkidle0' });
+  await pause(800);
+  check(await page.evaluate(() => document.querySelectorAll('.cook-steps .is-done').length === 1 && /Timed Loaf/.test(document.getElementById('timers').textContent)),
+    'checks and timer survive a reload');
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'cook mode fits a phone screen');
+  if (process.argv[2]) await page.screenshot({ path: process.argv[2] + '/cook.png', fullPage: true });
+  await page.evaluate(() => { localStorage.setItem('recipesTimers', JSON.stringify([{ id: '1', label: 'Egg', end: Date.now() + 700 }])); });
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.waitForSelector('dialog.suite-dialog[open]');
+  check(/Egg/.test(await page.$eval('dialog.suite-dialog', e => e.textContent)), 'a finished timer rings');
+  await page.click('.sd-confirm');
+  await pause(300);
+  check(await page.evaluate(() => document.getElementById('timers').hidden), 'and stops');
+  await tap('I made this');
+  await page.waitForSelector('dialog.suite-dialog[open]');
+  await page.type('dialog.suite-dialog input', 'Great');
+  await page.click('.sd-confirm');
+  await pause(400);
+  check(/Made once/.test(await viewText()) && /Great/.test(await viewText()), 'made it is recorded');
 
   check(!errors.length, 'no page errors ' + errors.join(' | '));
   await browser.close();

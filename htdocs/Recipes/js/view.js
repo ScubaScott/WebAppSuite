@@ -1,5 +1,5 @@
-// Recipes view screen v1.2: one recipe with its servings control, ingredients, steps, rating and photos.
-// Scaling changes only what is shown; the saved recipe is never altered.
+// Recipes view screen v1.3: one recipe with its servings control, ingredients, steps, rating and photos.
+// Scaling and the US or metric choice change only what is shown; the saved recipe is never altered.
 (function () {
   'use strict';
   const { el, button, photo, data, save, go } = RecipeApp;
@@ -25,6 +25,7 @@
     }
     const base = recipe.servings.amount;
     let factor = 1;
+    let units = data.settings.units || '';
     const head = el('div', { class: 'recipe-head' });
     const scaleBox = el('div', { class: 'card' });
     const ingredients = el('ul', { class: 'ingredients' });
@@ -69,7 +70,14 @@
       },
       onblur: () => setFactor(factor) });
     const stepper = el('div', { class: 'stepper' });
-    scaleBox.append(base ? stepper : '', el('label', { class: 'scale-row' }, 'Scale', factorInput, '\u00d7'));
+    const unitRow = el('div', { class: 'chips unit-row', role: 'group', 'aria-label': 'Units' });
+    function drawUnits() {
+      unitRow.textContent = '';
+      unitRow.append(...[['', 'As written'], ['us', 'US'], ['metric', 'Metric']].map(([value, label]) =>
+        button(label, () => { units = value; drawUnits(); drawIngredients(); }, 'chip', { 'aria-pressed': String(units === value) })));
+    }
+    drawUnits();
+    scaleBox.append(base ? stepper : '', el('label', { class: 'scale-row' }, 'Scale', factorInput, '\u00d7'), unitRow);
 
     function drawServings() {
       if (!base) return;
@@ -88,7 +96,7 @@
           ingredients.append(el('li', { class: 'ingredients__heading', text: line.item }));
           return;
         }
-        const shown = RecipeScaler.scale(line, factor);
+        const shown = RecipeScaler.scale(line, factor, units);
         const amount = (shown.quantity + ' ' + shown.unit).trim();
         ingredients.append(el('li', {},
           amount ? el('strong', { text: amount + ' ' }) : '', line.item,
@@ -120,22 +128,43 @@
         const stored = await RecipeStore.get('photos', recipe.photo_ids[0]);
         if (stored) url = URL.createObjectURL((await RecipeSync.fullPhoto(stored.id)) || stored.thumb);
       }
-      await RecipePrint.recipe(recipe, factor, url);
+      await RecipePrint.recipe(recipe, factor, url, units);
     }
     const withPhoto = el('input', { type: 'checkbox', checked: true });
     const printCard = el('section', { class: 'card' }, el('h3', { text: 'Print' }),
       recipe.photo_ids.length ? el('label', { class: 'check' }, withPhoto, 'Include the photo') : '',
       button('Print or save as PDF', () => print(recipe.photo_ids.length > 0 && withPhoto.checked), 'btn--wide'));
 
+    const madeBox = el('section', { class: 'card' });
+    function drawMade() {
+      const made = recipe.made || [];
+      const day = date => new Date(date + 'T12:00:00').toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+      madeBox.textContent = '';
+      madeBox.append(el('h3', { text: made.length ? 'Made ' + (made.length === 1 ? 'once' : made.length + ' times') : 'Made it' }),
+        ...made.map((entry, index) => el('div', { class: 'made' },
+          el('span', {}, el('strong', { text: day(entry.date) }), entry.note ? ' ' + entry.note : ''),
+          button('\u2715', async () => {
+            const ok = await SuiteDialog.confirm(day(entry.date) + (entry.note ? '\n' + entry.note : ''),
+              { title: 'Remove this entry?', confirmLabel: 'Remove entry', danger: true });
+            if (!ok) return;
+            await change(recipe, { made: made.filter((m, i) => i !== index) });
+            drawMade();
+          }, 'small', { 'aria-label': 'Remove the entry of ' + day(entry.date) }))),
+        button('I made this today', async () => { if (await RecipeApp.madeIt(recipe)) drawMade(); }, 'btn--wide'));
+    }
+    drawMade();
+
     view.append(
       recipe.photo_ids.length ? photo(recipe.photo_ids[0], 'full', 'cover', recipe.title) : '',
-      head, scaleBox,
+      head,
+      recipe.ingredients.length || recipe.steps.length ? button('Start cooking', () => RecipeApp.cook(recipe.id, factor, units), 'btn--primary btn--wide cook-start') : '',
+      scaleBox,
       recipe.ingredients.length ? el('section', { class: 'card' }, el('h3', { text: 'Ingredients' }), ingredients) : '',
       recipe.steps.length ? el('section', { class: 'card' }, el('h3', { text: 'Directions' }), stepNote, steps) : '',
       recipe.notes ? el('section', { class: 'card' }, el('h3', { text: 'Notes' }), el('p', { class: 'pre', text: recipe.notes })) : '',
       recipe.nutrition_text ? el('section', { class: 'card' }, el('h3', { text: 'Nutrition' }), el('p', { class: 'pre', text: recipe.nutrition_text })) : '',
       recipe.photo_ids.length > 1 ? el('div', { class: 'gallery' }, recipe.photo_ids.slice(1).map(pid => photo(pid, 'full', 'gallery__img'))) : '',
-      RecipeApp.cookbookCard(recipe.id), printCard, RecipeShare.card(recipe, () => factor),
+      madeBox, RecipeApp.cookbookCard(recipe.id), printCard, RecipeShare.card(recipe, () => factor, () => units),
       el('div', { class: 'actions' }, button('Edit', () => go('#/edit/' + recipe.id), 'btn--primary'), button('Delete', remove, 'btn--danger')));
     drawHead();
     setFactor(1);

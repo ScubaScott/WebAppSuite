@@ -120,4 +120,41 @@ test('as text, and cookbook restore', () => {
   assert.deepStrictEqual(plan[0].recipe_ids, [id]);
 });
 
+test('US and metric display', () => {
+  const show = (line, system, factor) => { const s = S.scale(P.parseLine(line), factor || 1, system); return (s.quantity + ' ' + s.unit).trim(); };
+  assert.strictEqual(show('1 cup milk', 'metric'), '235 ml');
+  assert.strictEqual(show('5 cups stock', 'metric'), '1.18 L');
+  assert.strictEqual(show('1 lb beef', 'metric'), '455 g');
+  assert.strictEqual(show('2 tbsp oil', 'metric'), '2 tbsp');
+  assert.strictEqual(show('2 cloves garlic', 'metric'), '2 cloves');
+  assert.strictEqual(show('250 ml cream', 'us'), '1 cup');
+  assert.strictEqual(show('15 ml oil', 'us'), '1 tbsp');
+  assert.strictEqual(show('500 g flour', 'us'), '1 ⅛ lb');
+  assert.strictEqual(show('100 g butter', 'us', 2), '7 oz');
+  assert.strictEqual(show('1 cup milk', 'us'), '1 cup');
+  assert.strictEqual(show('200 g sugar', ''), '200 g');
+});
+
+test('times in directions, and the made-it history', () => {
+  const d = t => C.durations(t).map(x => x.seconds);
+  assert.deepStrictEqual(d('Bake 20-25 minutes, then rest 5 mins.'), [1200, 300]);
+  assert.deepStrictEqual(d('Simmer 1 1/2 hours.'), [5400]);
+  assert.deepStrictEqual(d('Roast for 1 hour and 15 minutes'), [4500]);
+  assert.deepStrictEqual(d('Chill ½ hour; whisk 30 seconds'), [1800, 30]);
+  assert.deepStrictEqual(d('Add 2 cups flour at 350 degrees.'), []);
+  assert.deepStrictEqual(C.cleanMade([{ date: '2026-01-02' }, { date: 'x' }, { date: '2026-12-25', note: ' good ' }]),
+    [{ date: '2026-12-25', note: 'good' }, { date: '2026-01-02', note: '' }]);
+});
+
+test('cookbook sections', () => {
+  const tags = C.starterTags().tags;
+  assert.strictEqual(C.mealOf({ tag_ids: ['tag-course-dessert'] }, tags), 'Dessert');
+  assert.strictEqual(C.mealOf({ tag_ids: ['tag-course-main', 'tag-meal-dinner'] }, tags), 'Dinner');
+  const items = [{ id: 'a', title: 'Zed', meal: 'Dessert' }, { id: 'b', title: 'Eggs', meal: 'Breakfast' }, { id: 'c', title: 'Ale', meal: '' }, { id: 'd', title: 'Ambrosia', meal: 'Dessert' }];
+  const read = sections => C.sectionsFor(sections, items).map(s => s.title + ':' + s.items.map(i => i.id).join(''));
+  assert.deepStrictEqual(read(null), ['Breakfast:b', 'Dessert:da', 'Other:c']);
+  assert.deepStrictEqual(read([{ id: 's', title: 'Mine', text: '', photo_id: '', recipe_ids: ['c', 'gone', 'a'] }]), ['Mine:ca', 'More recipes:db']);
+  assert.strictEqual(C.cleanSections([]), null);
+});
+
 console.log(passed + ' tests passed' + (process.exitCode ? ', some FAILED' : ''));

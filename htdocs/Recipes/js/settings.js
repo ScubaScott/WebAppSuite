@@ -1,4 +1,4 @@
-// Recipes settings screens v1.1: Settings, tag groups and recently deleted.
+// Recipes settings screens v1.2: Settings, tag groups and recently deleted.
 (function () {
   'use strict';
   const { el, button, data, save, go } = RecipeApp;
@@ -76,6 +76,17 @@
         button('Restore from a file', () => input.click())), input);
   }
 
+  function unitsCard() {
+    const select = el('select', { 'aria-label': 'Units', onchange: async () => {
+      data.settings = stamp(data.settings, { units: select.value, deleted: false });
+      await RecipeStore.put('settings', data.settings);
+    } }, [['', 'As each recipe is written'], ['us', 'US (cups, ounces)'], ['metric', 'Metric (ml, grams)']]
+      .map(([value, text]) => el('option', { value, text })));
+    select.value = data.settings.units || '';
+    return el('section', { class: 'card' }, el('h3', { text: 'Units' }),
+      el('p', { class: 'muted', text: 'How ingredients are shown. Recipes themselves are not changed.' }), select);
+  }
+
   function renderSettings(view) {
     const space = el('p', { class: 'muted' });
     const isAdmin = typeof SuiteProfile !== 'undefined' && SuiteProfile.isAdmin();
@@ -84,6 +95,7 @@
     view.append(
       el('h2', { text: 'Settings' }),
       accountCard(),
+      unitsCard(),
       el('section', { class: 'card' }, link('Tag groups and tags', '#/tags'), link('Recently deleted (' + gone + ')', '#/deleted')),
       backupCard(),
       el('section', { class: 'card' }, el('h3', { text: 'This device' }), space),

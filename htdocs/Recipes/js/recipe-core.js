@@ -1,10 +1,10 @@
-// Recipes core v1.2: pure functions, no DOM, no storage and no network.
+// Recipes core v1.4: pure functions, no DOM, no storage and no network.
 // Recipe and tag records, cleaning what the editor hands over, search, tag filtering, sorting and spotting amounts
 // written inside directions. Every record carries id, created_at, updated_at and deleted.
 (function (root) {
   'use strict';
 
-  var CORE_VERSION = '1.2';
+  var CORE_VERSION = '1.4';
   var TITLE_MAX = 200;
   var TEXT_MAX = 5000;
   var LINES_MAX = 200;
@@ -52,7 +52,91 @@
   function emptyRecipe() {
     return { title: '', description: '', servings: { amount: null, label: 'servings' }, prep_min: null, cook_min: null, total_min: null,
       ingredients: [], steps: [], notes: '', source: { name: '', url: '' }, tag_ids: [], photo_ids: [], rating: 0, favorite: false,
-      nutrition_text: '' };
+      nutrition_text: '', made: [] };
+  }
+
+  /** The "made it" history: [{ date: 'YYYY-MM-DD', note }], newest first. */
+  function cleanMade(list) {
+    return (Array.isArray(list) ? list : []).filter(function (m) { return m && /^\d{4}-\d{2}-\d{2}$/.test(m.date); })
+      .map(function (m) { return { date: m.date, note: text(m.note, 300) }; })
+      .sort(function (a, b) { return b.date.localeCompare(a.date); }).slice(0, 100);
+  }
+
+  /** Times written in a direction ("bake 20-25 minutes"), for timers. A range starts at its lower end. */
+  function durations(step) {
+    var NUMBER = '(\\d+\\s+\\d/\\d|\\d+/\\d|\\d+(?:\\.\\d+)?\\s*[½¼¾]?|[½¼¾])';
+    var UNIT = '(hours?|hrs?|minutes?|mins?|seconds?|secs?)';
+    var re = new RegExp(NUMBER + '(?:\\s*(?:-|–|to)\\s*' + NUMBER + ')?[\\s-]*' + UNIT + '\\b(?:\\s*(?:and\\s+)?(\\d+)\\s*(?:minutes?|mins?)\\b)?', 'gi');
+    var number = function (t) {
+      var parts = { '½': 0.5, '¼': 0.25, '¾': 0.75 };
+      var mixed = /^(?:(\d+)\s+)?(\d)\/(\d)$/.exec(t);
+      if (mixed) return (+mixed[1] || 0) + mixed[2] / mixed[3];
+      var glyph = /[½¼¾]/.exec(t);
+      return (parseFloat(t) || 0) + (glyph ? parts[glyph[0]] : 0);
+    };
+    var out = [], m;
+    while ((m = re.exec(String(step))) !== null) {
+      var per = /^h/i.test(m[3]) ? 3600 : /^m/i.test(m[3]) ? 60 : 1;
+      var seconds = Math.round(number(m[1]) * per + (per === 3600 && m[4] ? m[4] * 60 : 0));
+      if (seconds < 1 || seconds > 86400) continue;
+      var h = Math.floor(seconds / 3600), min = Math.floor(seconds / 60) % 60, s = seconds % 60;
+      out.push({ seconds: seconds, text: [h ? h + ' hr' : '', min ? min + ' min' : '', s ? s + ' sec' : ''].filter(Boolean).join(' ') });
+    }
+    return out;
+  }
+
+  var MEAL_ORDER = ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Appetizer', 'Main', 'Side', 'Dessert', 'Drink'];
+
+  /** The heading a recipe falls under in a cookbook: its Meal tag, else its Course tag, else ''. tags: all tag records. */
+  function mealOf(recipe, tags) {
+    var rank = function (name) { var i = MEAL_ORDER.indexOf(name); return i < 0 ? MEAL_ORDER.length : i; };
+    var groups = ['group-meal', 'group-course'];
+    for (var g = 0; g < groups.length; g++) {
+      var names = tags.filter(function (t) { return !t.deleted && t.group_id === groups[g] && recipe.tag_ids.indexOf(t.id) >= 0; })
+        .map(function (t) { return t.name; }).sort(function (a, b) { return rank(a) - rank(b) || a.localeCompare(b); });
+      if (names.length) return names[0];
+    }
+    return '';
+  }
+
+  /** A cookbook's own sections, cleaned; null when it is arranged automatically. */
+  function cleanSections(list) {
+    if (!Array.isArray(list) || !list.length) return null;
+    return list.filter(function (s) { return s && ID.test(s.id); }).slice(0, 100).map(function (s) {
+      return { id: s.id, title: text(s.title, 100), text: text(s.text), photo_id: ID.test(s.photo_id) ? s.photo_id : '',
+        recipe_ids: (Array.isArray(s.recipe_ids) ? s.recipe_ids : []).filter(function (id) { return ID.test(id); }).slice(0, 1000) };
+    });
+  }
+
+  /**
+   * A cookbook as it reads: [{ id, title, text, photo_id, items }]. items: the recipes in it, each { id, title, meal }.
+   * A cookbook with its own sections keeps their order, and recipes in none of them come last. Otherwise the recipes
+   * are grouped by meal (or course) and sorted by title.
+   */
+  function sectionsFor(sections, items) {
+    var byTitle = function (a, b) { return a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }); };
+    var section = function (id, title, list, from) {
+      return { id: id, title: title, text: from ? from.text : '', photo_id: from ? from.photo_id : '', items: list };
+    };
+    if (sections && sections.length) {
+      var byId = {}, placed = {};
+      items.forEach(function (i) { byId[i.id] = i; });
+      var out = sections.map(function (s) {
+        return section(s.id, s.title, s.recipe_ids.filter(function (id) { return byId[id] && !placed[id]; })
+          .map(function (id) { placed[id] = true; return byId[id]; }), s);
+      });
+      var rest = items.filter(function (i) { return !placed[i.id]; }).sort(byTitle);
+      if (rest.length) out.push(section('', 'More recipes', rest));
+      return out;
+    }
+    var groups = {};
+    items.forEach(function (i) { (groups[i.meal || ''] = groups[i.meal || ''] || []).push(i); });
+    var rank = function (name) { var i = MEAL_ORDER.indexOf(name); return !name ? 1000 : i < 0 ? 999 : i; };
+    var names = Object.keys(groups).sort(function (a, b) { return rank(a) - rank(b) || a.localeCompare(b); });
+    return names.map(function (name) {
+      // A single unnamed group needs no heading
+      return section('', name || (names.length > 1 ? 'Other' : ''), groups[name].sort(byTitle));
+    });
   }
 
   /**
@@ -81,7 +165,7 @@
       notes: text(fields.notes), source: { name: text(source.name, 200), url: safeUrl(source.url) },
       tag_ids: (fields.tag_ids || []).slice(), photo_ids: (fields.photo_ids || []).slice(0, PHOTOS_MAX),
       rating: Math.max(0, Math.min(5, Math.round(fields.rating || 0))), favorite: !!fields.favorite,
-      nutrition_text: text(fields.nutrition_text)
+      nutrition_text: text(fields.nutrition_text), made: cleanMade(fields.made)
     };
     if (!rec.title) return { ok: false, error: 'Give the recipe a title.' };
     if (text(source.url) && !rec.source.url) return { ok: false, error: 'The source link must be a web address (http or https).' };
@@ -127,11 +211,13 @@
       return words.every(function (w) { return hay.indexOf(w) >= 0; });
     });
     var byTitle = function (a, b) { return a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }); };
+    var lastMade = function (r) { return r.made && r.made.length ? r.made[0].date : ''; };
     var order = {
       title: byTitle,
       newest: function (a, b) { return b.created_at.localeCompare(a.created_at); },
       updated: function (a, b) { return b.updated_at.localeCompare(a.updated_at); },
-      rating: function (a, b) { return (b.rating - a.rating) || byTitle(a, b); }
+      rating: function (a, b) { return (b.rating - a.rating) || byTitle(a, b); },
+      made: function (a, b) { return lastMade(b).localeCompare(lastMade(a)) || byTitle(a, b); }
     };
     return out.sort(order[query.sort] || byTitle);
   }
@@ -148,9 +234,10 @@
   function cleanRecord(store, r) {
     if (!r || typeof r !== 'object' || !ID.test(r.id) || !STAMP.test(r.updated_at)) return null;
     var base = { id: r.id, created_at: STAMP.test(r.created_at) ? r.created_at : r.updated_at, updated_at: r.updated_at, deleted: !!r.deleted };
-    if (store === 'settings') return r.id === 'settings' ? Object.assign(base, { sort: text(r.sort, 20) || 'title' }) : null;
+    if (store === 'settings') return r.id === 'settings' ? Object.assign(base, { sort: text(r.sort, 20) || 'title', units: r.units === 'us' || r.units === 'metric' ? r.units : '' }) : null;
     if (store === 'cookbooks') return Object.assign(base, { name: text(r.name, 80), description: text(r.description),
-      recipe_ids: (Array.isArray(r.recipe_ids) ? r.recipe_ids : []).filter(function (id) { return ID.test(id); }).slice(0, 1000) });
+      recipe_ids: (Array.isArray(r.recipe_ids) ? r.recipe_ids : []).filter(function (id) { return ID.test(id); }).slice(0, 1000),
+      sections: cleanSections(r.sections) });
     if (store === 'tag_groups') return Object.assign(base, { name: text(r.name, 40), multiple: r.multiple !== false, sort: Number(r.sort) || 0 });
     if (store === 'tags') return ID.test(r.group_id) ? Object.assign(base, { name: text(r.name, 40), group_id: r.group_id }) : null;
     if (r.purged || r.deleted) return null;                  // a backup only brings recipes back
@@ -183,14 +270,14 @@
   }
 
   /** A recipe written out for a text message or email, at a scale. scaler: RecipeScaler. */
-  function asText(recipe, factor, scaler) {
+  function asText(recipe, factor, scaler, units) {
     var out = [recipe.title];
     if (recipe.servings.amount) out.push('Makes ' + Number((recipe.servings.amount * factor).toFixed(2)) + ' ' + recipe.servings.label);
     if (recipe.description) out.push('', recipe.description);
     if (recipe.ingredients.length) out.push('', 'Ingredients');
     recipe.ingredients.forEach(function (line) {
       if (line.type === 'heading') { out.push(line.item + ':'); return; }
-      var s = scaler.scale(line, factor);
+      var s = scaler.scale(line, factor, units);
       out.push('- ' + [s.quantity, s.unit, line.item].filter(Boolean).join(' ') + (line.note ? ', ' + line.note : ''));
     });
     if (recipe.steps.length) out.push('', 'Directions');
@@ -202,7 +289,8 @@
 
   var api = {
     TITLE_MAX: TITLE_MAX, PHOTOS_MAX: PHOTOS_MAX, EPOCH: EPOCH, starterTags: starterTags, safeUrl: safeUrl, emptyRecipe: emptyRecipe,
-    buildRecipe: buildRecipe, totalMinutes: totalMinutes, minutesText: minutesText, find: find, mentionsAmount: mentionsAmount, restorePlan: restorePlan, asText: asText,
+    buildRecipe: buildRecipe, totalMinutes: totalMinutes, minutesText: minutesText, find: find, mentionsAmount: mentionsAmount, restorePlan: restorePlan, asText: asText, cleanMade: cleanMade, durations: durations,
+    mealOf: mealOf, cleanSections: cleanSections, sectionsFor: sectionsFor,
     version: CORE_VERSION
   };
   root.RecipeCore = api;

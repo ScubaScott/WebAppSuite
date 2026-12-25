@@ -1,4 +1,4 @@
-// Recipes backup v1.1: writes every recipe, tag and photo to one file, and reads such a file back.
+// Recipes backup v1.2: writes every recipe, tag and photo to one file, and reads such a file back.
 // Restoring adds what is missing or deleted here and replaces older copies; it never removes anything.
 const RecipeBackup = (function () {
   'use strict';
@@ -19,7 +19,8 @@ const RecipeBackup = (function () {
     file.recipes = file.recipes.filter(r => !r.deleted);
     file.cookbooks = file.cookbooks.filter(c => !c.deleted);
     let missing = 0;
-    for (const id of new Set(file.recipes.flatMap(r => r.photo_ids))) {
+    for (const id of new Set(file.recipes.flatMap(r => r.photo_ids)
+      .concat(file.cookbooks.flatMap(c => (c.sections || []).map(s => s.photo_id).filter(Boolean))))) {
       const full = await RecipeSync.fullPhoto(id);
       const photo = await RecipeStore.get('photos', id);
       if (full && photo) file.photos.push({ id, full: await dataUrl(full), thumb: await dataUrl(photo.thumb) });

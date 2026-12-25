@@ -233,8 +233,17 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   await a.goto(URL_APP + '#/book/' + bookId, { waitUntil: 'networkidle0' });
   await a.evaluate(() => RecipeSocial.refresh(true));
   await sleep(800);
-  check(await a.evaluate(() => /Added by members/.test(document.getElementById('view').textContent) && /can add recipes/.test(document.getElementById('view').textContent)), 'the owner’s cookbook shows members');
+  check(await a.evaluate(() => /Added by members/.test(document.getElementById('view').textContent) && /Can add recipes/.test(document.getElementById('view').textContent)), 'the owner’s cookbook shows members');
   await a.screenshot({ path: path.join(site, 'm5-owner.png'), fullPage: true });
+  const roleBox = () => a.evaluate(() => document.querySelector('.member input').checked);
+  check(await roleBox(), 'the member’s box shows they can add');
+  for (const [wanted, role] of [[false, 'viewer'], [true, 'contributor']]) {
+    await a.click('.member input');
+    await sleep(1200);
+    const seenRole = (await social(a)).mine[0];
+    check(await roleBox() === wanted && seenRole.members[0].role === role && seenRole.members[0].status === 'accepted' && seenRole.added.length === (wanted ? 1 : 0),
+      'the owner can switch them to ' + role);
+  }
   await ivy.goto(URL_APP + '#/shared/' + invite.ownerId + '~' + bookId, { waitUntil: 'networkidle0' });
   await sleep(1200);
   check(await ivy.evaluate(() => /Cocoa B/.test(document.getElementById('view').textContent) && /Leave cookbook/.test(document.getElementById('view').textContent)), 'the shared cookbook screen lists the recipes');
@@ -253,6 +262,50 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   await ivy.evaluate(() => RecipeSocial.refresh(true));
   check(await ivy.evaluate(async () => (await RecipeStore.get('shared', 'social')).social.joined.length === 0 && (await RecipeStore.getAll('shared_photos')).length === 0), 'and the device clears it');
 
+  // Cookbook sections with a picture travel to another device and to a member; unused pills are hidden
+  await a.goto(URL_APP + '#/book/' + bookId, { waitUntil: 'networkidle0' });
+  await sleep(600);
+  await press(a, 'Edit sections');
+  await sleep(300);
+  await a.evaluate(() => { const i = document.querySelector('.section-edit input[aria-label="Section title"]'); i.value = 'Sweet things'; i.dispatchEvent(new Event('change')); });
+  await sleep(400);
+  const picture = path.join(site, 'section.png');
+  fs.writeFileSync(picture, Buffer.from(await a.evaluate(() => {
+    const cv = document.createElement('canvas'); cv.width = 800; cv.height = 500;
+    cv.getContext('2d').fillStyle = '#1e6b45'; cv.getContext('2d').fillRect(0, 0, 800, 500);
+    return cv.toDataURL().split(',')[1];
+  }), 'base64'));
+  await (await a.$('.section-edit input[type=file]')).uploadFile(picture);
+  await sleep(1500);
+  await a.screenshot({ path: path.join(site, 'sections-edit.png'), fullPage: true });
+  await idle(a);
+  const section = await a.evaluate(i => RecipeApp.data.cookbooks.find(k => k.id === i).sections[0], bookId);
+  const onServer = await a.evaluate(async () => (await (await fetch('../api/recipes.php?action=photos&token=' + SuiteProfile.getUser().token)).json()).ids);
+  check(section.title === 'Sweet things' && onServer.includes(section.photo_id), 'a section and its picture are saved and uploaded');
+  await post(a, 'invite', { cookbook_id: bookId, username: 'ivy', role: 'viewer' });
+  await post(ivy, 'join', join);
+  seenBooks = (await social(ivy)).joined;
+  const sectionStatus = await ivy.evaluate(async (o, p) => (await fetch('../api/recipes.php?action=shared_photo&owner=' + o + '&id=' + p + '&token=' +
+    encodeURIComponent(SuiteProfile.getUser().token))).status, invite.ownerId, section.photo_id);
+  check(seenBooks[0].sections[0].title === 'Sweet things' && sectionStatus === 200, 'a member sees the section and its picture');
+  await a.evaluate(() => { window.printed = 0; window.print = () => { window.printed++; }; });
+  await press(a, 'Done');
+  await sleep(500);
+  await press(a, 'Print cookbook');
+  await sleep(1500);
+  check(await a.evaluate(() => window.printed === 1 && !!document.querySelector('#printSheet .divider img') && /Sweet things/.test(document.getElementById('printSheet').textContent)), 'the section prints');
+  await a.emulateMediaType('print');
+  await a.setViewport({ width: 816, height: 1056 });
+  check(await a.evaluate(() => { const i = document.querySelector('#printSheet img.beside'); return !i || (getComputedStyle(i).float === 'right' && i.clientWidth < 816 * 0.5); }), 'recipe pictures sit to the right');
+  await a.screenshot({ path: path.join(site, 'print.png'), fullPage: true });
+  await a.emulateMediaType('screen');
+  await a.setViewport({ width: 390, height: 844 });
+  await a.evaluate(() => { location.hash = '#/'; });
+  await sleep(400);
+  await a.evaluate(() => [...document.querySelectorAll('button')].find(x => /^Tags/.test(x.textContent)).click());
+  const pills = await a.evaluate(() => [...document.querySelectorAll('.filters .chip')].map(x => x.textContent));
+  check(pills.join() === 'Dinner', 'only tags in use are offered: ' + pills.join());
+
   // Backup from A
   await a.goto(URL_APP + '#/settings', { waitUntil: 'networkidle0' });
   const backup = await a.evaluate(async () => {
@@ -270,13 +323,13 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   await (await d.$('#restoreFile')).uploadFile(file);
   await d.waitForSelector('dialog.suite-dialog[open]');
   check(/2 recipes were restored/.test(await d.$eval('.sd-message', e => e.textContent)), 'restore reports the recipes');
-  check((await titles(d)) === 'Cocoa B,Toast' && (await photoState(d)) === 'full', 'restore brings back recipes and photos');
+  check((await titles(d)) === 'Cocoa B,Toast' && (await photoState(d)) === 'full,full', 'restore brings back recipes and photos');
 
   // Removing a photo removes it from the server
   await change(a, { photo_ids: [] });
   await idle(a);
   const count = await a.evaluate(async () => (await (await fetch('../api/recipes.php?action=photos&token=' + SuiteProfile.getUser().token)).json()).ids.length);
-  check(count === 0, 'a removed photo is deleted on the server');
+  check(count === 1, 'a removed photo is deleted on the server (the section picture stays)');
 
   // A different profile on device B is asked before holly's records leave it
   await b.goto(URL_APP + '#/settings', { waitUntil: 'networkidle0' });

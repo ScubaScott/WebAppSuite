@@ -1,4 +1,4 @@
-// Recipes sending v1.1: a recipe as a text message or email, as a read-only link that can be turned off, or to another user.
+// Recipes sending v1.2: a recipe as a text message or email, as a read-only link that can be turned off, or to another user.
 const RecipeShare = (function () {
   'use strict';
   const { el, button } = RecipeApp;
@@ -31,8 +31,8 @@ const RecipeShare = (function () {
     return body;
   }
 
-  /** The "Send" card of a recipe. factor(): the scale on screen. */
-  function card(recipe, factor) {
+  /** The "Send" card of a recipe. factor() and units(): the scale and units on screen. */
+  function card(recipe, factor, units) {
     const box = el('section', { class: 'card' });
     const panel = el('div', {});
     const note = el('p', { class: 'muted', role: 'status' });
@@ -41,7 +41,7 @@ const RecipeShare = (function () {
     function showText() {
       panel.textContent = '';
       status('');
-      panel.append(sendButtons(recipe.title, RecipeCore.asText(recipe, factor(), RecipeScaler), status));
+      panel.append(sendButtons(recipe.title, RecipeCore.asText(recipe, factor(), RecipeScaler, units()), status));
     }
 
     function showLink(token) {

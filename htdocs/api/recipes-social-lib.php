@@ -3,7 +3,7 @@
 // Sending someone a copy of a recipe, and shared cookbooks. Used by recipes.php after sign-in; requires recipes-lib.php.
 // Every read of another profile's recipe or photo is checked here against an accepted cookbook membership.
 
-$RECIPES_SOCIAL_VERSION = '1.0';
+$RECIPES_SOCIAL_VERSION = '1.1';
 
 const RECIPES_MAX_PENDING_SENDS = 100;               // unanswered recipes one profile may have waiting with others
 const RECIPES_SHARED_FIELDS = ['id', 'updated_at', 'title', 'description', 'servings', 'prep_min', 'cook_min', 'total_min',
@@ -237,8 +237,28 @@ function recipesRemoveItem(PDO $pdo, $user, $cookbookId, $contributorId, $recipe
 }
 
 /** One recipe as other members see it: no rating, tags or account details beyond the username. */
-function recipesShown(array $recipe, $ownerId, $by) {
-    return ['owner' => (int) $ownerId, 'by' => $by, 'recipe' => array_intersect_key($recipe, array_flip(RECIPES_SHARED_FIELDS))];
+function recipesShown(PDO $pdo, array $recipe, $ownerId, $by) {
+    return ['owner' => (int) $ownerId, 'by' => $by, 'recipe' => array_intersect_key($recipe, array_flip(RECIPES_SHARED_FIELDS)),
+        'meal' => recipesMealOf($pdo, (int) $ownerId, $recipe)];
+}
+
+/** The heading a recipe falls under in a cookbook: its Meal tag, else its Course tag (as RecipeCore.mealOf does). */
+function recipesMealOf(PDO $pdo, $ownerId, array $recipe) {
+    $order = ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Appetizer', 'Main', 'Side', 'Dessert', 'Drink'];
+    $found = [];
+    foreach ($recipe['tag_ids'] ?? [] as $id) {
+        $tag = recipesRecord($pdo, $ownerId, 'tags', $id);
+        if (!$tag) continue;
+        $at = array_search($tag['name'], $order, true);
+        $found[$tag['group_id']][$tag['name']] = $at === false ? count($order) : $at;
+    }
+    foreach (['group-meal', 'group-course'] as $group) {
+        if (!empty($found[$group])) {
+            asort($found[$group]);
+            return (string) array_key_first($found[$group]);
+        }
+    }
+    return '';
 }
 
 /** The recipes members with the contributor role have added to a cookbook. */
@@ -251,7 +271,7 @@ function recipesAdded(PDO $pdo, $ownerId, $cookbookId) {
     $out = [];
     foreach ($stmt->fetchAll() as $row) {
         $recipe = recipesRecord($pdo, (int) $row['contributor_id'], 'recipes', $row['recipe_id']);
-        if ($recipe) $out[] = recipesShown($recipe, $row['contributor_id'], $row['username']);
+        if ($recipe) $out[] = recipesShown($pdo, $recipe, $row['contributor_id'], $row['username']);
     }
     return $out;
 }
@@ -280,10 +300,11 @@ function recipesSocial(PDO $pdo, $user) {
         if (!$book) continue;
         $entry = ['ownerId' => $ownerId, 'owner' => $row['username'], 'cookbookId' => $row['cookbook_id'], 'name' => $book['name'], 'role' => $row['role']];
         if ($row['status'] !== 'accepted') { $out['invites'][] = $entry; continue; }
+        $entry['sections'] = $book['sections'] ?? null;
         $entry['recipes'] = [];
         foreach ($book['recipe_ids'] as $id) {
             $recipe = recipesRecord($pdo, $ownerId, 'recipes', $id);
-            if ($recipe) $entry['recipes'][] = recipesShown($recipe, $ownerId, $row['username']);
+            if ($recipe) $entry['recipes'][] = recipesShown($pdo, $recipe, $ownerId, $row['username']);
         }
         $entry['recipes'] = array_merge($entry['recipes'], recipesAdded($pdo, $ownerId, $row['cookbook_id']));
         $out['joined'][] = $entry;
@@ -315,6 +336,12 @@ function recipesVisible(PDO $pdo, $user) {
 function recipesSharedPhoto(PDO $pdo, $user, $ownerId, $photoId, $size) {
     foreach (recipesVisible($pdo, $user) as $item) {
         if ($item['owner'] === (int) $ownerId && in_array($photoId, $item['recipe']['photo_ids'] ?? [], true)) {
+            return recipesPhotoGet($pdo, (int) $ownerId, $photoId, $size);
+        }
+    }
+    // Section pictures of a cookbook this profile has joined
+    foreach (recipesSocial($pdo, $user)['joined'] as $book) {
+        if ($book['ownerId'] === (int) $ownerId && in_array($photoId, recipesSectionPhotos($book), true)) {
             return recipesPhotoGet($pdo, (int) $ownerId, $photoId, $size);
         }
     }

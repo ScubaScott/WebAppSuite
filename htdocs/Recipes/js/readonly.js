@@ -1,5 +1,5 @@
-// Recipes read-only view v1.0: shows someone else's recipe with a scale box and printing. Used by the shared link page
-// and by shared cookbooks. options: { image (an <img> or null), photoUrl() for printing, extra (elements after it) }.
+// Recipes read-only view v1.1: shows someone else's recipe with a scale box and printing. Used by the shared link page
+// and by shared cookbooks. options: { image (an <img> or null), photoUrl() for printing, extra (elements after it), units ('us', 'metric' or '') }.
 const RecipeReadonly = (function () {
   'use strict';
 
@@ -20,7 +20,7 @@ const RecipeReadonly = (function () {
       list.textContent = '';
       recipe.ingredients.forEach(line => {
         if (line.type === 'heading') { list.appendChild(el('li', line.item, 'ingredients__heading')); return; }
-        const s = RecipeScaler.scale(line, factor);
+        const s = RecipeScaler.scale(line, factor, options.units);
         const li = list.appendChild(el('li'));
         const amount = (s.quantity + ' ' + s.unit).trim();
         if (amount) li.appendChild(el('strong', amount + ' '));
@@ -73,7 +73,7 @@ const RecipeReadonly = (function () {
     }
     const print = el('button', 'Print', 'btn btn--wide');
     print.type = 'button';
-    print.addEventListener('click', async () => RecipePrint.recipe(recipe, factor, options.photoUrl ? await options.photoUrl() : ''));
+    print.addEventListener('click', async () => RecipePrint.recipe(recipe, factor, options.photoUrl ? await options.photoUrl() : '', options.units));
     view.appendChild(print);
     if (options.extra) view.append(...options.extra);
     draw();
