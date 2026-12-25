@@ -1,4 +1,4 @@
-// Recipes editor v1.1: adds or changes a recipe. The work in progress is kept as a draft on the device, so it
+// Recipes editor v1.2: adds or changes a recipe. The work in progress is kept as a draft on the device, so it
 // survives the page being reloaded (a phone may do that while the camera is open).
 (function () {
   'use strict';
@@ -40,6 +40,7 @@
     const key = id || 'new';
     const draft = readDraft();
     const restored = !!(draft && draft.key === key);
+    const review = restored ? draft.review : null;           // set when the draft came from an import
     const model = restored ? draft.model : toModel(existing || RecipeCore.emptyRecipe());
     let dirty = restored;
     // A draft saved by version 1.0 holds the name and note apart
@@ -51,7 +52,7 @@
 
     function changed() {
       dirty = true;
-      try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ key, model })); } catch (e) { /* storage full: no draft */ }
+      try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ key, model, review })); } catch (e) { /* storage full: no draft */ }
     }
 
     function field(label, value, oninput, props, tag) {
@@ -72,6 +73,16 @@
     /* ---------------------------------------------------------- ingredients */
 
     // One line per ingredient. A blank line always waits at the end; blank lines are dropped on save.
+    // What an import read, so it can be checked against the recipe below
+    function reviewCard() {
+      const unsure = model.ingredients.some(l => l.unsure);
+      return el('section', { class: 'card card--review' }, el('h3', { text: 'Check the import' }),
+        el('p', { class: 'muted', text: 'Nothing is saved until you tap Save.' + (unsure ? ' Highlighted lines may be wrong.' : '') }),
+        review.note ? el('p', { class: 'note', text: review.note }) : '',
+        review.duplicates.length ? el('p', { class: 'note warn', text: 'You may already have this recipe: ' + review.duplicates.join(', ') }) : '',
+        review.text ? el('details', {}, el('summary', { text: 'Original text' }), el('p', { class: 'pre', text: review.text })) : '');
+    }
+
     const ingredientBox = el('div', {});
     let reordering = false;
     const reorderBtn = button('Reorder', () => { reordering = !reordering; drawIngredients(); });
@@ -90,13 +101,15 @@
     function ingredientRow(line) {
       const update = (name, e) => {
         line[name] = e.target.value;
+        delete line.unsure;
+        row.classList.remove('ing-row--unsure');
         e.target.removeAttribute('aria-invalid');
         changed();
         if (needsBlank()) addBlank();
       };
       const input = (name, label, cls, extra) => el('input', Object.assign(
         { class: cls, value: line[name], placeholder: label, 'aria-label': label, oninput: e => update(name, e) }, extra));
-      const row = el('div', { class: 'ing-row' });
+      const row = el('div', { class: 'ing-row' + (line.unsure ? ' ing-row--unsure' : '') });
 
       if (line.type === 'heading') {
         row.append(input('name', 'Section name (For the sauce)', 'ing-name ing-name--heading'));
@@ -307,7 +320,8 @@
 
     view.append(
       el('h2', { text: existing ? 'Edit recipe' : 'New recipe' }),
-      restored ? el('p', { class: 'note' }, 'Your unsaved changes were restored. ',
+      review ? reviewCard() : '',
+      restored && !review ? el('p', { class: 'note' }, 'Your unsaved changes were restored. ',
         button('Discard them', () => { clearDraft(); dirty = false; view.textContent = ''; render(view, id); }, 'small')) : '',
       el('section', { class: 'card' },
         field('Title', model.title, v => { model.title = v; }, { maxlength: RecipeCore.TITLE_MAX }),
@@ -352,6 +366,7 @@
     };
   }
 
+  RecipeApp.editorModel = toModel;
   RecipeApp.screens.new = { render: view => render(view, '') };
   RecipeApp.screens.edit = { render };
 })();

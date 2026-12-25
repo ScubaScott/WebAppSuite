@@ -335,3 +335,9 @@ CREATE TABLE IF NOT EXISTS `recipes_photos` (
     PRIMARY KEY (`user_id`, `id`),
     CONSTRAINT `fk_recipes_photos_user` FOREIGN KEY (`user_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Website imports in the last hour, for the rate limit (api/recipes-import.php creates it too).
+CREATE TABLE IF NOT EXISTS `recipes_fetch_log` (
+    `user_id` INT UNSIGNED NOT NULL,
+    `fetched_at` INT UNSIGNED NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

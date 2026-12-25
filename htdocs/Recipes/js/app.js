@@ -1,7 +1,7 @@
-// Recipes app v1.2: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
+// Recipes app v1.3: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
 // Screens are registered in RecipeApp.screens by view.js, editor.js and settings.js. A screen is
 // render(container, id) and may return { canLeave() } to hold back navigation.
-const APP_VERSION = '1.2';
+const APP_VERSION = '1.3';
 const DRAFT_KEY = 'recipesDraft';        // unsaved editor work: { key: recipe id or 'new', model }
 const OWNER_KEY = 'recipes_owner';       // the profile whose records are on this device
 
@@ -241,7 +241,9 @@ const RecipeApp = (function () {
 
     view.append(
       RecipeStore.isPersistent() ? '' : el('p', { class: 'note', text: 'This browser is not saving data. Recipes will be lost when the page closes.' }),
-      button('+ New recipe', () => go('#/new'), 'btn--primary btn--wide'),
+      el('div', { class: 'add-row' },
+        button('+ New recipe', () => go('#/new'), 'btn--primary'),
+        button('Import', () => go('#/import'))),
       el('input', { type: 'search', class: 'search', placeholder: 'Search recipes or ingredients', 'aria-label': 'Search recipes',
         value: listState.search, oninput: e => { listState.search = e.target.value; drawResults(); } }),
       el('div', { class: 'toolbar' }, favBtn, filterBtn, sort),

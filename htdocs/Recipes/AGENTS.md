@@ -12,6 +12,7 @@ A recipe keeper in `htdocs/Recipes/`. Follow this together with the root `AGENTS
 - `js/view.js`, `js/editor.js`, `js/settings.js`: one recipe with scaling; add and edit (draft in localStorage `recipesDraft`); Settings, tag groups, recently deleted.
 - `js/store.js` (IndexedDB `recipes`), `js/photo-store.js` (shrinks photos; full and thumbnail blobs).
 - `js/sync.js` + `../api/recipes.php` (rules in `../api/recipes-lib.php`, tables `recipes_*`): per-profile record sync (later `updated_at` wins), then photos (thumbnails first, full size when opened; 100 MB per profile). `recipes_owner` in localStorage names the profile whose records are on the device; another profile is asked before they are removed.
+- `js/import.js` (screen `#/import`), `js/import-text.js`, `js/import-schema.js`, `js/readers/tesseract-text-reader.js`: import from a link (`../api/recipes-import.php`, signed in, rate limited), pasted text or photos. Every import becomes an editor draft with a review card; nothing saves by itself. The OCR engine is Bingo's (`../Bingo/scan/engine/`). `manifest.webmanifest` adds the share menu target.
 - `js/backup.js`: one JSON file with records and photos; restore only adds or replaces older copies.
 - Pure modules, tested in Node: `js/units.js`, `js/ingredient-parser.js`, `js/scaler.js`, `js/recipe-core.js`.
 - `hostcheck.html` + `js/hostcheck.js` + `../api/recipes-hostcheck.php`: admin-only check of recipe site access and database size. `../api/recipes-fetch.php` is the guarded page fetch (public addresses only) that website import will reuse.
@@ -20,4 +21,4 @@ A recipe keeper in `htdocs/Recipes/`. Follow this together with the root `AGENTS
 - Scaling never changes the saved recipe, and never converts volume to weight.
 - Insert all user and imported text with `textContent`. Source links are http or https only.
 - Records are soft-deleted; "Delete forever" leaves an empty tombstone (`purged`).
-- Tests: `node tools/recipes-tests/core.test.js`, `php tools/recipes-tests/fetch.test.php`, `node tools/recipes-tests/sync.test.js` (two devices against the real PHP on a SQLite stand-in), `node tools/recipes-tests/browser.test.js` (see its header).
+- Tests: `node tools/recipes-tests/core.test.js`, `node tools/recipes-tests/import.test.js`, `php tools/recipes-tests/fetch.test.php`, `node tools/recipes-tests/sync.test.js` (two devices against the real PHP on a SQLite stand-in), `node tools/recipes-tests/browser.test.js` (see its header).

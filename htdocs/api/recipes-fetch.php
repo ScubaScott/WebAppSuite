@@ -3,7 +3,7 @@
 // Fetches a public web page for the Recipes app. Only http and https on their normal ports, only public IPv4
 // addresses (the checked address is pinned for the connection), every redirect checked again, size and time capped.
 
-$RECIPES_FETCH_VERSION = '1.0';
+$RECIPES_FETCH_VERSION = '1.1';
 
 const RECIPES_FETCH_MAX_BYTES = 3145728;      // 3 MB per page
 const RECIPES_FETCH_MAX_REDIRECTS = 5;
@@ -77,6 +77,7 @@ function recipesResolveLocation($base, $location) {
 
 /** One request without following redirects, connected to the checked address. */
 function recipesCurlTransport(array $target) {
+    $limit = $target['maxBytes'] ?? RECIPES_FETCH_MAX_BYTES;
     $body = '';
     $location = '';
     $tooBig = false;
@@ -92,15 +93,15 @@ function recipesCurlTransport(array $target) {
         CURLOPT_SSL_VERIFYHOST => 2,
         CURLOPT_ENCODING => '',
         CURLOPT_USERAGENT => RECIPES_FETCH_AGENT,
-        CURLOPT_HTTPHEADER => ['Accept: text/html,application/xhtml+xml'],
+        CURLOPT_HTTPHEADER => ['Accept: text/html,application/xhtml+xml,image/*'],
         CURLOPT_HEADERFUNCTION => function ($ch, $line) use (&$location) {
             if (stripos($line, 'Location:') === 0) {
                 $location = trim(substr($line, 9));
             }
             return strlen($line);
         },
-        CURLOPT_WRITEFUNCTION => function ($ch, $chunk) use (&$body, &$tooBig) {
-            if (strlen($body) + strlen($chunk) > RECIPES_FETCH_MAX_BYTES) {
+        CURLOPT_WRITEFUNCTION => function ($ch, $chunk) use (&$body, &$tooBig, $limit) {
+            if (strlen($body) + strlen($chunk) > $limit) {
                 $tooBig = true;
                 return 0;
             }
@@ -133,7 +134,7 @@ function recipesFetch($url, array $opts = []) {
         if (isset($target['error'])) {
             return $done(false, 0, '', $target['error']);
         }
-        $res = $transport($target);
+        $res = $transport($target + ['maxBytes' => $opts['maxBytes'] ?? RECIPES_FETCH_MAX_BYTES]);
         if ($res['error'] !== '') {
             return $done(false, $res['status'], '', $res['error']);
         }

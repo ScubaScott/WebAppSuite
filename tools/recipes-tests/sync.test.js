@@ -21,7 +21,7 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   for (const dir of ['Recipes', 'media', 'api']) fs.cpSync(path.join(repo, 'htdocs', dir), path.join(site, dir), { recursive: true });
   fs.copyFileSync(path.join(__dirname, 'sqlite-config.php'), path.join(site, 'api', 'config.php'));
   const phpExe = execSync(process.platform === 'win32' ? 'where php' : 'which php').toString().split(/\r?\n/)[0].trim();
-  const php = spawn(phpExe, ['-d', 'extension_dir=' + path.join(path.dirname(phpExe), 'ext'), '-d', 'extension=pdo_sqlite',
+  const php = spawn(phpExe, ['-d', 'extension_dir=' + path.join(path.dirname(phpExe), 'ext'), '-d', 'extension=pdo_sqlite', '-d', 'extension=curl',
     '-S', '127.0.0.1:' + PORT, '-t', site], { stdio: ['ignore', 'ignore', 'ignore'] });
   await sleep(800);
   const browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
@@ -118,6 +118,12 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   const token = await c.evaluate(() => SuiteProfile.getUser().token);
   check(await api(c, `../api/recipes.php?action=photo&size=full&id=${photoId}&token=${token}`) === 404, 'another profile cannot read the photo');
 
+  // Website import is for signed-in profiles and only reaches public addresses
+  check(await api(c, '../api/recipes-import.php?action=page&u=https://example.com/') === 401, 'import needs a session');
+  const inside = await c.evaluate(async () => (await (await fetch('../api/recipes-import.php?action=page&u=' +
+    encodeURIComponent('http://127.0.0.1:8078/api/recipes.php') + '&token=' + SuiteProfile.getUser().token)).json()).error);
+  check(/not allowed|normal web ports|not a web address/.test(inside), 'import refuses the server itself: ' + inside);
+
   // Backup from A
   await a.goto(URL_APP + '#/settings', { waitUntil: 'networkidle0' });
   const backup = await a.evaluate(async () => {
@@ -159,7 +165,7 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   await browser.close();
   php.kill();
   await sleep(300);
-  fs.rmSync(site, { recursive: true, force: true });
+  console.log('The throwaway test site is left in ' + site);
   console.log(failed ? failed + ' FAILED' : 'all passed');
   process.exitCode = failed ? 1 : 0;
 })().catch(e => { console.log(e); process.exit(1); });

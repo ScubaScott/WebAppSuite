@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#ffffff">
   <title>Recipes</title>
+  <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
   <link rel="icon" type="image/png" href="../media/scuba.png">
   <link rel="stylesheet" href="../media/suite-header.css">
   <link rel="stylesheet" href="../media/suite-dialog.css">
@@ -39,7 +40,7 @@
 
   <main class="page" id="view"></main>
 
-  <footer class="app-footer"><small id="version">v1.2</small></footer>
+  <footer class="app-footer"><small id="version">v1.3</small></footer>
 
   <script src="../media/suite-profile.js"></script>
   <script src="../media/suite-dialog.js"></script>
@@ -47,6 +48,10 @@
   <script src="js/ingredient-parser.js"></script>
   <script src="js/scaler.js"></script>
   <script src="js/recipe-core.js"></script>
+  <script src="js/import-text.js"></script>
+  <script src="js/import-schema.js"></script>
+  <script src="../Bingo/scan/engine-loader.js"></script>
+  <script src="js/readers/tesseract-text-reader.js"></script>
   <script src="js/store.js"></script>
   <script src="js/photo-store.js"></script>
   <script src="js/sync.js"></script>
@@ -55,5 +60,6 @@
   <script src="js/view.js"></script>
   <script src="js/editor.js"></script>
   <script src="js/settings.js"></script>
+  <script src="js/import.js"></script>
 </body>
 </html>

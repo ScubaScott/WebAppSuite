@@ -1,11 +1,11 @@
-// Recipes ingredient parser v1.1: pure functions, no DOM and no storage.
+// Recipes ingredient parser v1.2: pure functions, no DOM and no storage.
 // Turns typed or pasted lines ("1 1/2 cups flour, sifted", "1 (14 oz) can tomatoes", "For the sauce:") into
 // ingredient parts: { type, amount, amount_max, unit, item, note, scalable, original }. Also reads amounts and
 // splits pasted directions into steps.
 (function (root) {
   'use strict';
 
-  var PARSER_VERSION = '1.1';
+  var PARSER_VERSION = '1.2';
   var node = typeof module !== 'undefined' && module.exports;
   var U = node ? require('./units.js') : root.RecipeUnits;
 
@@ -18,7 +18,9 @@
   function plain(text) {
     return String(text === undefined || text === null ? '' : text)
       .replace(/[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]/g, function (g) { return ' ' + GLYPHS[g] + ' '; })
-      .replace(/⁄/g, '/').replace(/\s+/g, ' ').trim();
+      .replace(/⁄/g, '/').replace(/\s+/g, ' ')
+      .replace(/(\d)\s*(?:-|and|&|\+)\s*(\d+\s*\/\s*\d+)/g, '$1 $2')          // "1-3/4" and "2 and 1/4" are one number
+      .trim();
   }
 
   /** "1 1/2", "3/4", "2.5" or "½" as a number; null when it is not one. */
@@ -52,10 +54,16 @@
     if (t) out.note = out.note ? out.note + ', ' + t : t;
   }
 
+  /** Removes what recipe sites add around a line: prices and doubled or comma-led brackets. */
+  function tidy(text) {
+    return text.replace(/\(\s*\$\d+(\.\d+)?\*?\s*\)/g, '').replace(/,?\s*\$\d+\.\d\d\*?/g, '')
+      .replace(/\(\s*\(([^()]*)\)\s*\)/g, '($1)').replace(/\(\s*,\s*/g, '(').replace(/\s+\)/g, ')').replace(/\s+/g, ' ').trim();
+  }
+
   /** One ingredient line; null for a blank line. A line ending in ":" or starting "For the" is a section heading. */
   function parseLine(line) {
     var original = String(line === undefined || line === null ? '' : line).trim();
-    var t = plain(original.replace(/^[\s\-–•*·▢□☐]+/, ''));
+    var t = tidy(plain(original.replace(/^[\s\-–•*·▢□☐]+/, '')));
     if (!t) return null;
     var out = result('item', original);
     if (/:$/.test(t) || /^for the\s+[^\d,]+$/i.test(t)) {
@@ -81,6 +89,21 @@
       if (unit) {
         out.unit = unit;
         t = t.slice(word[0].length).trim().replace(/^of\s+/i, '');
+      }
+      // "15 oz. can beans" is one can of that size
+      var packed = /^(can|jar|package|pkg|packet)s?\b\s*/i.exec(t);
+      if (packed && (unit === 'oz' || unit === 'g' || unit === 'ml')) {
+        addNote(out, out.amount + ' ' + unit);
+        out.amount = 1;
+        out.amount_max = null;
+        out.unit = U.normalize(packed[1]);
+        t = t.slice(packed[0].length);
+      }
+      // A second measure in brackets after the unit ("3/4 cup (170g) butter") is a note
+      var extra = /^\(((?:[^()]|\([^()]*\))*)\)\s*/.exec(t);
+      if (extra && t.length > extra[0].length) {
+        addNote(out, extra[1]);
+        t = t.slice(extra[0].length);
       }
     }
     var taste = /,?\s*\b(to taste|as needed|for serving|for garnish)\b/i.exec(t);
