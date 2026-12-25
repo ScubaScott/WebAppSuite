@@ -1,10 +1,10 @@
-// Recipes core v1.1: pure functions, no DOM, no storage and no network.
+// Recipes core v1.2: pure functions, no DOM, no storage and no network.
 // Recipe and tag records, cleaning what the editor hands over, search, tag filtering, sorting and spotting amounts
 // written inside directions. Every record carries id, created_at, updated_at and deleted.
 (function (root) {
   'use strict';
 
-  var CORE_VERSION = '1.1';
+  var CORE_VERSION = '1.2';
   var TITLE_MAX = 200;
   var TEXT_MAX = 5000;
   var LINES_MAX = 200;
@@ -149,6 +149,8 @@
     if (!r || typeof r !== 'object' || !ID.test(r.id) || !STAMP.test(r.updated_at)) return null;
     var base = { id: r.id, created_at: STAMP.test(r.created_at) ? r.created_at : r.updated_at, updated_at: r.updated_at, deleted: !!r.deleted };
     if (store === 'settings') return r.id === 'settings' ? Object.assign(base, { sort: text(r.sort, 20) || 'title' }) : null;
+    if (store === 'cookbooks') return Object.assign(base, { name: text(r.name, 80), description: text(r.description),
+      recipe_ids: (Array.isArray(r.recipe_ids) ? r.recipe_ids : []).filter(function (id) { return ID.test(id); }).slice(0, 1000) });
     if (store === 'tag_groups') return Object.assign(base, { name: text(r.name, 40), multiple: r.multiple !== false, sort: Number(r.sort) || 0 });
     if (store === 'tags') return ID.test(r.group_id) ? Object.assign(base, { name: text(r.name, 40), group_id: r.group_id }) : null;
     if (r.purged || r.deleted) return null;                  // a backup only brings recipes back
@@ -180,9 +182,27 @@
     return out;
   }
 
+  /** A recipe written out for a text message or email, at a scale. scaler: RecipeScaler. */
+  function asText(recipe, factor, scaler) {
+    var out = [recipe.title];
+    if (recipe.servings.amount) out.push('Makes ' + Number((recipe.servings.amount * factor).toFixed(2)) + ' ' + recipe.servings.label);
+    if (recipe.description) out.push('', recipe.description);
+    if (recipe.ingredients.length) out.push('', 'Ingredients');
+    recipe.ingredients.forEach(function (line) {
+      if (line.type === 'heading') { out.push(line.item + ':'); return; }
+      var s = scaler.scale(line, factor);
+      out.push('- ' + [s.quantity, s.unit, line.item].filter(Boolean).join(' ') + (line.note ? ', ' + line.note : ''));
+    });
+    if (recipe.steps.length) out.push('', 'Directions');
+    recipe.steps.forEach(function (step, i) { out.push((i + 1) + '. ' + step); });
+    if (recipe.notes) out.push('', 'Notes', recipe.notes);
+    if (recipe.source.url || recipe.source.name) out.push('', 'From ' + (recipe.source.url || recipe.source.name));
+    return out.join('\n');
+  }
+
   var api = {
     TITLE_MAX: TITLE_MAX, PHOTOS_MAX: PHOTOS_MAX, EPOCH: EPOCH, starterTags: starterTags, safeUrl: safeUrl, emptyRecipe: emptyRecipe,
-    buildRecipe: buildRecipe, totalMinutes: totalMinutes, minutesText: minutesText, find: find, mentionsAmount: mentionsAmount, restorePlan: restorePlan,
+    buildRecipe: buildRecipe, totalMinutes: totalMinutes, minutesText: minutesText, find: find, mentionsAmount: mentionsAmount, restorePlan: restorePlan, asText: asText,
     version: CORE_VERSION
   };
   root.RecipeCore = api;

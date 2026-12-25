@@ -1,11 +1,12 @@
-// Recipes sync v1.0: keeps the signed-in profile's recipes, tags and settings the same on every device through
+// Recipes sync v1.1: keeps the signed-in profile's recipes, tags and settings the same on every device through
 // api/recipes.php, then their photos. The device copy stays the one the screens read, so the app works offline;
 // changes made meanwhile wait in a "dirty" list. Records sync one by one and the later updated_at wins.
 const RecipeSync = (function () {
   'use strict';
 
   const STATE_KEY = 'recipes_sync_state';
-  const STORES = ['settings', 'tag_groups', 'tags', 'recipes'];
+  const STORES = ['settings', 'tag_groups', 'tags', 'recipes', 'cookbooks'];
+  const SCHEMA = 2;                  // raised when a record type is added, so earlier pulls are read again
   const PUSH_DELAY_MS = 2000;
   const POLL_MS = 60000;
   const BATCH_RECORDS = 100;
@@ -218,7 +219,7 @@ const RecipeSync = (function () {
   async function attach(username) {
     if (running) await running;
     if (saved.username !== username) {
-      saved = { username, cursor: 0, dirty: {}, lastSyncedAt: null };
+      saved = { username, cursor: 0, dirty: {}, lastSyncedAt: null, schema: SCHEMA };
       for (const store of STORES) saved.dirty[store] = (await RecipeStore.getAll(store)).map(r => r.id);
       persist();
     }
@@ -237,6 +238,7 @@ const RecipeSync = (function () {
   function start(options) {
     hooks = options;
     try { saved = Object.assign(saved, JSON.parse(localStorage.getItem(STATE_KEY))); } catch (e) { /* first run */ }
+    if (saved.schema !== SCHEMA) { saved.cursor = 0; saved.schema = SCHEMA; persist(); }
     RecipeStore.onChange((store, id) => {
       if (!saved.username || !STORES.includes(store)) return;
       const list = saved.dirty[store] || (saved.dirty[store] = []);

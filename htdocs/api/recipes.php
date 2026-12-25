@@ -1,9 +1,10 @@
 <?php
 // WebAppSuite Recipes Sync API
 // Any signed-in profile; each only ever sees its own rows. The rules are in recipes-lib.php.
-// Actions: pull (GET since), push (POST JSON), photos (GET), photo (GET id, size), photo_put (POST multipart).
+// Actions: pull (GET since), push (POST JSON), photos (GET), photo (GET id, size), photo_put (POST multipart),
+// link_get (GET recipe_id), link_create and link_revoke (POST JSON recipe_id).
 
-$API_VERSION = '1.0';
+$API_VERSION = '1.1';
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
@@ -27,7 +28,7 @@ if (!$pdo) {
 
 $action = isset($_GET['action']) ? (string) $_GET['action'] : '';
 $body = [];
-if ($action === 'push') {
+if ($action === 'push' || $action === 'link_create' || $action === 'link_revoke') {
     $raw = file_get_contents('php://input', false, null, 0, 2097153);
     if (strlen($raw) > 2097152) {
         recipesSend(413, ['success' => false, 'error' => 'Request is too large.']);
@@ -47,6 +48,15 @@ try {
     };
 
     switch ($action) {
+        case 'link_get':
+            $result = recipesLinkGet($pdo, $userId, $_GET['recipe_id'] ?? '');
+            break;
+        case 'link_create':
+            $result = recipesLinkCreate($pdo, $user, $body['recipe_id'] ?? '');
+            break;
+        case 'link_revoke':
+            $result = recipesLinkRevoke($pdo, $userId, $body['recipe_id'] ?? '');
+            break;
         case 'pull':
             $result = recipesPull($pdo, $userId, $_GET['since'] ?? 0);
             break;

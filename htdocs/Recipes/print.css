@@ -1,0 +1,16 @@
+/* Recipes print v1.0: on paper only the print sheet shows, black on white. */
+#printSheet { display: none; }
+
+@media print {
+  body { display: block; background: #fff; color: #000; min-height: 0; }
+  body > * { display: none !important; }
+  body > #printSheet { display: block !important; font-size: 11pt; line-height: 1.4; }
+  #printSheet article + article { break-before: page; }
+  #printSheet h1 { font-size: 20pt; margin: 0 0 6pt; }
+  #printSheet h2 { font-size: 13pt; margin: 12pt 0 4pt; color: #000; break-after: avoid; }
+  #printSheet li { break-inside: avoid; margin-bottom: 2pt; }
+  #printSheet li.heading { list-style: none; font-weight: 700; margin-top: 6pt; }
+  #printSheet img { display: block; max-width: 100%; max-height: 3.2in; margin: 6pt 0; }
+  #printSheet .pre { white-space: pre-wrap; }
+  #printSheet .source { font-size: 9pt; margin-top: 12pt; overflow-wrap: anywhere; }
+}

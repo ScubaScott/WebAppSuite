@@ -3,9 +3,9 @@
 // Each profile's own recipes, tags, tag groups and settings, synced record by record (the later updated_at wins),
 // and the photos those recipes use. Used by recipes.php; every query is limited to the signed-in profile's rows.
 
-$RECIPES_LIB_VERSION = '1.0';
+$RECIPES_LIB_VERSION = '1.1';
 
-const RECIPES_STORES = ['settings', 'tag_groups', 'tags', 'recipes'];
+const RECIPES_STORES = ['settings', 'tag_groups', 'tags', 'recipes', 'cookbooks'];
 const RECIPES_MAX_RECORD_BYTES = 409600;             // one record
 const RECIPES_MAX_PUSH_RECORDS = 200;
 const RECIPES_PULL_PAGE = 200;
@@ -56,7 +56,13 @@ function recipesCheckRecord($store, $record) {
             if (!recipesUuid($id)) return 'Invalid photo id.';
         }
     }
-    if (($store === 'tags' || $store === 'tag_groups') && !is_string($record['name'] ?? null)) return 'Invalid name.';
+    if ($store === 'cookbooks') {
+        if (!recipesList($record['recipe_ids'] ?? null, 1000)) return 'Invalid recipe_ids.';
+        foreach ($record['recipe_ids'] as $id) {
+            if (!recipesUuid($id)) return 'Invalid recipe id.';
+        }
+    }
+    if (($store === 'tags' || $store === 'tag_groups' || $store === 'cookbooks') && !is_string($record['name'] ?? null)) return 'Invalid name.';
     return null;
 }
 
@@ -176,4 +182,66 @@ function recipesPhotoGet(PDO $pdo, $userId, $id, $size) {
     $data = $stmt->fetchColumn();
     if ($data === false) throw new RecipesError(404, 'Photo not found.');
     return is_resource($data) ? stream_get_contents($data) : $data;
+}
+
+/** The stored copy of one of the profile's recipes, or null when it is missing or deleted. */
+function recipesLiveRecipe(PDO $pdo, $userId, $recipeId) {
+    $stmt = $pdo->prepare('SELECT data_json FROM recipes_records WHERE user_id = ? AND store = ? AND record_id = ? AND deleted = 0');
+    $stmt->execute([$userId, 'recipes', (string) $recipeId]);
+    $json = $stmt->fetchColumn();
+    return $json === false ? null : json_decode($json, true);
+}
+
+/** The token of a recipe's working link, or '' when it has none. */
+function recipesLinkGet(PDO $pdo, $userId, $recipeId) {
+    $stmt = $pdo->prepare('SELECT token FROM recipes_links WHERE user_id = ? AND recipe_id = ? AND revoked = 0 LIMIT 1');
+    $stmt->execute([$userId, (string) $recipeId]);
+    return ['token' => (string) $stmt->fetchColumn()];
+}
+
+/** Makes (or returns) a read-only link. Sharing needs a password, or anyone could sign in as the sharer. */
+function recipesLinkCreate(PDO $pdo, $user, $recipeId) {
+    if (empty($user['password_hash'])) {
+        throw new RecipesError(403, 'Set a password on your profile before sharing by link.', ['passwordRequired' => true]);
+    }
+    if (!recipesUuid($recipeId) || !recipesLiveRecipe($pdo, $user['id'], $recipeId)) {
+        throw new RecipesError(404, 'This recipe has not reached the server yet. Sync and try again.');
+    }
+    $have = recipesLinkGet($pdo, $user['id'], $recipeId);
+    if ($have['token'] !== '') return $have;
+    $token = bin2hex(random_bytes(16));
+    $pdo->prepare('INSERT INTO recipes_links (token, user_id, recipe_id, created_at, revoked) VALUES (?, ?, ?, UTC_TIMESTAMP(), 0)')
+        ->execute([$token, $user['id'], $recipeId]);
+    return ['token' => $token];
+}
+
+function recipesLinkRevoke(PDO $pdo, $userId, $recipeId) {
+    $pdo->prepare('UPDATE recipes_links SET revoked = 1 WHERE user_id = ? AND recipe_id = ?')->execute([$userId, (string) $recipeId]);
+    return ['token' => ''];
+}
+
+/**
+ * What a link shows: the recipe's cooking fields only (no rating, tags or account details).
+ *
+ * @return array ['userId', 'recipe', 'photoId' (null without one)]
+ */
+function recipesShared(PDO $pdo, $token) {
+    $gone = new RecipesError(404, 'This link is not working any more.');
+    if (!is_string($token) || !preg_match('/^[0-9a-f]{32}$/', $token)) throw $gone;
+    $stmt = $pdo->prepare('SELECT user_id, recipe_id FROM recipes_links WHERE token = ? AND revoked = 0');
+    $stmt->execute([$token]);
+    $link = $stmt->fetch();
+    $recipe = $link ? recipesLiveRecipe($pdo, (int) $link['user_id'], $link['recipe_id']) : null;
+    if (!$recipe) throw $gone;
+    $shown = [];
+    foreach (['title', 'description', 'servings', 'prep_min', 'cook_min', 'total_min', 'ingredients', 'steps', 'notes', 'source'] as $key) {
+        $shown[$key] = $recipe[$key] ?? null;
+    }
+    $photo = $recipe['photo_ids'][0] ?? null;
+    if ($photo !== null) {
+        $has = $pdo->prepare('SELECT 1 FROM recipes_photos WHERE user_id = ? AND id = ?');
+        $has->execute([(int) $link['user_id'], $photo]);
+        if (!$has->fetchColumn()) $photo = null;
+    }
+    return ['userId' => (int) $link['user_id'], 'recipe' => $shown, 'photoId' => $photo];
 }

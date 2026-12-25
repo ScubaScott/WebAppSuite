@@ -1,7 +1,7 @@
-// Recipes app v1.3: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
+// Recipes app v1.4: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
 // Screens are registered in RecipeApp.screens by view.js, editor.js and settings.js. A screen is
 // render(container, id) and may return { canLeave() } to hold back navigation.
-const APP_VERSION = '1.3';
+const APP_VERSION = '1.4';
 const DRAFT_KEY = 'recipesDraft';        // unsaved editor work: { key: recipe id or 'new', model }
 const OWNER_KEY = 'recipes_owner';       // the profile whose records are on this device
 
@@ -9,10 +9,11 @@ const RecipeApp = (function () {
   'use strict';
 
   const screens = {};
-  const data = { recipes: [], groups: [], tags: [], settings: { id: 'settings', sort: 'title' } };
+  const data = { recipes: [], groups: [], tags: [], cookbooks: [], settings: { id: 'settings', sort: 'title' } };
   const listState = { search: '', favorite: false, tagIds: [], filtersOpen: false };
   let current = null;                    // what the screen on show returned
   let currentHash = '';
+  let listHash = '#/';                   // where Back goes from a recipe: the list or the cookbook it was opened from
   let urls = [];                         // object URLs of the screen on show
 
   /** Builds an element. props: class, text, on<event>, or any attribute; kids: elements or strings. */
@@ -65,13 +66,14 @@ const RecipeApp = (function () {
     data.groups = groups;
     data.tags = await RecipeStore.getAll('tags');
     data.recipes = await RecipeStore.getAll('recipes');
+    data.cookbooks = await RecipeStore.getAll('cookbooks');
     data.settings = (await RecipeStore.get('settings', 'settings')) || data.settings;
   }
 
   /** Saves a record and keeps the in-memory list in step. */
   async function save(store, record) {
     await RecipeStore.put(store, record);
-    const list = { recipes: data.recipes, tags: data.tags, tag_groups: data.groups }[store];
+    const list = { recipes: data.recipes, tags: data.tags, tag_groups: data.groups, cookbooks: data.cookbooks }[store];
     if (!list) return record;
     const index = list.findIndex(r => r.id === record.id);
     if (index < 0) list.push(record); else list[index] = record;
@@ -95,6 +97,7 @@ const RecipeApp = (function () {
       return;
     }
     currentHash = hash;
+    if (hash === '#/' || hash.startsWith('#/book/')) listHash = hash;
     const [, name = '', id = ''] = hash.split('/');
     const screen = screens[name] || screens[''];
     const home = screen === screens[''];
@@ -115,6 +118,8 @@ const RecipeApp = (function () {
     const [, name, id] = hash.split('/');
     if (name === 'edit' && id) return '#/recipe/' + id;
     if (name === 'tags' || name === 'deleted') return '#/settings';
+    if (name === 'book') return '#/books';
+    if (name === 'recipe') return listHash;
     return '#/';
   }
 
@@ -243,7 +248,8 @@ const RecipeApp = (function () {
       RecipeStore.isPersistent() ? '' : el('p', { class: 'note', text: 'This browser is not saving data. Recipes will be lost when the page closes.' }),
       el('div', { class: 'add-row' },
         button('+ New recipe', () => go('#/new'), 'btn--primary'),
-        button('Import', () => go('#/import'))),
+        button('Import', () => go('#/import')),
+        button('Cookbooks', () => go('#/books'))),
       el('input', { type: 'search', class: 'search', placeholder: 'Search recipes or ingredients', 'aria-label': 'Search recipes',
         value: listState.search, oninput: e => { listState.search = e.target.value; drawResults(); } }),
       el('div', { class: 'toolbar' }, favBtn, filterBtn, sort),

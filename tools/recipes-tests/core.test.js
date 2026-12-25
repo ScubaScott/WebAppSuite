@@ -111,4 +111,13 @@ test('restore plan', () => {
   assert.strictEqual(C.restorePlan('tags', [], [{ id: 'tag-meal-x', updated_at: old, name: 'X', group_id: 'group-meal' }], now).length, 1);
 });
 
+test('as text, and cookbook restore', () => {
+  const r = C.buildRecipe({ title: 'Cocoa', servings: { amount: 2 }, ingredients: [P.parseLine('1 cup milk, warm')], steps: ['Stir.'] },
+    { id: 'x', now: '2026-01-01T00:00:00.000Z' }).record;
+  assert.strictEqual(C.asText(r, 2, S), 'Cocoa\nMakes 4 servings\n\nIngredients\n- 2 cups milk, warm\n\nDirections\n1. Stir.');
+  const id = '00000000-0000-4000-8000-000000000001';
+  const plan = C.restorePlan('cookbooks', [], [{ id, updated_at: '2026-01-01T00:00:00.000Z', name: 'Holiday', recipe_ids: [id, '<bad>'] }], 'now');
+  assert.deepStrictEqual(plan[0].recipe_ids, [id]);
+});
+
 console.log(passed + ' tests passed' + (process.exitCode ? ', some FAILED' : ''));

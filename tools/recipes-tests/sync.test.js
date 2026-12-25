@@ -124,6 +124,62 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
     encodeURIComponent('http://127.0.0.1:8078/api/recipes.php') + '&token=' + SuiteProfile.getUser().token)).json()).error);
   check(/not allowed|normal web ports|not a web address/.test(inside), 'import refuses the server itself: ' + inside);
 
+  // Cookbooks travel between devices
+  await a.evaluate(async rid => {
+    const now = RecipeStore.now();
+    await RecipeApp.save('cookbooks', { id: RecipeStore.uuid(), created_at: now, updated_at: now, deleted: false, name: 'Holiday', description: '', recipe_ids: [rid] });
+  }, id);
+  await idle(a);
+  await idle(b);
+  check(await b.evaluate(() => RecipeApp.data.cookbooks.map(k => k.name + ':' + k.recipe_ids.length).join()) === 'Holiday:1', 'a cookbook reaches the other device');
+
+  // A read-only link needs a password, shows only that recipe, and can be turned off
+  const linkCall = (page, action) => page.evaluate(async (act, rid) => {
+    const token = SuiteProfile.getUser().token;
+    const res = await fetch('../api/recipes.php?action=' + act, { method: 'POST', body: JSON.stringify({ token, recipe_id: rid }) });
+    return res.json();
+  }, action, id);
+  check((await linkCall(a, 'link_create')).passwordRequired === true, 'a link is refused without a password');
+  await a.evaluate(() => SuiteProfile.setPassword('mistletoe'));
+  const link = (await linkCall(a, 'link_create')).token;
+  check(/^[0-9a-f]{32}$/.test(link) && (await linkCall(a, 'link_create')).token === link, 'the link is made once');
+  check((await linkCall(c, 'link_create')).success === false, 'another profile cannot link the recipe');
+  const guest = await device();
+  await guest.goto(URL_APP + 'share.html?t=' + link, { waitUntil: 'networkidle0' });
+  await sleep(300);
+  const seen = await guest.evaluate(() => document.getElementById('view').textContent);
+  check(/Cocoa B/.test(seen) && /1 cup milk/.test(seen) && !/holly/.test(seen), 'the link shows the recipe and no account');
+  check(await guest.evaluate(() => { const i = document.querySelector('.cover'); return !!i && i.naturalWidth > 0; }), 'and its photo');
+  await guest.type('.scale-input', '');
+  await guest.$eval('.scale-input', e => { e.value = '2'; e.dispatchEvent(new Event('input')); });
+  check(/2 cups milk/.test(await guest.evaluate(() => document.getElementById('view').textContent)), 'it scales');
+  await linkCall(a, 'link_revoke');
+  await guest.reload({ waitUntil: 'networkidle0' });
+  await sleep(300);
+  check(/not working/.test(await guest.evaluate(() => document.getElementById('view').textContent)), 'a turned-off link shows nothing');
+  check(await api(guest, '../api/recipes-public.php?t=' + link + '&photo=1') === 404, 'including the photo');
+
+  // The recipe screen: send as text, print, and the cookbook screen
+  await a.goto(URL_APP + '#/recipe/' + id, { waitUntil: 'networkidle0' });
+  const press = (page, label) => page.evaluate(l => [...document.querySelectorAll('button')].find(x => x.textContent === l).click(), label);
+  await a.evaluate(() => { window.printed = 0; window.print = () => { window.printed++; }; });
+  await press(a, 'As text');
+  check(await a.evaluate(() => [...document.querySelectorAll('button')].some(x => x.textContent === 'Email')), 'text and email are offered');
+  await press(a, 'Print or save as PDF');
+  await sleep(500);
+  check(await a.evaluate(() => window.printed === 1 && /Ingredients/.test(document.getElementById('printSheet').textContent)), 'a recipe prints');
+  await a.emulateMediaType('print');
+  check(await a.evaluate(() => getComputedStyle(document.querySelector('.suite-header')).display === 'none' &&
+    getComputedStyle(document.getElementById('printSheet')).display === 'block'), 'paper shows only the recipe');
+  await a.emulateMediaType('screen');
+  await a.evaluate(() => { location.hash = '#/books'; });
+  await sleep(200);
+  await a.click('.recipe-card');
+  await sleep(200);
+  await press(a, 'Print cookbook');
+  await sleep(600);
+  check(await a.evaluate(() => document.querySelectorAll('#printSheet article').length === 2), 'a cookbook prints with a contents page');
+
   // Backup from A
   await a.goto(URL_APP + '#/settings', { waitUntil: 'networkidle0' });
   const backup = await a.evaluate(async () => {

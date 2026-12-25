@@ -341,3 +341,14 @@ CREATE TABLE IF NOT EXISTS `recipes_fetch_log` (
     `user_id` INT UNSIGNED NOT NULL,
     `fetched_at` INT UNSIGNED NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Read-only links to one recipe (api/recipes-public.php). Turning a link off keeps the row.
+CREATE TABLE IF NOT EXISTS `recipes_links` (
+    `token` CHAR(32) NOT NULL PRIMARY KEY,       -- 128 random bits
+    `user_id` INT UNSIGNED NOT NULL,
+    `recipe_id` VARCHAR(36) NOT NULL,
+    `created_at` DATETIME NOT NULL,
+    `revoked` TINYINT(1) NOT NULL DEFAULT 0,
+    INDEX `idx_recipes_links_recipe` (`user_id`, `recipe_id`),
+    CONSTRAINT `fk_recipes_links_user` FOREIGN KEY (`user_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

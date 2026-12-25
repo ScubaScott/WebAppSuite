@@ -1,12 +1,12 @@
-// Recipes store v1.1: IndexedDB persistence, one object store per record type, keyed by id.
+// Recipes store v1.2: IndexedDB persistence, one object store per record type, keyed by id.
 // Stores: recipes, tags, tag_groups, settings and photos. Deletes are soft (deleted: true). When IndexedDB is
 // unavailable an in-memory copy keeps the app working for the session and isPersistent() reports false.
 const RecipeStore = (function () {
   'use strict';
 
   const DB_NAME = 'recipes';
-  const DB_VERSION = 1;
-  const NAMES = ['recipes', 'tags', 'tag_groups', 'settings', 'photos'];
+  const DB_VERSION = 2;
+  const NAMES = ['recipes', 'tags', 'tag_groups', 'settings', 'photos', 'cookbooks'];
 
   let db = null;
   const listeners = [];

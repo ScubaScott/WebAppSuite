@@ -24,6 +24,7 @@ function getDbConnection() {
         'suite_groups (id INTEGER PRIMARY KEY, slug TEXT, `rank` INT)',
         'suite_user_groups (user_id INT, group_id INT)',
         'suite_app_access (app_id TEXT, min_group_id INT)',
+        'recipes_links (token TEXT PRIMARY KEY, user_id INT, recipe_id TEXT, created_at TEXT, revoked INT)',
         'recipes_sync_state (user_id INTEGER PRIMARY KEY, last_seq INT)',
         'recipes_records (user_id INT, store TEXT, record_id TEXT, data_json TEXT, client_updated_at TEXT, deleted INT, change_seq INT, PRIMARY KEY (user_id, store, record_id))',
         'recipes_photos (user_id INT, id TEXT, thumb_img BLOB, full_img BLOB, bytes INT, created_at TEXT, PRIMARY KEY (user_id, id))',

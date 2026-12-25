@@ -1,4 +1,4 @@
-// Recipes view screen v1.1: one recipe with its servings control, ingredients, steps, rating and photos.
+// Recipes view screen v1.2: one recipe with its servings control, ingredients, steps, rating and photos.
 // Scaling changes only what is shown; the saved recipe is never altered.
 (function () {
   'use strict';
@@ -114,6 +114,19 @@
       go('#/');
     }
 
+    async function print(withPhoto) {
+      let url = '';
+      if (withPhoto) {
+        const stored = await RecipeStore.get('photos', recipe.photo_ids[0]);
+        if (stored) url = URL.createObjectURL((await RecipeSync.fullPhoto(stored.id)) || stored.thumb);
+      }
+      await RecipePrint.recipe(recipe, factor, url);
+    }
+    const withPhoto = el('input', { type: 'checkbox', checked: true });
+    const printCard = el('section', { class: 'card' }, el('h3', { text: 'Print' }),
+      recipe.photo_ids.length ? el('label', { class: 'check' }, withPhoto, 'Include the photo') : '',
+      button('Print or save as PDF', () => print(recipe.photo_ids.length > 0 && withPhoto.checked), 'btn--wide'));
+
     view.append(
       recipe.photo_ids.length ? photo(recipe.photo_ids[0], 'full', 'cover', recipe.title) : '',
       head, scaleBox,
@@ -122,6 +135,7 @@
       recipe.notes ? el('section', { class: 'card' }, el('h3', { text: 'Notes' }), el('p', { class: 'pre', text: recipe.notes })) : '',
       recipe.nutrition_text ? el('section', { class: 'card' }, el('h3', { text: 'Nutrition' }), el('p', { class: 'pre', text: recipe.nutrition_text })) : '',
       recipe.photo_ids.length > 1 ? el('div', { class: 'gallery' }, recipe.photo_ids.slice(1).map(pid => photo(pid, 'full', 'gallery__img'))) : '',
+      RecipeApp.cookbookCard(recipe.id), printCard, RecipeShare.card(recipe, () => factor),
       el('div', { class: 'actions' }, button('Edit', () => go('#/edit/' + recipe.id), 'btn--primary'), button('Delete', remove, 'btn--danger')));
     drawHead();
     setFactor(1);
