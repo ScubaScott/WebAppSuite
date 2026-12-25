@@ -6,3 +6,6 @@ htdocs/Plate/cache/*.json
 htdocs/Plate/cache/*.tmp
 .github/scripts/node_modules/
 !tools/recipes-tests/
+
+# Personal export files, never published
+htdocs/Recipes/import/

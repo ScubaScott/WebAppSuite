@@ -1,4 +1,4 @@
-// Recipes cookbooks v1.0: the list of cookbooks, one cookbook, and the cookbook chips on a recipe.
+// Recipes cookbooks v1.1: the list of cookbooks, one cookbook, and the cookbook chips on a recipe.
 // A cookbook holds recipe ids in order; a recipe can be in several. Deleted recipes are simply not shown.
 (function () {
   'use strict';
@@ -51,7 +51,8 @@
               : el('div', { class: 'recipe-card__img recipe-card__img--none', 'aria-hidden': 'true', text: '📖' }),
             el('div', { class: 'recipe-card__body' }, el('h2', { text: book.name }),
               el('p', { class: 'muted', text: inside.length + (inside.length === 1 ? ' recipe' : ' recipes') })));
-        }) : el('p', { class: 'empty', text: 'No cookbooks yet.' })));
+        }) : el('p', { class: 'empty', text: 'No cookbooks yet.' })),
+      RecipeSocial.booksSection());
   }
 
   function renderBook(view, id) {
@@ -95,6 +96,8 @@
             button('↑', () => move(index, -1), 'small', { 'aria-label': 'Move up', disabled: index === 0 }),
             button('↓', () => move(index, 1), 'small', { 'aria-label': 'Move down', disabled: index === inside.length - 1 })) : '')));
       }
+
+      if (mode === 'view') body.append(...RecipeSocial.ownerCards(book).filter(Boolean));
 
       body.append(el('div', { class: 'actions' },
         button('Rename', async () => { const name = await askName('Rename cookbook', book.name, 'Rename'); if (name) update({ name }); }),

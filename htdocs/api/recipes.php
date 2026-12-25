@@ -2,13 +2,16 @@
 // WebAppSuite Recipes Sync API
 // Any signed-in profile; each only ever sees its own rows. The rules are in recipes-lib.php.
 // Actions: pull (GET since), push (POST JSON), photos (GET), photo (GET id, size), photo_put (POST multipart),
-// link_get (GET recipe_id), link_create and link_revoke (POST JSON recipe_id).
+// link_get (GET recipe_id), link_create and link_revoke (POST JSON recipe_id),
+// and between users (recipes-social-lib.php): social (GET), shared_photo (GET owner, id, size), and by POST JSON send,
+// answer, invite, remove_member, join, contribute, remove_item, save_copy.
 
-$API_VERSION = '1.1';
+$API_VERSION = '1.2';
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/recipes-lib.php';
+require_once __DIR__ . '/recipes-social-lib.php';
 
 ini_set('display_errors', '0');
 header('Cache-Control: no-store');
@@ -28,7 +31,8 @@ if (!$pdo) {
 
 $action = isset($_GET['action']) ? (string) $_GET['action'] : '';
 $body = [];
-if ($action === 'push' || $action === 'link_create' || $action === 'link_revoke') {
+if (in_array($action, ['push', 'link_create', 'link_revoke', 'send', 'answer', 'invite', 'remove_member', 'join', 'contribute', 'remove_item', 'save_copy'], true)) {
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') recipesSend(405, ['success' => false, 'error' => 'Use POST.']);
     $raw = file_get_contents('php://input', false, null, 0, 2097153);
     if (strlen($raw) > 2097152) {
         recipesSend(413, ['success' => false, 'error' => 'Request is too large.']);
@@ -48,6 +52,38 @@ try {
     };
 
     switch ($action) {
+        case 'social':
+            $result = recipesSocial($pdo, $user);
+            break;
+        case 'send':
+            $result = recipesSendTo($pdo, $user, $body['recipe_id'] ?? '', $body['username'] ?? '');
+            break;
+        case 'answer':
+            $result = recipesAnswer($pdo, $user, $body['id'] ?? '', !empty($body['accept']));
+            break;
+        case 'invite':
+            $result = recipesInvite($pdo, $user, $body['cookbook_id'] ?? '', $body['username'] ?? '', $body['role'] ?? '');
+            break;
+        case 'remove_member':
+            $result = recipesRemoveMember($pdo, $user, $body['cookbook_id'] ?? '', $body['username'] ?? '');
+            break;
+        case 'join':
+            $result = recipesJoin($pdo, $user, $body['owner'] ?? 0, $body['cookbook_id'] ?? '', !empty($body['accept']));
+            break;
+        case 'contribute':
+            $result = recipesContribute($pdo, $user, $body['owner'] ?? 0, $body['cookbook_id'] ?? '', $body['recipe_id'] ?? '', !empty($body['on']));
+            break;
+        case 'remove_item':
+            $result = recipesRemoveItem($pdo, $user, $body['cookbook_id'] ?? '', $body['contributor'] ?? 0, $body['recipe_id'] ?? '');
+            break;
+        case 'save_copy':
+            $result = recipesSaveCopy($pdo, $user, $body['owner'] ?? 0, $body['recipe_id'] ?? '');
+            break;
+        case 'shared_photo':
+            $data = recipesSharedPhoto($pdo, $user, $_GET['owner'] ?? 0, $_GET['id'] ?? '', $_GET['size'] ?? 'thumb');
+            header('Content-Type: image/jpeg');
+            echo $data;
+            exit;
         case 'link_get':
             $result = recipesLinkGet($pdo, $userId, $_GET['recipe_id'] ?? '');
             break;

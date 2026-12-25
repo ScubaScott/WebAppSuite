@@ -180,6 +180,79 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   await sleep(600);
   check(await a.evaluate(() => document.querySelectorAll('#printSheet article').length === 2), 'a cookbook prints with a contents page');
 
+  // Sending a recipe and sharing a cookbook (holly has a password by now, ivy does not yet)
+  const post = (page, action, fields) => page.evaluate(async (act, f) => {
+    const token = SuiteProfile.getUser().token;
+    const res = await fetch('../api/recipes.php?action=' + act, { method: 'POST', body: JSON.stringify(Object.assign({ token }, f)) });
+    return res.json();
+  }, action, fields);
+  const social = page => page.evaluate(async () => (await fetch('../api/recipes.php?action=social&token=' + encodeURIComponent(SuiteProfile.getUser().token))).json());
+  const ivy = await device();
+  await signIn(ivy, 'ivy');
+  await idle(ivy);
+  check((await post(a, 'send', { recipe_id: id, username: 'nobody' })).success === false, 'an unknown username is refused');
+  check((await post(ivy, 'send', { recipe_id: id, username: 'holly' })).passwordRequired === true, 'sending needs a password');
+  check((await post(a, 'send', { recipe_id: id, username: 'IVY' })).sentTo === 'ivy', 'a recipe is sent');
+  check((await post(a, 'send', { recipe_id: id, username: 'ivy' })).success && (await social(ivy)).offers.length === 1, 'sending again does not double it');
+  await ivy.goto(URL_APP + '#/', { waitUntil: 'networkidle0' });
+  await sleep(900);
+  await ivy.click('.inbox-banner');
+  await sleep(300);
+  await press(ivy, 'Accept');
+  await sleep(1500);
+  await idle(ivy);
+  check(/Cocoa B/.test(await titles(ivy)), 'accepting gives ivy a copy: ' + await titles(ivy));
+  check((await photoState(ivy)).length > 0, 'with its photo');
+  check(await ivy.evaluate(() => { const r = RecipeApp.data.recipes.find(x => /Cocoa/.test(x.title)); return r.tag_ids.join(); }) === 'tag-meal-dinner', 'and its tags');
+
+  const bookId = await a.evaluate(() => RecipeApp.data.cookbooks.find(k => !k.deleted).id);
+  check((await post(a, 'invite', { cookbook_id: bookId, username: 'ivy', role: 'viewer' })).invited === 'ivy', 'ivy is invited');
+  const invite = (await social(ivy)).invites[0];
+  check(!!invite && (await social(ivy)).joined.length === 0, 'nothing is shown before accepting');
+  const join = { owner: invite.ownerId, cookbook_id: bookId, accept: true };
+  check((await post(ivy, 'join', join)).passwordRequired === true, 'joining needs a password');
+  await ivy.evaluate(() => SuiteProfile.setPassword('tinsel99'));
+  await post(ivy, 'join', join);
+  let seenBooks = (await social(ivy)).joined;
+  check(seenBooks.length === 1 && seenBooks[0].recipes.length === 1 && !('rating' in seenBooks[0].recipes[0].recipe), 'ivy sees the cookbook, without ratings');
+  const sharedPhotoId = seenBooks[0].recipes[0].recipe.photo_ids[0];
+  const sharedPhoto = page => page.evaluate(async (o, p) => (await fetch('../api/recipes.php?action=shared_photo&owner=' + o + '&id=' + p + '&token=' +
+    encodeURIComponent(SuiteProfile.getUser().token))).status, invite.ownerId, sharedPhotoId);
+  const outsider = await device();
+  await signIn(outsider, 'noel');
+  check(await sharedPhoto(ivy) === 200 && await sharedPhoto(outsider) === 404, 'only a member gets its photos');
+  const mineId = await addRecipe(ivy, 'Ivy Fudge', true);
+  await idle(ivy);
+  const add = { owner: invite.ownerId, cookbook_id: bookId, recipe_id: mineId, on: true };
+  check((await post(ivy, 'contribute', add)).success === false, 'a viewer cannot add recipes');
+  await post(a, 'invite', { cookbook_id: bookId, username: 'ivy', role: 'contributor' });
+  check((await post(ivy, 'contribute', add)).success === true, 'a contributor can');
+  check((await social(a)).mine[0].added[0].recipe.title === 'Ivy Fudge', 'the owner sees what was added');
+
+  // The screens: owner's cookbook, the shared one, saving a copy
+  await a.goto(URL_APP + '#/book/' + bookId, { waitUntil: 'networkidle0' });
+  await a.evaluate(() => RecipeSocial.refresh(true));
+  await sleep(800);
+  check(await a.evaluate(() => /Added by members/.test(document.getElementById('view').textContent) && /can add recipes/.test(document.getElementById('view').textContent)), 'the owner’s cookbook shows members');
+  await a.screenshot({ path: path.join(site, 'm5-owner.png'), fullPage: true });
+  await ivy.goto(URL_APP + '#/shared/' + invite.ownerId + '~' + bookId, { waitUntil: 'networkidle0' });
+  await sleep(1200);
+  check(await ivy.evaluate(() => /Cocoa B/.test(document.getElementById('view').textContent) && /Leave cookbook/.test(document.getElementById('view').textContent)), 'the shared cookbook screen lists the recipes');
+  await ivy.screenshot({ path: path.join(site, 'm5-shared.png'), fullPage: true });
+  await ivy.click('.cards .recipe-card');
+  await sleep(700);
+  check(await ivy.evaluate(() => /Ingredients/.test(document.getElementById('view').textContent) && ![...document.querySelectorAll('button')].some(x => x.textContent === 'Edit')), 'a shared recipe is read-only');
+  const before = (await titles(ivy)).split(',').length;
+  await press(ivy, 'Save a copy to my recipes');
+  await sleep(2500);
+  check((await titles(ivy)).split(',').length === before + 1, 'a copy can be saved: ' + await titles(ivy));
+
+  await post(a, 'remove_member', { cookbook_id: bookId, username: 'ivy' });
+  const after = await social(ivy);
+  check(after.joined.length === 0 && await sharedPhoto(ivy) === 404 && (await social(a)).mine.length === 0, 'a removed member loses access and their additions go');
+  await ivy.evaluate(() => RecipeSocial.refresh(true));
+  check(await ivy.evaluate(async () => (await RecipeStore.get('shared', 'social')).social.joined.length === 0 && (await RecipeStore.getAll('shared_photos')).length === 0), 'and the device clears it');
+
   // Backup from A
   await a.goto(URL_APP + '#/settings', { waitUntil: 'networkidle0' });
   const backup = await a.evaluate(async () => {
@@ -207,7 +280,7 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
 
   // A different profile on device B is asked before holly's records leave it
   await b.goto(URL_APP + '#/settings', { waitUntil: 'networkidle0' });
-  await b.evaluate(() => { SuiteProfile.login('ivy'); });
+  await b.evaluate(() => { SuiteProfile.login('noel'); });
   await b.waitForSelector('dialog.suite-dialog[open]');
   check(/holds recipes for "holly"/.test(await b.$eval('dialog.suite-dialog', e => e.textContent)), 'switching profile asks first');
   await b.click('.sd-confirm');

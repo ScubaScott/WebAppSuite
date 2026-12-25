@@ -1,4 +1,4 @@
-/* Recipes v1.4: light holiday theme. Every colour is a token on :root. */
+/* Recipes v1.5: light holiday theme. Every colour is a token on :root. */
 :root {
   color-scheme: light;
   --bg: #fdf8f2;                 /* warm snow */
@@ -187,3 +187,9 @@ textarea { resize: vertical; }
 .book-row .recipe-card { flex: 1; min-width: 0; }
 .toolbar + .book-row { margin-top: 10px; }
 .card input[readonly] { margin-top: 10px; }
+
+/* Sharing between users */
+.inbox-banner { margin-bottom: 10px; }
+.member { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
+section.card + section.card { margin-top: 12px; }
+section.card + .actions { margin-top: 12px; }

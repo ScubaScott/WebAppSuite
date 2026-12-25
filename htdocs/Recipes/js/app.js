@@ -1,7 +1,7 @@
-// Recipes app v1.4: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
+// Recipes app v1.5: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
 // Screens are registered in RecipeApp.screens by view.js, editor.js and settings.js. A screen is
 // render(container, id) and may return { canLeave() } to hold back navigation.
-const APP_VERSION = '1.4';
+const APP_VERSION = '1.5';
 const DRAFT_KEY = 'recipesDraft';        // unsaved editor work: { key: recipe id or 'new', model }
 const OWNER_KEY = 'recipes_owner';       // the profile whose records are on this device
 
@@ -97,7 +97,7 @@ const RecipeApp = (function () {
       return;
     }
     currentHash = hash;
-    if (hash === '#/' || hash.startsWith('#/book/')) listHash = hash;
+    if (hash === '#/' || /^#\/(book|shared)\//.test(hash)) listHash = hash;
     const [, name = '', id = ''] = hash.split('/');
     const screen = screens[name] || screens[''];
     const home = screen === screens[''];
@@ -118,8 +118,8 @@ const RecipeApp = (function () {
     const [, name, id] = hash.split('/');
     if (name === 'edit' && id) return '#/recipe/' + id;
     if (name === 'tags' || name === 'deleted') return '#/settings';
-    if (name === 'book') return '#/books';
-    if (name === 'recipe') return listHash;
+    if (name === 'book' || name === 'shared') return '#/books';
+    if (name === 'recipe' || name === 'sharedrecipe') return listHash;
     return '#/';
   }
 
@@ -246,6 +246,7 @@ const RecipeApp = (function () {
 
     view.append(
       RecipeStore.isPersistent() ? '' : el('p', { class: 'note', text: 'This browser is not saving data. Recipes will be lost when the page closes.' }),
+      RecipeSocial.banner(),
       el('div', { class: 'add-row' },
         button('+ New recipe', () => go('#/new'), 'btn--primary'),
         button('Import', () => go('#/import')),
@@ -280,7 +281,7 @@ const RecipeApp = (function () {
       if (line) line.textContent = syncText();
     } });
     window.addEventListener('suite-profile-changed', async () => { await reconcile(); refresh(); });
-    reconcile();
+    reconcile().then(RecipeSocial.start);
   }
 
   document.addEventListener('DOMContentLoaded', start);

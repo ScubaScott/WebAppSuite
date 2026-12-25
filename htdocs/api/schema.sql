@@ -352,3 +352,41 @@ CREATE TABLE IF NOT EXISTS `recipes_links` (
     INDEX `idx_recipes_links_recipe` (`user_id`, `recipe_id`),
     CONSTRAINT `fk_recipes_links_user` FOREIGN KEY (`user_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Recipes sent to another user, waiting to be accepted or declined (api/recipes-social-lib.php).
+CREATE TABLE IF NOT EXISTS `recipes_inbox` (
+    `id` CHAR(36) NOT NULL PRIMARY KEY,
+    `sender_id` INT UNSIGNED NOT NULL,
+    `recipient_id` INT UNSIGNED NOT NULL,
+    `recipe_id` VARCHAR(36) NOT NULL,
+    `data_json` MEDIUMTEXT NOT NULL,             -- the recipe as it was sent, with its tags by name
+    `created_at` DATETIME NOT NULL,
+    INDEX `idx_recipes_inbox_recipient` (`recipient_id`),
+    INDEX `idx_recipes_inbox_sender` (`sender_id`),
+    CONSTRAINT `fk_recipes_inbox_sender` FOREIGN KEY (`sender_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_recipes_inbox_recipient` FOREIGN KEY (`recipient_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Who a cookbook is shared with.
+CREATE TABLE IF NOT EXISTS `recipes_cookbook_members` (
+    `owner_id` INT UNSIGNED NOT NULL,
+    `cookbook_id` VARCHAR(36) NOT NULL,
+    `member_id` INT UNSIGNED NOT NULL,
+    `role` VARCHAR(12) NOT NULL,                 -- viewer or contributor
+    `status` VARCHAR(10) NOT NULL,               -- pending or accepted
+    `created_at` DATETIME NOT NULL,
+    PRIMARY KEY (`owner_id`, `cookbook_id`, `member_id`),
+    INDEX `idx_recipes_members_member` (`member_id`),
+    CONSTRAINT `fk_recipes_members_owner` FOREIGN KEY (`owner_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_recipes_members_member` FOREIGN KEY (`member_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Recipes that members added to a shared cookbook. The recipe stays the contributor's.
+CREATE TABLE IF NOT EXISTS `recipes_cookbook_items` (
+    `owner_id` INT UNSIGNED NOT NULL,
+    `cookbook_id` VARCHAR(36) NOT NULL,
+    `contributor_id` INT UNSIGNED NOT NULL,
+    `recipe_id` VARCHAR(36) NOT NULL,
+    PRIMARY KEY (`owner_id`, `cookbook_id`, `contributor_id`, `recipe_id`),
+    CONSTRAINT `fk_recipes_items_contributor` FOREIGN KEY (`contributor_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
