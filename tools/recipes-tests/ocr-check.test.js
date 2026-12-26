@@ -40,6 +40,7 @@ test('misspellings get a suggestion', () => {
   assert.strictEqual(found.cinamon, 'cinnamon');
   assert.strictEqual(found.choped, 'chopped');
   assert.strictEqual(found.stiring, 'stirring');
+  assert.strictEqual(Check.closest('vinager'), 'vinegar');
   assert.ok(!found.raisins && !found.Mincemeat && !found.Combine, JSON.stringify(found));
 });
 
@@ -64,6 +65,30 @@ test('odd amounts, units and unsure numbers are flagged', () => {
 test('a picture that reads badly says so', () => {
   const fields = Text.parse('abc def');
   assert.strictEqual(Check.check(fields, [{ text: 'abc', confidence: 20, dictionary: false }]).poor, true);
+});
+
+const Layout = require('../../htdocs/Recipes/js/ocr-layout.js');
+const line = (text, x, y, h = 20) => ({ text, box: { x0: x, y0: y, x1: x + text.length * 9, y1: y + h }, words: [{ text, confidence: 90 }] });
+
+test('side by side columns are read one after the other', () => {
+  const out = Layout.arrange([line('basics', 0, 300), line('Ingredients', 180, 200), line('2 cups', 180, 250), line('1 egg', 180, 280),
+    line('flour', 270, 251), line('Christmas Cookies', 420, 40, 34), line('Dessert', 500, 100), line('Directions', 500, 202),
+    line('Mix it all.', 500, 252), line('Notes', 180, 500), line('Keeps a week.', 180, 540),
+    { text: '~~', box: { x0: 900, y0: 900, x1: 950, y1: 920 }, words: [{ text: '~~', confidence: 10 }] }]);
+  assert.strictEqual(out, ['Christmas Cookies', 'Dessert', 'Ingredients', '2 cups flour', '1 egg', 'Directions', 'Mix it all.',
+    'Notes', 'Keeps a week.'].join('\n'));
+});
+
+test('a row run across both columns is cut at the gap', () => {
+  const word = (text, x) => ({ text, confidence: 90, box: { x0: x, y0: 250, x1: x + text.length * 9, y1: 270 } });
+  const across = { text: '2 eggs Mix well.', box: { x0: 180, y0: 250, x1: 560, y1: 270 }, words: [word('2', 180), word('eggs', 195), word('Mix', 500), word('well.', 535)] };
+  assert.strictEqual(Layout.arrange([line('Ingredients', 180, 200), line('Directions', 500, 202), across]),
+    'Ingredients\n2 eggs\nDirections\nMix well.');
+});
+
+test('a single column keeps the order it was read in', () => {
+  assert.strictEqual(Layout.arrange([line('Cocoa', 20, 10), line('Ingredients', 20, 40), line('milk', 20, 70), line('Directions', 20, 100)]),
+    'Cocoa\nIngredients\nmilk\nDirections');
 });
 
 console.log(passed + ' passed');

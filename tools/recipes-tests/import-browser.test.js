@@ -137,6 +137,38 @@ const PAGE = `<html><head><script type="application/ld+json">{"@type":"Recipe","
   check(!(await page.$('.checks li')), 'dealt-with problems leave the list');
   check((await page.$$('.photo-grid__img')).length === 1, 'the flawed photo is kept too');
 
+  // Two columns side by side, a centred title and a label in the margin
+  await click('Cancel');
+  await click('Discard changes');
+  await page.evaluate(() => { location.hash = '#/import'; });
+  await sleep(200);
+  const columned = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 1200; c.height = 900;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 1200, 900);
+    g.fillStyle = '#000';
+    const write = (font, x, y, t) => { g.font = font; g.fillText(t, x, y); };
+    write('bold 48px Arial', 420, 100, 'Holiday Cookies');
+    write('28px Arial', 560, 160, 'Dessert');
+    write('bold 34px Arial', 160, 250, 'Ingredients');
+    write('bold 34px Arial', 560, 250, 'Directions');
+    ['3/4 cup shortening', '2 cups brown sugar', '1 cup sour milk', '2 eggs', 'flour to roll'].forEach((t, i) => write('28px Arial', 160, 310 + i * 40, t));
+    ['Put a spoon of vinegar in the milk and', 'let it stand for a while.', 'Add flour until it makes a soft dough.'].forEach((t, i) => write('28px Arial', 560, 310 + i * 40, t));
+    write('22px Arial', 20, 450, 'basics');
+    return c.toDataURL().split(',')[1];
+  });
+  fs.writeFileSync(file, Buffer.from(columned, 'base64'));
+  await (await page.$('#importPhotos')).uploadFile(file);
+  await page.waitForSelector('.crop');
+  await click('Read the text');
+  await page.waitForSelector('.card--review', { timeout: 90000 });
+  check((await title()) === 'Holiday Cookies', 'columns: the title: ' + await title());
+  check((await names()).join('|') === 'shortening|brown sugar|sour milk|eggs|flour to roll', 'columns: only ingredients on the left: ' + await names());
+  const made = await page.$$eval('textarea[aria-label^="Step"]', e => e.map(t => t.value));
+  check(made.length === 2 && /milk and let it stand/.test(made[0]) && /soft dough/.test(made[1]), 'columns: the directions: ' + made.join(' / '));
+  check(await page.$$eval('.chip[aria-pressed="true"]', e => e.some(b => b.textContent === 'Dessert')), 'columns: the Dessert tag is picked');
+
   // Shared from another app
   await click('Cancel');
   await click('Discard changes');

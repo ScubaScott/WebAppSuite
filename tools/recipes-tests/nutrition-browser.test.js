@@ -56,7 +56,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await sleep(300);
   };
 
-  check((await page.$eval('#version', e => e.textContent)) === 'v2.3', 'footer shows the version');
+  check((await page.$eval('#version', e => e.textContent)) === 'v2.4', 'footer shows the version');
   await addRecipe('Sweet Eggs', '1 cup sugar\n2 eggs\nsalt to taste');
   await click('Work out nutrition');
   check((await page.$$('.food-line')).length === 3, 'each ingredient has a row');

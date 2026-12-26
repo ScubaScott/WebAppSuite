@@ -1,10 +1,10 @@
-// Recipes photo check v1.0: pure functions, no DOM and no storage.
+// Recipes photo check v1.1: pure functions, no DOM and no storage.
 // Looks over text read from a photo: repairs the misreadings that have only one sensible meaning, and lists
 // everything else worth checking (spelling, amounts, units, words the reader was not sure of).
 (function (root) {
   'use strict';
 
-  var OCR_CHECK_VERSION = '1.0';
+  var OCR_CHECK_VERSION = '1.1';
   var node = typeof module !== 'undefined' && module.exports;
   var U = node ? require('./units.js') : root.RecipeUnits;
 
@@ -96,7 +96,7 @@
   /** The cooking word this one was probably meant to be, or ''. */
   function closest(word, list) {
     if (word.length < 4) return '';
-    var max = word.length >= 8 ? 2 : 1, best = '', score = max + 1;
+    var max = word.length >= 7 ? 2 : 1, best = '', score = max + 1;
     (list || WORDS).forEach(function (w) {
       var d = distance(word, w, max);
       // Among equally near words, one starting with the same letter is the likelier
@@ -175,7 +175,7 @@
     var first = text.replace(/^[\s\-–•*·▢□☐]+/, '').split(/\s+/);
     if (line.amount === null) {
       if (first.length > 1 && U.normalize(first[1])) out.push('“' + first[0] + '” may be a misread amount.');
-      else if (!/to taste|as needed|for serving|for garnish|for greasing|for dusting/i.test(text)) out.push('No amount was read.');
+      else if (!/to taste|as needed|for serving|for garnish|for greasing|for dusting|to roll|for rolling/i.test(text)) out.push('No amount was read.');
     } else {
       var most = MOST[line.unit];
       if (most && line.amount > most) out.push(line.amount + ' ' + line.unit + ' is an unusually large amount.');

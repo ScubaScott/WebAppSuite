@@ -1,4 +1,4 @@
-// Recipes import screen v1.2: a recipe from a web link, pasted text or photos of a page. Each way produces a draft
+// Recipes import screen v1.3: a recipe from a web link, pasted text or photos of a page. Each way produces a draft
 // that opens in the editor for checking; nothing is saved until Save there.
 (function () {
   'use strict';
@@ -104,6 +104,10 @@
     const fields = RecipeTextImport.parse(fixed.text);
     if (!fields.ingredients.length && !fields.steps.length && !fields.title) throw new Error('No printed recipe was found in that picture.');
     const checks = RecipeOcrCheck.check(fields, reading.words, fixed.changes);
+    // A line under the title that names a tag ("Dessert") picks that tag
+    const under = fields.description.split('\n').map(l => l.trim()).filter(Boolean);
+    fields.keywords = under;
+    fields.description = under.filter(l => !matchTags([l]).length).join('\n');
     await review(fields, { text: reading.text, photoIds, checks,
       note: checks.poor ? 'This picture was hard to read. A closer, sharper picture in good light will do much better.' : '' });
   }

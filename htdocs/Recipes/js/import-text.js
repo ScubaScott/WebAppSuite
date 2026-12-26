@@ -1,9 +1,9 @@
-// Recipes text import v1.0: pure functions, no DOM and no storage.
+// Recipes text import v1.1: pure functions, no DOM and no storage.
 // Turns pasted or scanned text into recipe fields: title, description, servings, times, ingredients, steps and notes.
 (function (root) {
   'use strict';
 
-  var TEXT_IMPORT_VERSION = '1.0';
+  var TEXT_IMPORT_VERSION = '1.1';
   var node = typeof module !== 'undefined' && module.exports;
   var P = node ? require('./ingredient-parser.js') : root.RecipeParser;
 
@@ -13,6 +13,12 @@
     ['notes', /^((recipe\s+|cook.?s\s+)?notes?|tips?)\s*:?$/i]
   ];
   var VERB = /^(add|arrange|bake|beat|blend|boil|bring|brown|brush|chill|chop|combine|cook|cool|cover|cut|divide|drain|drizzle|fold|fry|garnish|grease|grill|heat|in|knead|layer|let|line|marinate|melt|mix|place|pour|preheat|reduce|refrigerate|remove|roast|roll|saute|sauté|season|serve|set|simmer|slice|spread|sprinkle|stir|top|toast|toss|transfer|turn|warm|whip|whisk)\b/i;
+
+  /** 'ingredients', 'steps' or 'notes' when the line is that section heading, else ''. */
+  function heading(line) {
+    var head = HEADS.filter(function (h) { return h[1].test(line); })[0];
+    return head ? head[0] : '';
+  }
 
   /** Minutes in "1 hr 20 min", "45 minutes" or "1 1/2 hours"; null when there is no time. */
   function minutes(text) {
@@ -77,8 +83,8 @@
     var section = 'intro';
     var headed = false;
     lines.forEach(function (line) {
-      var head = HEADS.filter(function (h) { return h[1].test(line); })[0];
-      if (head) { section = head[0]; headed = true; return; }
+      var head = heading(line);
+      if (head) { section = head; headed = true; return; }
       if (section !== 'notes' && meta(line, out)) return;
       sections[section].push(line);
     });
@@ -113,7 +119,7 @@
     return !line.item || line.item.length > 60 || /^\d/.test(line.item) || (line.amount === null && /\d/.test(line.original));
   }
 
-  var api = { parse: parse, minutes: minutes, unsure: unsure, version: TEXT_IMPORT_VERSION };
+  var api = { parse: parse, heading: heading, minutes: minutes, unsure: unsure, version: TEXT_IMPORT_VERSION };
   root.RecipeTextImport = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);
