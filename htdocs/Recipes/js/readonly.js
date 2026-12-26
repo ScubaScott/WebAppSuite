@@ -1,4 +1,4 @@
-// Recipes read-only view v1.1: shows someone else's recipe with a scale box and printing. Used by the shared link page
+// Recipes read-only view v1.2: shows someone else's recipe with a scale box and printing. Used by the shared link page
 // and by shared cookbooks. options: { image (an <img> or null), photoUrl() for printing, extra (elements after it), units ('us', 'metric' or '') }.
 const RecipeReadonly = (function () {
   'use strict';
@@ -41,6 +41,10 @@ const RecipeReadonly = (function () {
 
     if (options.image) view.appendChild(options.image);
     view.appendChild(el('h2', recipe.title));
+    if (recipe.tags && recipe.tags.length) {
+      const labels = view.appendChild(el('div', '', 'labels'));
+      labels.append(...recipe.tags.map(name => el('span', name, 'label')));
+    }
     if (recipe.description) view.appendChild(el('p', recipe.description, 'pre'));
     const facts = [];
     if (recipe.servings.amount) facts.push('Makes ' + recipe.servings.amount + ' ' + recipe.servings.label);

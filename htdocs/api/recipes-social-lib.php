@@ -3,7 +3,7 @@
 // Sending someone a copy of a recipe, and shared cookbooks. Used by recipes.php after sign-in; requires recipes-lib.php.
 // Every read of another profile's recipe or photo is checked here against an accepted cookbook membership.
 
-$RECIPES_SOCIAL_VERSION = '1.2';
+$RECIPES_SOCIAL_VERSION = '1.3';
 
 const RECIPES_MAX_PENDING_SENDS = 100;               // unanswered recipes one profile may have waiting with others
 const RECIPES_SHARED_FIELDS = ['id', 'updated_at', 'title', 'description', 'servings', 'prep_min', 'cook_min', 'total_min',
@@ -236,9 +236,22 @@ function recipesRemoveItem(PDO $pdo, $user, $cookbookId, $contributorId, $recipe
     return [];
 }
 
-/** One recipe as other members see it: no rating, tags or account details beyond the username. */
+/** The names of the owner's tags on a recipe, in tag group order then A to Z. */
+function recipesTagNames(PDO $pdo, $ownerId, array $recipe) {
+    $found = [];
+    foreach ($recipe['tag_ids'] ?? [] as $id) {
+        $tag = recipesRecord($pdo, $ownerId, 'tags', $id);
+        $group = $tag ? recipesRecord($pdo, $ownerId, 'tag_groups', $tag['group_id'] ?? '') : null;
+        if ($group) $found[] = [(int) ($group['sort'] ?? 0), $tag['name']];
+    }
+    usort($found, function ($a, $b) { return $a[0] <=> $b[0] ?: strcasecmp($a[1], $b[1]); });
+    return array_column($found, 1);
+}
+
+/** One recipe as other members see it: the owner's tags by name, and no rating or account details beyond the username. */
 function recipesShown(PDO $pdo, array $recipe, $ownerId, $by) {
-    return ['owner' => (int) $ownerId, 'by' => $by, 'recipe' => array_intersect_key($recipe, array_flip(RECIPES_SHARED_FIELDS)),
+    return ['owner' => (int) $ownerId, 'by' => $by,
+        'recipe' => array_intersect_key($recipe, array_flip(RECIPES_SHARED_FIELDS)) + ['tags' => recipesTagNames($pdo, (int) $ownerId, $recipe)],
         'meal' => recipesMealOf($pdo, (int) $ownerId, $recipe)];
 }
 
@@ -302,6 +315,7 @@ function recipesSocial(PDO $pdo, $user) {
         if ($row['status'] !== 'accepted') { $out['invites'][] = $entry; continue; }
         $entry['sections'] = $book['sections'] ?? null;
         $entry['cover'] = $book['cover'] ?? null;
+        $entry['icon_photo_id'] = $book['icon_photo_id'] ?? '';
         $entry['recipes'] = [];
         foreach ($book['recipe_ids'] as $id) {
             $recipe = recipesRecord($pdo, $ownerId, 'recipes', $id);

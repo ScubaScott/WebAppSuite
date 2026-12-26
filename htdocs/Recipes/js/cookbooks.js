@@ -1,4 +1,4 @@
-// Recipes cookbooks v1.4: the list of cookbooks, one cookbook, and the cookbook chips on a recipe.
+// Recipes cookbooks v1.6: the list of cookbooks, one cookbook, and the cookbook chips on a recipe.
 // A cookbook holds recipe ids; a recipe can be in several. Deleted recipes are simply not shown. It reads in sections:
 // by meal on its own, or the owner's sections, each with a title, text, a picture and recipes in a chosen order.
 (function () {
@@ -7,6 +7,11 @@
 
   const live = () => data.cookbooks.filter(c => !c.deleted).sort((a, b) => a.name.localeCompare(b.name));
   const recipesIn = book => book.recipe_ids.map(id => RecipeApp.findRecipe(id)).filter(Boolean);
+  // Recipes that none of this profile's cookbooks holds, A to Z
+  const unfiled = () => {
+    const filed = new Set(live().flatMap(book => book.recipe_ids));
+    return RecipeCore.find(data.recipes, data.tags, { sort: 'title' }).filter(r => !filed.has(r.id));
+  };
   const stamp = (book, fields) => Object.assign({}, book, fields, { updated_at: RecipeStore.now() });
 
   async function askName(title, value, confirmLabel) {
@@ -46,14 +51,30 @@
       el('div', { class: 'cards' },
         books.length ? books.map(book => {
           const inside = recipesIn(book);
-          const cover = inside.find(r => r.photo_ids.length);
+          const icon = RecipeCore.bookIcon(book, inside);
           return el('a', { class: 'card recipe-card', href: '#/book/' + book.id },
-            cover ? photo(cover.photo_ids[0], 'thumb', 'recipe-card__img')
+            icon ? photo(icon, 'thumb', 'recipe-card__img')
               : el('div', { class: 'recipe-card__img recipe-card__img--none', 'aria-hidden': 'true', text: '📖' }),
             el('div', { class: 'recipe-card__body' }, el('h2', { text: book.name }),
               el('p', { class: 'muted', text: inside.length + (inside.length === 1 ? ' recipe' : ' recipes') })));
-        }) : el('p', { class: 'empty', text: 'No cookbooks yet.' })),
+        }) : el('p', { class: 'empty', text: 'No cookbooks yet.' }),
+        books.length ? noneCard() : ''),
       RecipeSocial.booksSection());
+  }
+
+  /** The last card of the list: the recipes that are in no cookbook. */
+  function noneCard() {
+    const count = unfiled().length;
+    return el('a', { class: 'card recipe-card', href: '#/book/none' },
+      el('div', { class: 'recipe-card__img recipe-card__img--none', 'aria-hidden': 'true', text: '🗂️' }),
+      el('div', { class: 'recipe-card__body' }, el('h2', { text: 'None' }),
+        el('p', { class: 'muted', text: count + (count === 1 ? ' recipe' : ' recipes') + ' not in a cookbook' })));
+  }
+
+  function renderUnfiled(view) {
+    const recipes = unfiled();
+    view.append(el('h2', { text: 'Not in a cookbook' }),
+      ...(recipes.length ? recipes.map(r => recipeRow(r)) : [el('p', { class: 'empty', text: 'Every recipe is in a cookbook.' })]));
   }
 
   /** The cookbook's recipes arranged into sections. */
@@ -81,10 +102,11 @@
   const recipeRow = (recipe, tools) => el('div', { class: 'book-row' },
     el('a', { class: 'card recipe-card', href: '#/recipe/' + recipe.id },
       recipe.photo_ids.length ? photo(recipe.photo_ids[0], 'thumb', 'recipe-card__img') : el('div', { class: 'recipe-card__img recipe-card__img--none', 'aria-hidden': 'true', text: '🍲' }),
-      el('div', { class: 'recipe-card__body' }, el('h2', { text: recipe.title }))),
+      el('div', { class: 'recipe-card__body' }, el('h2', { text: recipe.title }), RecipeApp.tagLabels(recipe))),
     tools || '');
 
   function renderBook(view, id) {
+    if (id === 'none') { renderUnfiled(view); return; }
     let book = data.cookbooks.find(c => c.id === id && !c.deleted);
     if (!book) {
       view.append(el('p', { class: 'empty', text: 'This cookbook is not here.' }));
@@ -171,6 +193,47 @@
         }, 'small'));
     }
 
+    // Stores a picture as the cookbook's own, or clears it when there is none
+    async function setIcon(blob) {
+      let id = '';
+      if (blob) {
+        try { id = (await RecipePhotos.add(blob)).id; } catch (e) {
+          await SuiteDialog.alert('That picture could not be read.', { title: 'No picture added' });
+          return;
+        }
+      }
+      const old = book.icon_photo_id;
+      await update({ icon_photo_id: id });
+      if (old) await RecipeStore.remove('photos', old);
+    }
+
+    // Chooses the picture shown in the list of cookbooks; a cover page picture takes its place
+    function iconCard(inside) {
+      const box = el('section', { class: 'card' }, el('h3', { text: 'Picture in the cookbook list' }));
+      const shown = RecipeCore.bookIcon(book, inside);
+      if (shown) box.append(photo(shown, 'thumb', 'section-edit__img'));
+      if (book.cover && book.cover.photo_id) {
+        box.append(el('p', { class: 'muted', text: 'This is your cover page picture. Change it under Cover page.' }));
+        return box;
+      }
+      const input = extra => el('input', Object.assign({ type: 'file', accept: 'image/*', hidden: true,
+        onchange: e => { if (e.target.files[0]) setIcon(e.target.files[0]); } }, extra));
+      const file = input({ id: 'bookIcon' }), camera = input({ capture: 'environment' });
+      const withPhotos = inside.filter(r => r.photo_ids.length);
+      const borrow = el('select', { 'aria-label': 'Use a picture from a recipe', onchange: async e => {
+        const stored = await RecipeStore.get('photos', e.target.value);
+        // The cookbook gets its own copy, so removing it never touches the recipe
+        if (stored) setIcon((await RecipeSync.fullPhoto(stored.id)) || stored.thumb);
+      } }, el('option', { value: '', text: 'Use a recipe’s picture…' }), withPhotos.map(r => el('option', { value: r.photo_ids[0], text: r.title })));
+      if (!book.icon_photo_id) box.append(el('p', { class: 'muted', text: shown ? 'Taken from a recipe until you choose one.' : 'No picture yet.' }));
+      box.append(el('div', { class: 'toolbar' },
+        button('Take a photo', () => camera.click()),
+        button('Choose a photo', () => file.click()),
+        book.icon_photo_id ? button('Remove picture', () => setIcon(null)) : ''),
+        withPhotos.length ? el('label', { class: 'field' }, borrow) : '', file, camera);
+      return box;
+    }
+
     function draw() {
       const inside = recipesIn(book);
       const sections = layout(book);
@@ -208,7 +271,7 @@
           s.photo_id ? photo(s.photo_id, 'full', 'cover') : '',
           s.text ? el('p', { class: 'pre', text: s.text }) : '',
           s.items.map(i => recipeRow(i.recipe)))));
-        body.append(...RecipeSocial.ownerCards(book).filter(Boolean));
+        body.append(iconCard(inside), ...RecipeSocial.ownerCards(book).filter(Boolean));
       }
 
       body.append(el('div', { class: 'actions' },

@@ -1,4 +1,4 @@
-// Recipes sharing between users v1.4: recipes sent to you, cookbooks shared with you, and who is in your own.
+// Recipes sharing between users v1.6: recipes sent to you, cookbooks shared with you, and who is in your own.
 // What the server says is kept in the "shared" store (and its pictures in "shared_photos") for reading offline. It is
 // read-only and apart from your own records; anything no longer shared with you goes at the next refresh.
 const RecipeSocial = (function () {
@@ -91,7 +91,8 @@ const RecipeSocial = (function () {
     const id = item.recipe.photo_ids && item.recipe.photo_ids[0];
     return el('a', { class: 'card recipe-card', href: '#/sharedrecipe/' + item.owner + '~' + item.recipe.id },
       id ? image(item.owner, id, 'thumb', 'recipe-card__img') : el('div', { class: 'recipe-card__img recipe-card__img--none', 'aria-hidden': 'true', text: '🍲' }),
-      el('div', { class: 'recipe-card__body' }, el('h2', { text: item.recipe.title }), el('p', { class: 'muted', text: 'From ' + item.by })));
+      el('div', { class: 'recipe-card__body' }, el('h2', { text: item.recipe.title }), el('p', { class: 'muted', text: 'From ' + item.by }),
+        (item.recipe.tags || []).length ? el('div', { class: 'labels' }, item.recipe.tags.map(name => el('span', { class: 'label', text: name }))) : ''));
   }
 
   /** Runs a server action, then syncs and asks again; problems are shown in a dialog. */
@@ -148,9 +149,17 @@ const RecipeSocial = (function () {
     refresh();
     const { joined } = current();
     if (!joined.length) return '';
+    // The cookbook's own picture, else one from its recipes (which may be a member's)
+    const icon = b => {
+      const own = RecipeCore.bookIcon(b);
+      const item = own ? null : b.recipes.find(i => (i.recipe.photo_ids || []).length);
+      return own ? image(b.ownerId, own, 'thumb', 'recipe-card__img')
+        : item ? image(item.owner, item.recipe.photo_ids[0], 'thumb', 'recipe-card__img')
+        : el('div', { class: 'recipe-card__img recipe-card__img--none', 'aria-hidden': 'true', text: '📖' });
+    };
     return el('div', {}, el('h2', { text: 'Shared with you' }), el('div', { class: 'cards' }, joined.map(b =>
       el('a', { class: 'card recipe-card', href: '#/shared/' + b.ownerId + '~' + b.cookbookId },
-        el('div', { class: 'recipe-card__img recipe-card__img--none', 'aria-hidden': 'true', text: '📖' }),
+        icon(b),
         el('div', { class: 'recipe-card__body' }, el('h2', { text: b.name }),
           el('p', { class: 'muted', text: b.owner + ' · ' + b.recipes.length + (b.recipes.length === 1 ? ' recipe' : ' recipes') }))))));
   }

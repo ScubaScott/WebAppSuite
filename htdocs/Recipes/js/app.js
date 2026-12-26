@@ -1,7 +1,7 @@
-// Recipes app v2.4: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
+// Recipes app v2.7: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
 // Screens are registered in RecipeApp.screens by view.js, editor.js and settings.js. A screen is
 // render(container, id) and may return { canLeave() } to hold back navigation.
-const APP_VERSION = '2.4';
+const APP_VERSION = '2.7';
 const DRAFT_KEY = 'recipesDraft';        // unsaved editor work: { key: recipe id or 'new', model }
 const OWNER_KEY = 'recipes_owner';       // the profile whose records are on this device
 
@@ -182,6 +182,12 @@ const RecipeApp = (function () {
 
   /* ------------------------------------------------------------- the list */
 
+  /** Small labels naming a recipe's tags, in tag group order; '' when it has none. They are not buttons. */
+  function tagLabels(recipe) {
+    const names = liveGroups().flatMap(group => liveTags(group.id).filter(t => recipe.tag_ids.includes(t.id)).map(t => t.name));
+    return names.length ? el('div', { class: 'labels' }, names.map(name => el('span', { class: 'label', text: name }))) : '';
+  }
+
   function card(recipe) {
     const time = RecipeCore.minutesText(RecipeCore.totalMinutes(recipe));
     return el('a', { class: 'card recipe-card', href: '#/recipe/' + recipe.id },
@@ -190,7 +196,8 @@ const RecipeApp = (function () {
       el('div', { class: 'recipe-card__body' },
         el('h2', { text: recipe.title }),
         el('p', { class: 'muted' }, time,
-          recipe.rating ? el('span', { class: 'stars', 'aria-label': recipe.rating + ' of 5 stars', text: ' ' + '★'.repeat(recipe.rating) }) : null)),
+          recipe.rating ? el('span', { class: 'stars', 'aria-label': recipe.rating + ' of 5 stars', text: ' ' + '★'.repeat(recipe.rating) }) : null),
+        tagLabels(recipe)),
       recipe.favorite ? el('span', { class: 'recipe-card__fav', 'aria-label': 'Favorite', text: '♥' }) : null);
   }
 
@@ -293,5 +300,5 @@ const RecipeApp = (function () {
 
   document.addEventListener('DOMContentLoaded', start);
 
-  return { el, button, photo, screens, data, save, go, liveGroups, liveTags, findRecipe, refresh, reconcile, syncText, sessionUser };
+  return { el, button, photo, tagLabels, screens, data, save, go, liveGroups, liveTags, findRecipe, refresh, reconcile, syncText, sessionUser };
 })();

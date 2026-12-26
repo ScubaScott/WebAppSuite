@@ -1,7 +1,7 @@
 // Recipes shared link page v1.4: shows one recipe read-only to whoever holds the link.
 (function () {
   'use strict';
-  const APP_VERSION = '1.4';
+  const APP_VERSION = '1.6';
   document.getElementById('version').textContent = 'v' + APP_VERSION;
 
   const view = document.getElementById('view');

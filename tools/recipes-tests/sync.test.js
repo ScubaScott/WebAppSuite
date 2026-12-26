@@ -248,9 +248,11 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   await sleep(1200);
   check(await ivy.evaluate(() => /Cocoa B/.test(document.getElementById('view').textContent) && /Leave cookbook/.test(document.getElementById('view').textContent)), 'the shared cookbook screen lists the recipes');
   await ivy.screenshot({ path: path.join(site, 'm5-shared.png'), fullPage: true });
+  check(await ivy.$$eval('.recipe-card .label', e => e.some(l => l.textContent === 'Dinner')), 'shared cards name the owner’s tags');
   await ivy.click('.cards .recipe-card');
   await sleep(700);
   check(await ivy.evaluate(() => /Ingredients/.test(document.getElementById('view').textContent) && ![...document.querySelectorAll('button')].some(x => x.textContent === 'Edit')), 'a shared recipe is read-only');
+  check(await ivy.evaluate(() => [...document.querySelectorAll('#view .label, main .label')].some(l => l.textContent === 'Dinner') && !document.querySelector('.chip')), 'a shared recipe shows the tags, with nothing to change them');
   const before = (await titles(ivy)).split(',').length;
   await press(ivy, 'Save a copy to my recipes');
   await sleep(2500);
@@ -306,7 +308,45 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   const pills = await a.evaluate(() => [...document.querySelectorAll('.filters .chip')].map(x => x.textContent));
   check(pills.join() === 'Dinner', 'only tags in use are offered: ' + pills.join());
 
-  // A cover page: add it, place things, sync it, share it and print it first
+  // Tags show as small labels, and recipes in no cookbook are listed under None
+  await a.goto(URL_APP, { waitUntil: 'networkidle0' });
+  await sleep(400);
+  check(await a.$$eval('.recipe-card .label', e => e.some(l => l.textContent === 'Dinner' && l.tagName === 'SPAN')), 'a recipe card names its tags');
+  await a.goto(URL_APP + '#/books', { waitUntil: 'networkidle0' });
+  await sleep(400);
+  const loose = await a.evaluate(() => {
+    const filed = new Set(RecipeApp.data.cookbooks.filter(c => !c.deleted).flatMap(c => c.recipe_ids));
+    return RecipeApp.data.recipes.filter(r => !r.deleted && !filed.has(r.id)).map(r => r.title).sort();
+  });
+  check(await a.$eval('a[href="#/book/none"]', (e, n) => e.textContent.includes(n + (n === 1 ? ' recipe ' : ' recipes ') + 'not in a cookbook'), loose.length), 'the None card counts loose recipes: ' + loose.length);
+  await a.goto(URL_APP + '#/book/none', { waitUntil: 'networkidle0' });
+  await sleep(400);
+  const listed = await a.$$eval('#view .recipe-card h2, main .recipe-card h2', e => e.map(h => h.textContent).sort());
+  check(listed.join('|') === loose.join('|'), 'None lists them: ' + listed.join(', '));
+
+  // The list picture: chosen for the cookbook, synced, and kept by the server
+  await a.goto(URL_APP + '#/book/' + bookId, { waitUntil: 'networkidle0' });
+  await a.waitForSelector('#bookIcon');
+  const bookNow = () => a.evaluate(i => RecipeApp.data.cookbooks.find(k => k.id === i), bookId);
+  const iconFile = path.join(site, 'icon.png');
+  fs.writeFileSync(iconFile, Buffer.from(await a.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = c.height = 200;
+    c.getContext('2d').fillRect(20, 20, 100, 100);
+    return c.toDataURL().split(',')[1];
+  }), 'base64'));
+  await (await a.$('#bookIcon')).uploadFile(iconFile);
+  await a.waitForFunction(i => !!RecipeApp.data.cookbooks.find(k => k.id === i).icon_photo_id, {}, bookId);
+  const iconId = (await bookNow()).icon_photo_id;
+  check(await a.evaluate((i, p) => RecipeCore.bookIcon(RecipeApp.data.cookbooks.find(k => k.id === i), []) === p, bookId, iconId), 'the chosen picture is the list picture');
+  const serverIds = () => a.evaluate(async () => (await (await fetch('../api/recipes.php?action=photos&token=' + SuiteProfile.getUser().token)).json()).ids);
+  const settle = async () => { await sleep(500); await a.evaluate(() => RecipeSync.syncNow()); await sleep(1500); };
+  await settle();
+  check((await serverIds()).includes(iconId) && (await social(ivy)).joined[0].icon_photo_id === iconId, 'the list picture is on the server and shared');
+  await press(a, 'Remove picture');
+  await a.waitForFunction(i => !RecipeApp.data.cookbooks.find(k => k.id === i).icon_photo_id, {}, bookId);
+  await settle();
+  check(!(await serverIds()).includes(iconId), 'and removing it deletes it there');
+
   await a.goto(URL_APP + '#/cover/' + bookId, { waitUntil: 'networkidle0' });
   await sleep(600);
   await press(a, 'Add a cover page');

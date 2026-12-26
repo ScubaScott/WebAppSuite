@@ -63,6 +63,7 @@ function recipesCheckRecord($store, $record) {
         }
         $cover = $record['cover'] ?? null;
         if ($cover !== null && (!is_array($cover) || (($cover['photo_id'] ?? '') !== '' && !recipesUuid($cover['photo_id'])))) return 'Invalid cover.';
+        if (($record['icon_photo_id'] ?? '') !== '' && !recipesUuid($record['icon_photo_id'])) return 'Invalid cookbook picture.';
         $sections = $record['sections'] ?? [];
         if (!recipesList($sections, 100)) return 'Invalid sections.';
         foreach ($sections as $s) {
@@ -74,10 +75,11 @@ function recipesCheckRecord($store, $record) {
     return null;
 }
 
-/** The pictures a cookbook itself holds: its cover's and its sections'. */
+/** The pictures a cookbook itself holds: its cover's, its sections' and its chosen one. */
 function recipesSectionPhotos($book) {
     $ids = array_column($book['sections'] ?? [], 'photo_id');
     $ids[] = $book['cover']['photo_id'] ?? '';
+    $ids[] = $book['icon_photo_id'] ?? '';
     return array_values(array_filter($ids));
 }
 

@@ -1,10 +1,10 @@
-// Recipes core v1.6: pure functions, no DOM, no storage and no network.
+// Recipes core v1.7: pure functions, no DOM, no storage and no network.
 // Recipe and tag records, cleaning what the editor hands over, search, tag filtering, sorting and spotting amounts
 // written inside directions. Every record carries id, created_at, updated_at and deleted.
 (function (root) {
   'use strict';
 
-  var CORE_VERSION = '1.6';
+  var CORE_VERSION = '1.7';
   var Nutrition = root.RecipeNutrition || (typeof require === 'function' ? require('./nutrition-core.js') : null);
   var TITLE_MAX = 200;
   var TEXT_MAX = 5000;
@@ -138,10 +138,22 @@
       at: { photo: part('photo'), title: part('title'), text: part('text') } };
   }
 
-  /** The pictures a cookbook itself holds: its cover's and its sections'. */
+  /**
+   * The picture a cookbook has in the app: its cover page's, else the one chosen for it, else that of the first of its
+   * recipes that has one. recipes: its recipes in order. Returns a photo id, or ''.
+   */
+  function bookIcon(book, recipes) {
+    var own = (book.cover && book.cover.photo_id) || book.icon_photo_id;
+    if (own) return own;
+    var first = (recipes || []).filter(function (r) { return r.photo_ids && r.photo_ids.length; })[0];
+    return first ? first.photo_ids[0] : '';
+  }
+
+  /** The pictures a cookbook itself holds: its cover's, its sections' and its chosen one. */
   function bookPhotos(book) {
     var list = (book.sections || []).map(function (s) { return s.photo_id; });
     if (book.cover) list.push(book.cover.photo_id);
+    list.push(book.icon_photo_id);
     return list.filter(Boolean);
   }
 
@@ -277,7 +289,7 @@
     if (store === 'settings') return r.id === 'settings' ? Object.assign(base, { sort: text(r.sort, 20) || 'title', units: r.units === 'us' || r.units === 'metric' ? r.units : '' }) : null;
     if (store === 'cookbooks') return Object.assign(base, { name: text(r.name, 80), description: text(r.description),
       recipe_ids: (Array.isArray(r.recipe_ids) ? r.recipe_ids : []).filter(function (id) { return ID.test(id); }).slice(0, 1000),
-      sections: cleanSections(r.sections), cover: cleanCover(r.cover) });
+      sections: cleanSections(r.sections), cover: cleanCover(r.cover), icon_photo_id: ID.test(r.icon_photo_id) ? r.icon_photo_id : '' });
     if (store === 'tag_groups') return Object.assign(base, { name: text(r.name, 40), multiple: r.multiple !== false, sort: Number(r.sort) || 0 });
     if (store === 'tags') return ID.test(r.group_id) ? Object.assign(base, { name: text(r.name, 40), group_id: r.group_id }) : null;
     if (r.purged || r.deleted) return null;                  // a backup only brings recipes back
@@ -331,7 +343,7 @@
     TITLE_MAX: TITLE_MAX, PHOTOS_MAX: PHOTOS_MAX, EPOCH: EPOCH, starterTags: starterTags, safeUrl: safeUrl, emptyRecipe: emptyRecipe,
     buildRecipe: buildRecipe, totalMinutes: totalMinutes, minutesText: minutesText, find: find, mentionsAmount: mentionsAmount, restorePlan: restorePlan, asText: asText, cleanMade: cleanMade, durations: durations,
     mealOf: mealOf, cleanSections: cleanSections, sectionsFor: sectionsFor,
-    coverLayout: coverLayout, cleanCover: cleanCover, bookPhotos: bookPhotos,
+    coverLayout: coverLayout, cleanCover: cleanCover, bookPhotos: bookPhotos, bookIcon: bookIcon,
     version: CORE_VERSION
   };
   root.RecipeCore = api;
