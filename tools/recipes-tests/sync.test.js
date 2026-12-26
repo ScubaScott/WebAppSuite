@@ -312,6 +312,9 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   await a.goto(URL_APP, { waitUntil: 'networkidle0' });
   await sleep(400);
   check(await a.$$eval('.recipe-card .label', e => e.some(l => l.textContent === 'Dinner' && l.tagName === 'SPAN')), 'a recipe card names its tags');
+  const bookName = await a.evaluate(i => RecipeApp.data.cookbooks.find(k => k.id === i).name, bookId);
+  check(await a.$$eval('.recipe-card .label--book', (e, n) => e.some(l => l.textContent === n), bookName), 'and its cookbooks, in their own colour');
+  await a.screenshot({ path: path.join(site, 'labels.png') });
   await a.goto(URL_APP + '#/books', { waitUntil: 'networkidle0' });
   await sleep(400);
   const loose = await a.evaluate(() => {

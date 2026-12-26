@@ -1,7 +1,7 @@
-// Recipes app v2.7: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
+// Recipes app v2.8: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
 // Screens are registered in RecipeApp.screens by view.js, editor.js and settings.js. A screen is
 // render(container, id) and may return { canLeave() } to hold back navigation.
-const APP_VERSION = '2.7';
+const APP_VERSION = '2.8';
 const DRAFT_KEY = 'recipesDraft';        // unsaved editor work: { key: recipe id or 'new', model }
 const OWNER_KEY = 'recipes_owner';       // the profile whose records are on this device
 
@@ -182,10 +182,14 @@ const RecipeApp = (function () {
 
   /* ------------------------------------------------------------- the list */
 
-  /** Small labels naming a recipe's tags, in tag group order; '' when it has none. They are not buttons. */
+  /** Small labels naming a recipe's tags (in tag group order) and then its cookbooks; '' when it has neither. */
   function tagLabels(recipe) {
     const names = liveGroups().flatMap(group => liveTags(group.id).filter(t => recipe.tag_ids.includes(t.id)).map(t => t.name));
-    return names.length ? el('div', { class: 'labels' }, names.map(name => el('span', { class: 'label', text: name }))) : '';
+    const books = data.cookbooks.filter(c => !c.deleted && c.recipe_ids.includes(recipe.id)).map(c => c.name)
+      .sort((a, b) => a.localeCompare(b));
+    return names.length || books.length ? el('div', { class: 'labels' },
+      names.map(name => el('span', { class: 'label', text: name })),
+      books.map(name => el('span', { class: 'label label--book', text: name }))) : '';
   }
 
   function card(recipe) {
