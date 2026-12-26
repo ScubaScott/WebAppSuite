@@ -1,4 +1,4 @@
-// Recipes import screen v1.1: a recipe from a web link, pasted text or photos of a page. Each way produces a draft
+// Recipes import screen v1.2: a recipe from a web link, pasted text or photos of a page. Each way produces a draft
 // that opens in the editor for checking; nothing is saved until Save there.
 (function () {
   'use strict';
@@ -196,7 +196,8 @@
       el('p', { class: 'muted', text: 'Drag on a picture to read only that part. Printed text reads best; handwriting does not.' }),
       el('label', { class: 'check' }, keep, 'Keep the photo as the recipe picture'),
       button('Read the text', read, 'btn--primary btn--wide'));
-    const input = el('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, id: 'importPhotos', onchange: async () => {
+    async function addPages(event) {
+      const input = event.target;
       const files = [...input.files];
       input.value = '';
       for (const file of files.slice(0, RecipeCore.PHOTOS_MAX - pages.length)) {
@@ -210,7 +211,9 @@
         }
       }
       tools.hidden = !pages.length;
-    } });
+    }
+    const input = el('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, id: 'importPhotos', onchange: addPages });
+    const camera = el('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, id: 'importCamera', onchange: addPages });
 
     async function read(event) {
       const btn = event.currentTarget;
@@ -233,7 +236,8 @@
     }
 
     return el('section', { class: 'card' }, el('h3', { text: 'From a photo' }),
-      button('Take or choose a photo', () => input.click(), 'btn--wide'), input, box, tools);
+      el('div', { class: 'toolbar' }, button('Take a photo', () => camera.click()), button('Choose a photo', () => input.click())),
+      input, camera, box, tools);
   }
 
   /* --------------------------------------------------------------- screen */

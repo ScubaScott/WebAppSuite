@@ -94,7 +94,8 @@ const PAGE = `<html><head><script type="application/ld+json">{"@type":"Recipe","
   });
   const file = path.join(os.tmpdir(), 'recipes-scan.png');
   fs.writeFileSync(file, Buffer.from(data, 'base64'));
-  await (await page.$('#importPhotos')).uploadFile(file);
+  check(await page.$eval('#importCamera', e => e.getAttribute('capture') === 'environment'), 'the camera can be opened directly');
+  await (await page.$('#importCamera')).uploadFile(file);
   await page.waitForSelector('.crop');
   await shot('photo');
   await click('Read the text');

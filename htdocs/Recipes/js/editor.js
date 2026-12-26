@@ -1,4 +1,4 @@
-// Recipes editor v1.4: adds or changes a recipe. The work in progress is kept as a draft on the device, so it
+// Recipes editor v1.5: adds or changes a recipe. The work in progress is kept as a draft on the device, so it
 // survives the page being reloaded (a phone may do that while the camera is open).
 (function () {
   'use strict';
@@ -246,12 +246,15 @@
 
     const photoBox = el('div', { class: 'photo-grid' });
     const fileInput = el('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: addPhotos });
+    const cameraInput = el('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, onchange: addPhotos });
     const addPhotoBtn = button('+ Add photo', () => fileInput.click());
+    const takePhotoBtn = button('Take a photo', () => cameraInput.click());
 
-    async function addPhotos() {
-      const files = [...fileInput.files];
-      fileInput.value = '';
-      addPhotoBtn.disabled = true;
+    async function addPhotos(event) {
+      const input = event.target;
+      const files = [...input.files];
+      input.value = '';
+      addPhotoBtn.disabled = takePhotoBtn.disabled = true;
       try {
         for (const file of files) {
           if (model.photo_ids.length >= RecipeCore.PHOTOS_MAX) {
@@ -276,7 +279,7 @@
             : button('Make cover', () => { model.photo_ids.unshift(model.photo_ids.splice(index, 1)[0]); changed(); drawPhotos(); }, 'small'),
           button('Remove', () => { model.photo_ids.splice(index, 1); changed(); drawPhotos(); }, 'small')));
       });
-      addPhotoBtn.disabled = model.photo_ids.length >= RecipeCore.PHOTOS_MAX;
+      addPhotoBtn.disabled = takePhotoBtn.disabled = model.photo_ids.length >= RecipeCore.PHOTOS_MAX;
     }
 
     /* ------------------------------------------------------------ tags etc. */
@@ -377,7 +380,8 @@
             const [name, label] = spec.split(':');
             return field(label, model[name], v => { model[name] = v; }, { type: 'number', min: 0, inputmode: 'numeric' });
           }))),
-      el('section', { class: 'card' }, el('h3', { text: 'Photos' }), photoBox, fileInput, addPhotoBtn),
+      el('section', { class: 'card' }, el('h3', { text: 'Photos' }), photoBox, fileInput, cameraInput,
+        el('div', { class: 'toolbar' }, takePhotoBtn, addPhotoBtn)),
       el('section', { class: 'card' }, el('h3', { text: 'Ingredients' }),
         ingredientBox,
         el('div', { class: 'toolbar' }, button('+ Section', addSection), pasteIngredients.toggle, reorderBtn),
