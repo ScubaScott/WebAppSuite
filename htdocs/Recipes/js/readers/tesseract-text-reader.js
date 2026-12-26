@@ -1,5 +1,6 @@
-// Recipes text reader v1.0: reads printed text from pictures with the suite's on-device Tesseract engine
-// (shared with Bingo, downloaded once). A reader is { load(onStage), read(canvases, onStage) -> text, dispose() };
+// Recipes text reader v1.1: reads printed text from pictures with the suite's on-device Tesseract engine
+// (shared with Bingo, downloaded once). A reader is { load(onStage), read(canvases, onStage) -> { text, words }, dispose() },
+// where each word is { text, confidence 0-100, dictionary };
 // another reader with the same shape can replace this one.
 const TesseractTextReader = (() => {
   'use strict';
@@ -19,16 +20,17 @@ const TesseractTextReader = (() => {
     worker = w;
   }
 
-  /** The text of each picture in turn, joined. */
+  /** The text of each picture in turn, joined, and what was made of every word. */
   async function read(canvases, onStage) {
     await load(onStage);
-    const pages = [];
+    const pages = [], words = [];
     for (let i = 0; i < canvases.length; i++) {
       if (onStage) onStage('Reading page ' + (i + 1) + ' of ' + canvases.length + '…');
       const { data } = await worker.recognize(canvases[i]);
       pages.push(data.text);
+      data.words.forEach(w => words.push({ text: w.text, confidence: w.confidence, dictionary: !!w.in_dictionary }));
     }
-    return pages.join('\n');
+    return { text: pages.join('\n'), words };
   }
 
   async function dispose() {

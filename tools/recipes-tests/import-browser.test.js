@@ -104,6 +104,38 @@ const PAGE = `<html><head><script type="application/ld+json">{"@type":"Recipe","
   check((await page.$$('textarea[aria-label^="Step"]')).length === 2, 'photo steps are read');
   check((await page.$$('.photo-grid__img')).length === 1, 'the photo is kept with the recipe');
 
+  // A flawed page: problems are flagged, and a suggested spelling can be taken
+  await click('Cancel');
+  await click('Discard changes');
+  await page.evaluate(() => { location.hash = '#/import'; });
+  await sleep(200);
+  const flawed = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 1200; c.height = 900;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 1200, 900);
+    g.fillStyle = '#000'; g.font = '40px Georgia';
+    ['Mincemeat Pie', 'Ingredients', '1 1/2 cups raisins', '2 1/4 tsp cinamon', '1/2 cup brown sugar', 'Directions',
+      'Combine all ingredients in a large pot.', 'Simmer for 45 minutes, stiring often.'].forEach((t, i) => g.fillText(t, 80, 100 + i * 90));
+    return c.toDataURL().split(',')[1];
+  });
+  fs.writeFileSync(file, Buffer.from(flawed, 'base64'));
+  await (await page.$('#importPhotos')).uploadFile(file);
+  await page.waitForSelector('.crop');
+  await click('Read the text');
+  await page.waitForSelector('.card--review', { timeout: 90000 });
+  const amounts = await page.$$eval('.ing-amount', e => e.map(i => i.value).filter(Boolean));
+  check(amounts.join('|') === '1 1/2|2 1/4|1/2', 'fractions come through: ' + amounts.join('|'));
+  const checks = await page.$eval('.checks', e => e.textContent);
+  check(/cinamon/.test(checks) && /stiring/.test(checks), 'misspellings are listed: ' + checks);
+  await shot('photo-checks');
+  await click('Use “cinnamon”');
+  await click('Use “stirring”');
+  check((await names()).includes('cinnamon'), 'the ingredient is respelled');
+  check(/stirring often/.test(await page.$$eval('textarea[aria-label^="Step"]', e => e.map(t => t.value).join(' '))), 'the step is respelled');
+  check(!(await page.$('.checks li')), 'dealt-with problems leave the list');
+  check((await page.$$('.photo-grid__img')).length === 1, 'the flawed photo is kept too');
+
   // Shared from another app
   await click('Cancel');
   await click('Discard changes');

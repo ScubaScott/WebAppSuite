@@ -1,4 +1,4 @@
-// Recipes import screen v1.0: a recipe from a web link, pasted text or photos of a page. Each way produces a draft
+// Recipes import screen v1.1: a recipe from a web link, pasted text or photos of a page. Each way produces a draft
 // that opens in the editor for checking; nothing is saved until Save there.
 (function () {
   'use strict';
@@ -31,9 +31,16 @@
     delete recipe.image;
     delete recipe.keywords;
     const model = RecipeApp.editorModel(recipe);
-    model.ingredients.forEach((line, i) => { if (recipe.ingredients[i] && RecipeTextImport.unsure(recipe.ingredients[i])) line.unsure = true; });
+    const found = meta.checks || { lines: [], words: [], notes: [] };
+    model.ingredients.forEach((line, i) => {
+      if (!recipe.ingredients[i]) return;
+      const why = found.lines[i] || [];
+      if (why.length) line.why = why;
+      if (why.length || RecipeTextImport.unsure(recipe.ingredients[i])) line.unsure = true;
+    });
     localStorage.setItem(DRAFT_KEY, JSON.stringify({ key: 'new', model, review: {
-      note: meta.note || '', text: (meta.text || '').slice(0, 20000), duplicates: duplicates(recipe.title, recipe.source.url)
+      note: meta.note || '', text: (meta.text || '').slice(0, 20000), duplicates: duplicates(recipe.title, recipe.source.url),
+      words: found.words, checks: found.notes, photo: !!meta.checks
     } }));
     go('#/new');
   }
@@ -90,6 +97,16 @@
   }
 
   /* --------------------------------------------------------------- photos */
+
+  /** Text read from a photo: repaired, parsed, and checked for spelling, amounts and units. */
+  async function fromReading(reading, photoIds) {
+    const fixed = RecipeOcrCheck.repair(reading.text);
+    const fields = RecipeTextImport.parse(fixed.text);
+    if (!fields.ingredients.length && !fields.steps.length && !fields.title) throw new Error('No printed recipe was found in that picture.');
+    const checks = RecipeOcrCheck.check(fields, reading.words, fixed.changes);
+    await review(fields, { text: reading.text, photoIds, checks,
+      note: checks.poor ? 'This picture was hard to read. A closer, sharper picture in good light will do much better.' : '' });
+  }
 
   const MAX_SIDE = 2400;
 
@@ -154,6 +171,8 @@
       button('Remove', () => remove(api), 'btn--danger')));
     const api = {
       node,
+      /** The whole picture, turned as chosen. */
+      whole: () => source,
       /** The chosen part of the picture. */
       result() {
         const c = crop || { x: 0, y: 0, w: 1, h: 1 };
@@ -175,7 +194,7 @@
     const keep = el('input', { type: 'checkbox', checked: true });
     const tools = el('div', { hidden: true },
       el('p', { class: 'muted', text: 'Drag on a picture to read only that part. Printed text reads best; handwriting does not.' }),
-      el('label', { class: 'check' }, keep, 'Keep these pictures with the recipe'),
+      el('label', { class: 'check' }, keep, 'Keep the photo as the recipe picture'),
       button('Read the text', read, 'btn--primary btn--wide'));
     const input = el('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, id: 'importPhotos', onchange: async () => {
       const files = [...input.files];
@@ -197,17 +216,16 @@
       const btn = event.currentTarget;
       btn.disabled = true;
       try {
-        const canvases = pages.map(p => p.result());
-        const text = await TesseractTextReader.read(canvases, status);
+        const reading = await TesseractTextReader.read(pages.map(p => p.result()), status);
         const photoIds = [];
         if (keep.checked) {
-          for (const canvas of canvases) {
+          for (const canvas of pages.map(p => p.whole())) {
             const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.9));
             photoIds.push((await RecipePhotos.add(blob)).id);
           }
         }
         status('');
-        await fromText(text, { photoIds, note: 'Read from a photo. Compare each amount with the original text below.' });
+        await fromReading(reading, photoIds);
       } catch (err) {
         status(err.message || 'The text could not be read.');
       }

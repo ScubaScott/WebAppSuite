@@ -1,4 +1,4 @@
-// Recipes editor v1.3: adds or changes a recipe. The work in progress is kept as a draft on the device, so it
+// Recipes editor v1.4: adds or changes a recipe. The work in progress is kept as a draft on the device, so it
 // survives the page being reloaded (a phone may do that while the camera is open).
 (function () {
   'use strict';
@@ -73,13 +73,52 @@
     /* ---------------------------------------------------------- ingredients */
 
     // One line per ingredient. A blank line always waits at the end; blank lines are dropped on save.
+    const boxes = {};                 // the title, description and notes fields, by name
+
+    // Puts the suggested spelling everywhere the word appears
+    function respell(problem) {
+      const whole = new RegExp('(^|[^A-Za-z’\'])' + problem.word + '(?![A-Za-z’\'])', 'g');
+      const put = text => String(text).replace(whole, (all, lead) => lead + problem.suggest);
+      ['title', 'description', 'notes'].forEach(name => {
+        model[name] = put(model[name] || '');
+        boxes[name].querySelector('input, textarea').value = model[name];
+      });
+      model.steps = model.steps.map(put);
+      model.ingredients.forEach(line => { line.name = put(line.name); });
+      drawSteps();
+      drawIngredients();
+    }
+
+    // Spelling and other doubts from reading a photo, each dismissed or corrected with one tap
+    const checkBox = el('div', {});
+    function drawChecks() {
+      checkBox.textContent = '';
+      const drop = (list, item) => { list.splice(list.indexOf(item), 1); changed(); drawChecks(); };
+      const words = review.words || [], notes = review.checks || [];
+      const flagged = model.ingredients.filter(l => l.unsure).length;
+      if (review.photo) {
+        checkBox.append(el('p', { class: 'note' + (flagged + words.length + notes.length ? ' warn' : ''), text: flagged + words.length + notes.length
+          ? 'Check these against the photo. ' + (flagged ? flagged + (flagged === 1 ? ' ingredient line is' : ' ingredient lines are') + ' highlighted below.' : '')
+          : 'No problems were spotted. Still compare the amounts with the photo.' }));
+      }
+      if (words.length || notes.length) {
+        checkBox.append(el('ul', { class: 'checks' },
+          notes.map(note => el('li', {}, el('span', { text: note }), button('OK', () => drop(notes, note), 'small'))),
+          words.map(p => el('li', {}, el('span', { text: p.message }),
+            p.suggest ? button('Use “' + p.suggest + '”', () => { respell(p); drop(words, p); }, 'small btn--primary') : '',
+            button('It’s right', () => drop(words, p), 'small')))));
+      }
+    }
+
     // What an import read, so it can be checked against the recipe below
     function reviewCard() {
-      const unsure = model.ingredients.some(l => l.unsure);
+      const unsure = !review.photo && model.ingredients.some(l => l.unsure);
+      drawChecks();
       return el('section', { class: 'card card--review' }, el('h3', { text: 'Check the import' }),
         el('p', { class: 'muted', text: 'Nothing is saved until you tap Save.' + (unsure ? ' Highlighted lines may be wrong.' : '') }),
         review.note ? el('p', { class: 'note', text: review.note }) : '',
         review.duplicates.length ? el('p', { class: 'note warn', text: 'You may already have this recipe: ' + review.duplicates.join(', ') }) : '',
+        checkBox,
         review.text ? el('details', {}, el('summary', { text: 'Original text' }), el('p', { class: 'pre', text: review.text })) : '');
     }
 
@@ -102,7 +141,10 @@
       const update = (name, e) => {
         line[name] = e.target.value;
         delete line.unsure;
+        delete line.why;
         row.classList.remove('ing-row--unsure');
+        const why = row.querySelector('.ing-why');
+        if (why) why.remove();
         e.target.removeAttribute('aria-invalid');
         changed();
         if (needsBlank()) addBlank();
@@ -147,6 +189,7 @@
           drawIngredients();
         }, 'ing-btn', { 'aria-label': 'Remove line', tabindex: -1 }));
       }
+      if (line.why) row.append(el('p', { class: 'ing-why', text: line.why.join(' ') }));
       return row;
     }
 
@@ -324,8 +367,8 @@
       restored && !review ? el('p', { class: 'note' }, 'Your unsaved changes were restored. ',
         button('Discard them', () => { clearDraft(); dirty = false; view.textContent = ''; render(view, id); }, 'small')) : '',
       el('section', { class: 'card' },
-        field('Title', model.title, v => { model.title = v; }, { maxlength: RecipeCore.TITLE_MAX }),
-        field('Description', model.description, v => { model.description = v; }, { rows: 2 }, 'textarea'),
+        boxes.title = field('Title', model.title, v => { model.title = v; }, { maxlength: RecipeCore.TITLE_MAX }),
+        boxes.description = field('Description', model.description, v => { model.description = v; }, { rows: 2 }, 'textarea'),
         el('div', { class: 'field-row' },
           field('Makes', model.servings.amount, v => { model.servings.amount = v; }, { type: 'number', min: 0, step: 'any', inputmode: 'decimal' }),
           servingsLabel),
@@ -347,7 +390,7 @@
         el('span', { class: 'muted', text: 'Rating' }), stars,
         el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: model.favorite,
           onchange: e => { model.favorite = e.target.checked; changed(); } }), 'Favorite'),
-        field('Notes', model.notes, v => { model.notes = v; }, { rows: 3 }, 'textarea'),
+        boxes.notes = field('Notes', model.notes, v => { model.notes = v; }, { rows: 3 }, 'textarea'),
         field('Source name', model.source.name, v => { model.source.name = v; }, { placeholder: 'Grandma, a book, a website' }),
         field('Source link', model.source.url, v => { model.source.url = v; }, { type: 'url', inputmode: 'url' }),
         field('Nutrition', model.nutrition_text, v => { model.nutrition_text = v; }, { rows: 2 }, 'textarea')),
