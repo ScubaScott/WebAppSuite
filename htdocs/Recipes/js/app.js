@@ -1,7 +1,7 @@
-// Recipes app v2.8: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
+// Recipes app v2.9: shared helpers, the in-memory copy of the records, the hash router and the recipe list.
 // Screens are registered in RecipeApp.screens by view.js, editor.js and settings.js. A screen is
 // render(container, id) and may return { canLeave() } to hold back navigation.
-const APP_VERSION = '2.8';
+const APP_VERSION = '2.9';
 const DRAFT_KEY = 'recipesDraft';        // unsaved editor work: { key: recipe id or 'new', model }
 const OWNER_KEY = 'recipes_owner';       // the profile whose records are on this device
 
@@ -221,7 +221,15 @@ const RecipeApp = (function () {
         const none = !data.recipes.some(r => !r.deleted);
         results.append(el('p', { class: 'empty', text: none ? 'No recipes yet. Add your first one.' : 'No recipes match.' }));
       }
-      results.append(...found.map(card));
+      const group = liveGroups().find(g => g.id === data.settings.group_by);
+      results.className = group && found.length ? '' : 'cards';
+      if (!group || !found.length) {
+        results.append(...found.map(card));
+        return;
+      }
+      results.append(...RecipeCore.groupByTag(found, data.tags, group.id).map(section => el('div', { class: 'book-section' },
+        el('h3', { text: section.title || 'No ' + group.name.toLowerCase() + ' tag' }),
+        el('div', { class: 'cards' }, section.items.map(card)))));
     }
 
     function toggle(id) {
@@ -232,12 +240,18 @@ const RecipeApp = (function () {
     }
 
     function drawFilters() {
-      filterBtn.textContent = 'Tags' + (listState.tagIds.length ? ' (' + listState.tagIds.length + ')' : '');
+      const chosen = listState.tagIds.length + (listState.favorite ? 1 : 0);
+      filterBtn.textContent = 'Tags' + (chosen ? ' (' + chosen + ')' : '');
       filterBtn.setAttribute('aria-expanded', listState.filtersOpen);
       filters.hidden = !listState.filtersOpen;
       filters.textContent = '';
       // Only tags that some recipe carries are offered
       const used = new Set(data.recipes.filter(r => !r.deleted).flatMap(r => r.tag_ids));
+      filters.append(el('div', { class: 'chips' }, button('♥ Favorites', () => {
+        listState.favorite = !listState.favorite;
+        drawFilters();
+        drawResults();
+      }, 'chip', { 'aria-pressed': String(listState.favorite) })));
       if (!used.size) filters.append(el('p', { class: 'muted', text: 'No recipes are tagged yet.' }));
       liveGroups().forEach(group => {
         const tags = liveTags(group.id).filter(t => used.has(t.id));
@@ -245,14 +259,8 @@ const RecipeApp = (function () {
         filters.append(el('div', {}, el('h3', { text: group.name }), el('div', { class: 'chips' },
           tags.map(t => button(t.name, () => toggle(t.id), 'chip', { 'aria-pressed': String(listState.tagIds.includes(t.id)) })))));
       });
-      if (listState.tagIds.length) filters.append(button('Clear tags', () => { listState.tagIds = []; drawFilters(); drawResults(); }));
+      if (chosen) filters.append(button('Clear filters', () => { listState.tagIds = []; listState.favorite = false; drawFilters(); drawResults(); }));
     }
-
-    const favBtn = button('♥ Favorites', () => {
-      listState.favorite = !listState.favorite;
-      favBtn.setAttribute('aria-pressed', String(listState.favorite));
-      drawResults();
-    }, 'chip', { 'aria-pressed': String(listState.favorite) });
 
     const sort = el('select', { 'aria-label': 'Sort by', onchange: async e => {
       data.settings = Object.assign({}, data.settings, { sort: e.target.value, updated_at: RecipeStore.now(), deleted: false });
@@ -261,6 +269,14 @@ const RecipeApp = (function () {
     } }, [['title', 'A to Z'], ['newest', 'Newest'], ['updated', 'Recently changed'], ['rating', 'Top rated'], ['made', 'Recently made']]
       .map(([value, label]) => el('option', { value, text: label })));
     sort.value = data.settings.sort;
+
+    const groupBy = el('select', { 'aria-label': 'Group by', onchange: async e => {
+      data.settings = Object.assign({}, data.settings, { group_by: e.target.value, updated_at: RecipeStore.now(), deleted: false });
+      await RecipeStore.put('settings', data.settings);
+      drawResults();
+    } }, el('option', { value: '', text: 'No grouping' }),
+      liveGroups().map(g => el('option', { value: g.id, text: 'By ' + g.name.toLowerCase() })));
+    groupBy.value = liveGroups().some(g => g.id === data.settings.group_by) ? data.settings.group_by : '';
 
     view.append(
       RecipeStore.isPersistent() ? '' : el('p', { class: 'note', text: 'This browser is not saving data. Recipes will be lost when the page closes.' }),
@@ -271,7 +287,7 @@ const RecipeApp = (function () {
         button('Cookbooks', () => go('#/books'))),
       el('input', { type: 'search', class: 'search', placeholder: 'Search recipes or ingredients', 'aria-label': 'Search recipes',
         value: listState.search, oninput: e => { listState.search = e.target.value; drawResults(); } }),
-      el('div', { class: 'toolbar' }, favBtn, filterBtn, sort),
+      el('div', { class: 'toolbar' }, filterBtn, groupBy, sort),
       filters,
       results);
     drawFilters();

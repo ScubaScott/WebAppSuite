@@ -1,10 +1,10 @@
-// Recipes core v1.7: pure functions, no DOM, no storage and no network.
+// Recipes core v1.8: pure functions, no DOM, no storage and no network.
 // Recipe and tag records, cleaning what the editor hands over, search, tag filtering, sorting and spotting amounts
 // written inside directions. Every record carries id, created_at, updated_at and deleted.
 (function (root) {
   'use strict';
 
-  var CORE_VERSION = '1.7';
+  var CORE_VERSION = '1.8';
   var Nutrition = root.RecipeNutrition || (typeof require === 'function' ? require('./nutrition-core.js') : null);
   var TITLE_MAX = 200;
   var TEXT_MAX = 5000;
@@ -98,6 +98,20 @@
       if (names.length) return names[0];
     }
     return '';
+  }
+
+  /**
+   * Recipes under the tags of one tag group: [{ title, items }], tags A to Z, each keeping the order of the list.
+   * A recipe with several of the tags is under each of them; those with none come last, under an empty title.
+   */
+  function groupByTag(recipes, tags, groupId) {
+    var out = tags.filter(function (t) { return !t.deleted && t.group_id === groupId; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name); })
+      .map(function (t) { return { title: t.name, items: recipes.filter(function (r) { return r.tag_ids.indexOf(t.id) >= 0; }) }; });
+    var placed = {};
+    out.forEach(function (section) { section.items.forEach(function (r) { placed[r.id] = true; }); });
+    out.push({ title: '', items: recipes.filter(function (r) { return !placed[r.id]; }) });
+    return out.filter(function (section) { return section.items.length; });
   }
 
   /** A cookbook's own sections, cleaned; null when it is arranged automatically. */
@@ -286,7 +300,7 @@
   function cleanRecord(store, r) {
     if (!r || typeof r !== 'object' || !ID.test(r.id) || !STAMP.test(r.updated_at)) return null;
     var base = { id: r.id, created_at: STAMP.test(r.created_at) ? r.created_at : r.updated_at, updated_at: r.updated_at, deleted: !!r.deleted };
-    if (store === 'settings') return r.id === 'settings' ? Object.assign(base, { sort: text(r.sort, 20) || 'title', units: r.units === 'us' || r.units === 'metric' ? r.units : '' }) : null;
+    if (store === 'settings') return r.id === 'settings' ? Object.assign(base, { sort: text(r.sort, 20) || 'title', group_by: ID.test(r.group_by) ? r.group_by : '', units: r.units === 'us' || r.units === 'metric' ? r.units : '' }) : null;
     if (store === 'cookbooks') return Object.assign(base, { name: text(r.name, 80), description: text(r.description),
       recipe_ids: (Array.isArray(r.recipe_ids) ? r.recipe_ids : []).filter(function (id) { return ID.test(id); }).slice(0, 1000),
       sections: cleanSections(r.sections), cover: cleanCover(r.cover), icon_photo_id: ID.test(r.icon_photo_id) ? r.icon_photo_id : '' });
@@ -342,7 +356,7 @@
   var api = {
     TITLE_MAX: TITLE_MAX, PHOTOS_MAX: PHOTOS_MAX, EPOCH: EPOCH, starterTags: starterTags, safeUrl: safeUrl, emptyRecipe: emptyRecipe,
     buildRecipe: buildRecipe, totalMinutes: totalMinutes, minutesText: minutesText, find: find, mentionsAmount: mentionsAmount, restorePlan: restorePlan, asText: asText, cleanMade: cleanMade, durations: durations,
-    mealOf: mealOf, cleanSections: cleanSections, sectionsFor: sectionsFor,
+    mealOf: mealOf, groupByTag: groupByTag, cleanSections: cleanSections, sectionsFor: sectionsFor,
     coverLayout: coverLayout, cleanCover: cleanCover, bookPhotos: bookPhotos, bookIcon: bookIcon,
     version: CORE_VERSION
   };

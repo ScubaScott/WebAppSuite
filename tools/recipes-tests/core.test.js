@@ -198,4 +198,11 @@ test('nutrition', () => {
   assert.deepStrictEqual(saved.ingredients.map(i => !!i.food), [true, false]);
 });
 
+test('grouping by a tag group repeats a recipe under each of its tags', () => {
+  const tags = [{ id: 't2', group_id: 'g', name: 'Lunch' }, { id: 't1', group_id: 'g', name: 'Dinner' }, { id: 't3', group_id: 'other', name: 'X' }];
+  const list = [{ id: 'a', tag_ids: ['t1', 't2'] }, { id: 'b', tag_ids: ['t3'] }, { id: 'c', tag_ids: ['t2'] }];
+  assert.deepStrictEqual(C.groupByTag(list, tags, 'g').map(s => [s.title, s.items.map(r => r.id).join()]),
+    [['Dinner', 'a'], ['Lunch', 'a,c'], ['', 'b']]);
+});
+
 console.log(passed + ' tests passed' + (process.exitCode ? ', some FAILED' : ''));

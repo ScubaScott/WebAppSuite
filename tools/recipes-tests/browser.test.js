@@ -32,7 +32,7 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   const shot = async name => { if (shots) await page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); };
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
-  check((await text('#version')) === 'v2.8', 'footer shows the version');
+  check((await text('#version')) === 'v2.9', 'footer shows the version');
   check(await page.$eval('#appsLink', e => !e.hidden), 'list has Back to Apps');
 
   await click('+ New recipe');
@@ -117,7 +117,16 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   check((await page.$$('.recipe-card')).length === 0, 'search filters');
   await page.$eval('.search', e => { e.value = ''; e.dispatchEvent(new Event('input')); });
   await click('Tags');
+  await click('♥ Favorites');
+  check((await page.$$('.recipe-card')).length === 1 && /Tags \(1\)/.test(await text('#view .toolbar')), 'favorites is a filter under Tags');
+  await click('Clear filters');
+  const groupId = await page.$$eval('select[aria-label="Group by"] option', o => o.find(x => x.textContent === 'By meal').value);
+  await page.select('select[aria-label="Group by"]', groupId);
+  await sleep(200);
+  check((await page.$$eval('#view .book-section h3, main .book-section h3', h => h.map(x => x.textContent).join('|'))) === 'Dinner', 'grouped under the meal tag');
+  check((await page.$$('.recipe-card')).length === 1, 'the grouped list holds the recipe');
   await shot('list');
+  await page.select('select[aria-label="Group by"]', '');
 
   await page.click('#gearBtn');
   await sleep(150);

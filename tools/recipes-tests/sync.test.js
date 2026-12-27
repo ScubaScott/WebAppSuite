@@ -40,7 +40,9 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
     await sleep(100);
     await page.evaluate(async () => { await RecipeSync.syncNow(); });
     await sleep(100);
-    const s = await page.evaluate(() => RecipeSync.state());
+    // Another sync may be scheduled at any moment, so the state is taken as soon as none is running
+    const settled = await page.waitForFunction(() => RecipeSync.state().status !== 'syncing' && RecipeSync.state());
+    const s = await settled.jsonValue();
     if (s.status !== 'idle') errors.push('sync ' + s.status + ' ' + s.message);
     return s;
   };
@@ -306,7 +308,7 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   await sleep(400);
   await a.evaluate(() => [...document.querySelectorAll('button')].find(x => /^Tags/.test(x.textContent)).click());
   const pills = await a.evaluate(() => [...document.querySelectorAll('.filters .chip')].map(x => x.textContent));
-  check(pills.join() === 'Dinner', 'only tags in use are offered: ' + pills.join());
+  check(pills.join() === '♥ Favorites,Dinner', 'only tags in use are offered: ' + pills.join());
 
   // Tags show as small labels, and recipes in no cookbook are listed under None
   await a.goto(URL_APP, { waitUntil: 'networkidle0' });
