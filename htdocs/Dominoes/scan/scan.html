@@ -125,6 +125,10 @@
                 <h2>Review pips</h2>
                 <button type="button" id="addTileBtn" class="btn btn-ghost">+ Tile</button>
             </div>
+            <button type="button" id="reviewPhotoBtn" class="review-photo" hidden>
+                <canvas id="reviewPhoto" aria-hidden="true"></canvas>
+                <span class="muted">Tap the photo to change the outlines</span>
+            </button>
             <p class="muted">Tap a tile to correct it. Outlined tiles need a second look.</p>
             <ul id="tileGrid" class="tile-grid"></ul>
             <p id="reviewEmpty" class="muted" hidden>No tiles yet. Use + Tile to add one.</p>

@@ -1,9 +1,10 @@
 // Domino scanner page controller version identifier
-const SCAN_PAGE_VERSION = '1.8';
+const SCAN_PAGE_VERSION = '1.9';
 
-// Photo to score: gets a photo (live camera, or a file the user picks), shows the detected tile outlines for the
-// user to confirm, straightens and counts each tile, lets the user correct the result in the review grid, then hands the hand's score back to the
-// game. The game page records it (see consumePendingScan in ../app.js), so there is one writer of game state.
+// Photo to score: gets a photo (live camera, or a file the user picks), finds, straightens and counts each tile,
+// lets the user correct the result in the review grid, then hands the hand's score back to the game. The outline step is
+// shown only when detection needs help (no tiles, or tiles touching side by side) or when the photo on the review step is
+// tapped. The game page records it (see consumePendingScan in ../app.js), so there is one writer of game state.
 
 const SCAN_STORAGE = { game: 'dominoGame', pending: 'dominoPendingScan', prefs: 'dominoScanPrefs' };
 const MAX_PHOTO_DIM = 3000;          // photos are reduced to this size before analysis
@@ -17,6 +18,7 @@ let scanRound = 0;                   // round index being scored
 let photo = null;                    // { canvas, img } the loaded photo and its pixels
 let detection = null;                // result of DominoTiles.detect for the current photo
 const excluded = new Set();          // detected tiles the user tapped to leave out
+let outlinesChanged = false;         // true when the outlines differ from the ones the review grid was counted from
 let review = null;                   // DominoReview controller
 let live = null;                     // DominoLive controller
 
@@ -25,7 +27,7 @@ let live = null;                     // DominoLive controller
 // Shows one step section (and the sticky review bar only on the review step)
 function showStep(name) {
     // Leaving the live step always turns the camera off
-    if (name !== 'stepLive' && live && live.isRunning()) live.stop();
+    if (name !== 'stepLive' && live) live.stop();
     ['stepError', 'stepPhoto', 'stepLive', 'stepOutline', 'stepReview'].forEach(id => {
         scanEl(id).hidden = id !== name;
     });
@@ -81,17 +83,23 @@ async function onPhotoChosen(event) {
         return;
     }
     setPhotoStatus('');
-    openOutlineStep();
+    processPhoto();
 }
 
-// Shows the outline step for the current photo
-function openOutlineStep() {
+// Finds the tiles in a new photo and goes straight to the review grid. Stays on the outline step when there is nothing to
+// review or tiles are touching side by side.
+function processPhoto() {
     showStep('stepOutline');
+    scanEl('photoCanvas').height = 0;
+    scanEl('useTilesBtn').disabled = true;
     // Clear the previous photo's summary until this photo's tiles are found
     scanEl('outlineSummary').textContent = 'Finding tiles...';
     scanEl('outlineWarn').hidden = true;
-    // Let the outline step paint before the (brief) detection work starts
-    setTimeout(runDetection, 30);
+    // Let the "Finding tiles" message paint before the (brief) detection work starts
+    setTimeout(() => {
+        runDetection();
+        if (detection && detection.tiles.length && !detection.uncertain.length) useTiles();
+    }, 30);
 }
 
 // ───────────────────────── Live camera ─────────────────────────
@@ -136,7 +144,7 @@ function onLiveCaptured(canvas) {
     photo = { canvas, img: canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, canvas.width, canvas.height) };
     scanEl('tileColorSelect').value = scanEl('liveColorSelect').value;
     setPhotoStatus('');
-    openOutlineStep();
+    processPhoto();
 }
 
 // Downloads the current photo as a JPEG, so it can be kept for tuning the scanner
@@ -160,6 +168,7 @@ function runDetection() {
     if (!photo) return;
     detection = DominoTiles.detect(photo.img, { tileColor: scanEl('tileColorSelect').value });
     excluded.clear();
+    outlinesChanged = true;
     drawOutlines();
 }
 
@@ -235,6 +244,7 @@ function onOutlineTap(event) {
     const index = detection.tiles.findIndex(t => insideQuad(x, y, t.corners));
     if (index < 0) return;
     if (excluded.has(index)) excluded.delete(index); else excluded.add(index);
+    outlinesChanged = true;
     drawOutlines();
 }
 
@@ -269,7 +279,34 @@ function useTiles() {
         items.push({ canvas, dividerX: result.dividerX, left: result.left, right: result.right });
     });
     review.setTiles(items);
+    outlinesChanged = false;
+    showReview();
+}
+
+// Opens the review step, with a small copy of the outlined photo when the tiles came from one
+function showReview() {
+    const button = scanEl('reviewPhotoBtn');
+    button.hidden = !photo;
+    if (photo) {
+        const source = scanEl('photoCanvas');
+        const copy = scanEl('reviewPhoto');
+        copy.width = source.width;
+        copy.height = source.height;
+        copy.getContext('2d').drawImage(source, 0, 0);
+    }
     showStep('stepReview');
+}
+
+// Leaves the outline step for the review grid. Unchanged outlines keep the grid as it is; changed ones are counted again,
+// after a warning when that would replace corrections made by hand.
+async function onUseTiles() {
+    if (!outlinesChanged) { showReview(); return; }
+    if (review.isEdited()) {
+        const recount = await SuiteDialog.confirm('Counting the tiles again replaces the corrections you made.',
+            { title: 'Recount tiles?', confirmLabel: 'Recount tiles', cancelLabel: 'Keep my corrections', danger: true, defaultCancel: true });
+        if (!recount) { showReview(); return; }
+    }
+    useTiles();
 }
 
 // ───────────────────────── Hand total and hand-off ─────────────────────────
@@ -385,8 +422,9 @@ function initScan() {
     scanEl('savePhotoBtn').addEventListener('click', savePhoto);
     window.addEventListener('pagehide', () => live.stop());
     scanEl('manualBtn').addEventListener('click', () => {
+        photo = null;
         review.setTiles([]);
-        showStep('stepReview');
+        showReview();
         review.addManual();
     });
     scanEl('tileColorSelect').addEventListener('change', e => { rememberTileColor(e.target.value); runDetection(); });
@@ -394,7 +432,8 @@ function initScan() {
     scanEl('photoCanvas').addEventListener('click', onOutlineTap);
     scanEl('retakeBtn').addEventListener('click', startOver);
     scanEl('reviewRetakeBtn').addEventListener('click', startOver);
-    scanEl('useTilesBtn').addEventListener('click', useTiles);
+    scanEl('useTilesBtn').addEventListener('click', onUseTiles);
+    scanEl('reviewPhotoBtn').addEventListener('click', () => showStep('stepOutline'));
     scanEl('addTileBtn').addEventListener('click', () => review.addManual());
     scanEl('useScoreBtn').addEventListener('click', useScore);
     // The Scan button on the game screen goes straight to the camera. Cancel there leads to the photo step, which has the

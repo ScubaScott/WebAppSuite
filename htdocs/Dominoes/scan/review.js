@@ -1,5 +1,5 @@
 // Domino review grid version identifier
-const DOMINO_REVIEW_VERSION = '1.3';
+const DOMINO_REVIEW_VERSION = '1.4';
 
 // The review step of the scanner: a grid of straightened tiles with a marker over every counted pip, and an
 // editor dialog for correcting a tile (add or remove pips, mark a half blank, delete the tile, add a missed tile).
@@ -32,6 +32,7 @@ const DominoReview = (() => {
         const ed = options.editor;
         let tiles = [];
         let current = -1;              // tile open in the editor, or -1
+        let edited = false;            // true once the user has corrected, added or deleted a tile
 
         // ---- Model helpers ----
 
@@ -52,6 +53,7 @@ const DominoReview = (() => {
         // size, uneven pip sizes) no longer apply. Flags that follow from the counts themselves (a duplicate tile, too many
         // pips) are recomputed on every refresh and so clear on their own once the counts are right.
         function markReviewed(tile) {
+            edited = true;
             tile.left.flags = [];
             tile.right.flags = [];
         }
@@ -252,6 +254,7 @@ const DominoReview = (() => {
         ed.done.addEventListener('click', closeEditor);
         ed.remove.addEventListener('click', () => {
             tiles.splice(current, 1);
+            edited = true;
             const next = Math.min(current, tiles.length - 1);
             if (next < 0) closeEditor(); else current = next;
             refresh();
@@ -265,6 +268,7 @@ const DominoReview = (() => {
             // Replaces the tiles with scanner results (each has canvas, dividerX, left, right)
             setTiles(list) {
                 tiles = list.map(t => Object.assign({ id: ++uid, manual: false, flags: [] }, t));
+                edited = false;
                 closeEditor();
                 refresh();
             },
@@ -275,10 +279,12 @@ const DominoReview = (() => {
                     left: { pips: [], flags: [] }, right: { pips: [], flags: [] }
                 };
                 tiles.push(tile);
+                edited = true;
                 refresh();
                 openEditor(tiles.length - 1);
             },
             summary,
+            isEdited: () => edited,
             count: () => tiles.length
         };
     }

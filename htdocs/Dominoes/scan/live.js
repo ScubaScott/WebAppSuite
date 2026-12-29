@@ -1,10 +1,10 @@
 // Domino live camera version identifier
-const DOMINO_LIVE_VERSION = '1.1';
+const DOMINO_LIVE_VERSION = '1.2';
 
 // Live camera for the scanner: shows the camera, outlines the tiles it finds a few times a second, and takes the picture
 // either when the shutter is pressed or by itself once the camera and the tiles have held still for about a second.
 // The picture is cut from a full-size video frame and handed back as a canvas; the page then runs it through the same
-// outline check and review as an uploaded photo. Depends on DominoTiles (tiles.js).
+// detection and review as an uploaded photo. Depends on DominoTiles (tiles.js).
 const DominoLive = (() => {
 
     const DETECT_DIM = 800;            // frames are analysed at this size (long side): the size the detector itself works at,
@@ -29,6 +29,7 @@ const DominoLive = (() => {
         let previousCenters = null;
         let steadyTicks = 0;
         let cooldownUntil = 0;
+        let session = 0;               // counts stops, so a camera that opens after being cancelled is released
 
         function setStatus(text, state) {
             options.status.textContent = text;
@@ -46,18 +47,24 @@ const DominoLive = (() => {
         // Opens the camera and starts the detection loop. Rejects with an Error whose message is ready to show.
         async function start() {
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error(describeError(null));
+            const mine = session;
             try {
-                stream = await navigator.mediaDevices.getUserMedia({
+                const opened = await navigator.mediaDevices.getUserMedia({
                     video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } },
                     audio: false
                 });
+                // Cancelled while the camera was opening: give it straight back
+                if (mine !== session) { opened.getTracks().forEach(track => track.stop()); return; }
+                stream = opened;
                 video.muted = true;
                 video.srcObject = stream;
                 await video.play();
             } catch (err) {
+                if (mine !== session) return;
                 stop();
                 throw new Error(describeError(err));
             }
+            if (mine !== session) return;
             running = true;
             previousGrid = null;
             previousCenters = null;
@@ -69,6 +76,7 @@ const DominoLive = (() => {
 
         // Turns the camera off and stops the loop
         function stop() {
+            session++;
             running = false;
             clearTimeout(timer);
             if (stream) stream.getTracks().forEach(track => track.stop());
