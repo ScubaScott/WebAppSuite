@@ -1,5 +1,5 @@
 // Domino scanner page controller version identifier
-const SCAN_PAGE_VERSION = '1.9';
+const SCAN_PAGE_VERSION = '2.0';
 
 // Photo to score: gets a photo (live camera, or a file the user picks), finds, straightens and counts each tile,
 // lets the user correct the result in the review grid, then hands the hand's score back to the game. The outline step is
@@ -15,7 +15,7 @@ const scanEl = id => document.getElementById(id);
 let scanGame = null;                 // the game this scan belongs to
 let scanPlayer = null;               // the player whose hand is scanned
 let scanRound = 0;                   // round index being scored
-let photo = null;                    // { canvas, img } the loaded photo and its pixels
+let photo = null;                    // { canvas, img, seen } the photo, its pixels and the tiles the live camera saw in it
 let detection = null;                // result of DominoTiles.detect for the current photo
 const excluded = new Set();          // detected tiles the user tapped to leave out
 let outlinesChanged = false;         // true when the outlines differ from the ones the review grid was counted from
@@ -140,8 +140,8 @@ async function startLive() {
 }
 
 // The live camera took the picture: use the frame exactly like a chosen photo
-function onLiveCaptured(canvas) {
-    photo = { canvas, img: canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, canvas.width, canvas.height) };
+function onLiveCaptured(canvas, seen) {
+    photo = { canvas, seen, img: canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, canvas.width, canvas.height) };
     scanEl('tileColorSelect').value = scanEl('liveColorSelect').value;
     setPhotoStatus('');
     processPhoto();
@@ -167,9 +167,19 @@ function savePhoto() {
 function runDetection() {
     if (!photo) return;
     detection = DominoTiles.detect(photo.img, { tileColor: scanEl('tileColorSelect').value });
+    addSeenTiles();
     excluded.clear();
     outlinesChanged = true;
     drawOutlines();
+}
+
+// Adds the tiles the live camera outlined that the picture's own detection missed
+function addSeenTiles() {
+    const overlaps = (a, b) => insideQuad(a.center.x, a.center.y, b.corners) || insideQuad(b.center.x, b.center.y, a.corners);
+    const missed = (photo.seen || []).filter(s => !detection.tiles.some(t => overlaps(s, t)));
+    detection.tiles = detection.tiles.concat(missed);
+    detection.uncertain = detection.uncertain.filter(u => !missed.some(t =>
+        t.center.x >= u.box.x && t.center.x <= u.box.x + u.box.w && t.center.y >= u.box.y && t.center.y <= u.box.y + u.box.h));
 }
 
 // Draws the photo with a polygon around every detected tile; excluded tiles are dimmed, touching tiles boxed
@@ -290,11 +300,30 @@ function showReview() {
     if (photo) {
         const source = scanEl('photoCanvas');
         const copy = scanEl('reviewPhoto');
-        copy.width = source.width;
-        copy.height = source.height;
-        copy.getContext('2d').drawImage(source, 0, 0);
+        const area = tileArea(source.width / photo.canvas.width, source.width, source.height);
+        copy.width = area.w;
+        copy.height = area.h;
+        copy.getContext('2d').drawImage(source, area.x, area.y, area.w, area.h, 0, 0, area.w, area.h);
     }
     showStep('stepReview');
+}
+
+// The part of the outline picture (scaled by k from the photo) that holds the tiles and touching-tile boxes, with a
+// margin; the whole picture when there are none
+function tileArea(k, width, height) {
+    const points = [];
+    detection.tiles.forEach(t => points.push(t.corners.tl, t.corners.tr, t.corners.br, t.corners.bl));
+    detection.uncertain.forEach(u => points.push({ x: u.box.x, y: u.box.y }, { x: u.box.x + u.box.w, y: u.box.y + u.box.h }));
+    if (!points.length) return { x: 0, y: 0, w: width, h: height };
+    const xs = points.map(p => p.x * k), ys = points.map(p => p.y * k);
+    const margin = width * 0.03;
+    const x = Math.max(0, Math.floor(Math.min(...xs) - margin));
+    const y = Math.max(0, Math.floor(Math.min(...ys) - margin));
+    return {
+        x, y,
+        w: Math.min(width, Math.ceil(Math.max(...xs) + margin)) - x,
+        h: Math.min(height, Math.ceil(Math.max(...ys) + margin)) - y
+    };
 }
 
 // Leaves the outline step for the review grid. Unchanged outlines keep the grid as it is; changed ones are counted again,

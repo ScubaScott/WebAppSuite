@@ -1,8 +1,10 @@
 // Domino live camera version identifier
-const DOMINO_LIVE_VERSION = '1.2';
+const DOMINO_LIVE_VERSION = '1.3';
 
 // Live camera for the scanner: shows the camera, outlines the tiles it finds a few times a second, and takes the picture
 // either when the shutter is pressed or by itself once the camera and the tiles have held still for about a second.
+// Detection misses a tile in some frames, so tiles are tracked from frame to frame: a tile seen twice stays outlined
+// while the camera stays on it, and the tracked tiles are handed back with the picture.
 // The picture is cut from a full-size video frame and handed back as a canvas; the page then runs it through the same
 // detection and review as an uploaded photo. Depends on DominoTiles (tiles.js).
 const DominoLive = (() => {
@@ -12,12 +14,15 @@ const DominoLive = (() => {
     const DETECT_EVERY_MS = 200;       // pause between one detection finishing and the next starting
     const STEADY_TICKS = 5;            // consecutive steady detections needed before the picture is taken by itself
     const DIFF_LIMIT = 5;              // mean brightness change between two frames (0-255) that still counts as held still
-    const MOVE_LIMIT = 0.03;           // a tile may move this fraction of the frame width between detections and still be steady
+    const CONFIRM_HITS = 2;            // detections of a tile before it is outlined and counted
+    const KEEP_STILL = 12;             // missed detections a tile survives while the camera holds still
+    const KEEP_MOVING = 2;             // missed detections a tile survives once the camera moves
+    const MATCH_REACH = 0.6;           // a detection within this fraction of a tile's short side is the same tile
     const FULL_MAX_DIM = 3000;         // the captured picture is at most this large on its long side
     const GRID = 32;                   // frames are compared on a GRID x GRID sample of brightness
 
     // Creates a live camera.
-    // options: { video, overlay, status, getTileColor(), isAuto(), onCapture(canvas), onProgress?(state) }
+    // options: { video, overlay, status, getTileColor(), isAuto(), onCapture(canvas, tiles), onProgress?(state) }
     function create(options) {
         const { video, overlay } = options;
         const small = document.createElement('canvas');
@@ -26,7 +31,7 @@ const DominoLive = (() => {
         let running = false;
         let timer = null;
         let previousGrid = null;
-        let previousCenters = null;
+        let tracks = [];               // { tile, hits, misses } in analysed-frame coordinates
         let steadyTicks = 0;
         let cooldownUntil = 0;
         let session = 0;               // counts stops, so a camera that opens after being cancelled is released
@@ -67,7 +72,7 @@ const DominoLive = (() => {
             if (mine !== session) return;
             running = true;
             previousGrid = null;
-            previousCenters = null;
+            tracks = [];
             steadyTicks = 0;
             cooldownUntil = Date.now() + 800;
             setStatus('Looking for tiles...', 'searching');
@@ -87,8 +92,8 @@ const DominoLive = (() => {
             ctx.clearRect(0, 0, overlay.width, overlay.height);
         }
 
-        // Mean brightness change since the previous detection, on a coarse grid (255 on the first frame)
-        function frameChange(img) {
+        // Brightness of the frame on a coarse grid
+        function sample(img) {
             const grid = new Float32Array(GRID * GRID);
             for (let gy = 0; gy < GRID; gy++) {
                 for (let gx = 0; gx < GRID; gx++) {
@@ -97,21 +102,49 @@ const DominoLive = (() => {
                     grid[gy * GRID + gx] = (img.data[p] + img.data[p + 1] + img.data[p + 2]) / 3;
                 }
             }
-            let change = 255;
-            if (previousGrid) {
-                change = 0;
-                for (let i = 0; i < grid.length; i++) change += Math.abs(grid[i] - previousGrid[i]);
-                change /= grid.length;
-            }
-            previousGrid = grid;
-            return change;
+            return grid;
         }
 
-        // True when every tile center is close to a tile center from the previous detection (and there are as many)
-        function tilesHeldStill(centers, width) {
-            if (!previousCenters || previousCenters.length !== centers.length || !centers.length) return false;
-            return centers.every(c => previousCenters.some(p => Math.hypot(c.x - p.x, c.y - p.y) <= MOVE_LIMIT * width));
+        // Mean brightness change since the previous detection (255 on the first frame)
+        function changeFrom(grid) {
+            if (!previousGrid) return 255;
+            let change = 0;
+            for (let i = 0; i < grid.length; i++) change += Math.abs(grid[i] - previousGrid[i]);
+            return change / grid.length;
         }
+
+        // Matches this frame's tiles to the tracked ones and drops tracks missed too often. Returns true when a tile
+        // became confirmed or a confirmed tile was dropped.
+        function track(found, still) {
+            let changed = false;
+            const free = new Set(tracks);
+            const added = [];
+            found.forEach(tile => {
+                const c = tile.corners;
+                const short = Math.min(Math.hypot(c.tr.x - c.tl.x, c.tr.y - c.tl.y), Math.hypot(c.bl.x - c.tl.x, c.bl.y - c.tl.y));
+                let best = null, bestDistance = MATCH_REACH * short;
+                free.forEach(t => {
+                    const d = Math.hypot(t.tile.center.x - tile.center.x, t.tile.center.y - tile.center.y);
+                    if (d <= bestDistance) { best = t; bestDistance = d; }
+                });
+                if (!best) { added.push({ tile, hits: 1, misses: 0 }); return; }
+                free.delete(best);
+                best.tile = tile;
+                best.misses = 0;
+                if (++best.hits === CONFIRM_HITS) changed = true;
+            });
+            free.forEach(t => { t.misses++; });
+            tracks = tracks.filter(t => {
+                // An unconfirmed tile has to be seen again right away
+                const keep = t.hits < CONFIRM_HITS ? 1 : (still ? KEEP_STILL : KEEP_MOVING);
+                if (t.misses <= keep) return true;
+                if (t.hits >= CONFIRM_HITS) changed = true;
+                return false;
+            }).concat(added);
+            return changed;
+        }
+
+        const confirmed = () => tracks.filter(t => t.hits >= CONFIRM_HITS).map(t => t.tile);
 
         // Draws the tile outlines over the video; (frameW, frameH) is the size of the analysed frame.
         // The video element letterboxes the picture (object-fit: contain), so on a phone held upright the picture is
@@ -147,6 +180,8 @@ const DominoLive = (() => {
             });
         }
 
+        const inBox = (p, box) => p.x >= box.x && p.x <= box.x + box.w && p.y >= box.y && p.y <= box.y + box.h;
+
         // One detection: analyse the current frame, draw it, update the steady count and the status line, and take the
         // picture when auto is on and everything has held still long enough
         function tick() {
@@ -160,19 +195,21 @@ const DominoLive = (() => {
             smallCtx.drawImage(video, 0, 0, small.width, small.height);
             const img = smallCtx.getImageData(0, 0, small.width, small.height);
 
-            const change = frameChange(img);
+            const grid = sample(img);
+            const still = changeFrom(grid) <= DIFF_LIMIT;
+            previousGrid = grid;
             const result = DominoTiles.detect(img, { tileColor: options.getTileColor() });
-            draw(result, small.width, small.height);
+            const changed = track(result.tiles, still);
+            const tiles = confirmed();
+            // A touching-tiles box over a tile already tracked is a missed frame, not a problem to report
+            const uncertain = result.uncertain.filter(u => !tiles.some(t => inBox(t.center, u.box)));
+            draw({ tiles, uncertain }, small.width, small.height);
+            steadyTicks = still && !changed && tiles.length ? steadyTicks + 1 : 0;
 
-            const centers = result.tiles.map(t => t.center);
-            const still = change <= DIFF_LIMIT && tilesHeldStill(centers, small.width);
-            steadyTicks = still ? steadyTicks + 1 : 0;
-            previousCenters = centers;
-
-            const count = result.tiles.length;
+            const count = tiles.length;
             if (!count) {
                 setStatus('No tiles found. Spread them out on a plain surface.', 'searching');
-            } else if (result.uncertain.length) {
+            } else if (uncertain.length) {
                 setStatus(count + (count === 1 ? ' tile' : ' tiles') + '. Some touch side by side: spread them apart.', 'warn');
             } else if (steadyTicks > 0) {
                 const hold = options.isAuto() ? ' Hold steady...' : ' Steady.';
@@ -181,14 +218,15 @@ const DominoLive = (() => {
                 setStatus(count + (count === 1 ? ' tile.' : ' tiles.') + ' Hold the camera still.', 'moving');
             }
 
-            if (options.isAuto() && steadyTicks >= STEADY_TICKS && Date.now() >= cooldownUntil && !result.uncertain.length) {
+            if (options.isAuto() && steadyTicks >= STEADY_TICKS && Date.now() >= cooldownUntil && !uncertain.length) {
                 capture();
                 return;
             }
             next();
         }
 
-        // Takes the picture now: a full-size frame (at most FULL_MAX_DIM on its long side) as a canvas, then stops the camera
+        // Takes the picture now: a full-size frame (at most FULL_MAX_DIM on its long side) as a canvas, with the tracked
+        // tiles in its coordinates (none when the camera has moved since they were found), then stops the camera
         function capture() {
             if (!running || !video.videoWidth) return null;
             const k = Math.min(1, FULL_MAX_DIM / Math.max(video.videoWidth, video.videoHeight));
@@ -197,8 +235,20 @@ const DominoLive = (() => {
             canvas.height = Math.max(1, Math.round(video.videoHeight * k));
             canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
             cooldownUntil = Infinity;
+            let tiles = [];
+            if (previousGrid) {
+                smallCtx.drawImage(video, 0, 0, small.width, small.height);
+                if (changeFrom(sample(smallCtx.getImageData(0, 0, small.width, small.height))) <= DIFF_LIMIT) {
+                    const up = canvas.width / small.width;
+                    const scaled = q => ({ x: q.x * up, y: q.y * up });
+                    tiles = confirmed().map(t => Object.assign({}, t, {
+                        center: scaled(t.center),
+                        corners: { tl: scaled(t.corners.tl), tr: scaled(t.corners.tr), br: scaled(t.corners.br), bl: scaled(t.corners.bl) }
+                    }));
+                }
+            }
             stop();
-            options.onCapture(canvas);
+            options.onCapture(canvas, tiles);
             return canvas;
         }
 
