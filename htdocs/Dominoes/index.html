@@ -171,6 +171,14 @@
                     </select>
                 </label>
             </div>
+            <label class="field">
+                <span>Pip patterns (for the scanner)</span>
+                <select id="patternSelect"></select>
+            </label>
+            <div class="pattern-actions">
+                <button type="button" id="patternNewBtn" class="btn btn-ghost">New set</button>
+                <button type="button" id="patternEditBtn" class="btn btn-ghost">Edit set</button>
+            </div>
             <p class="field-error" id="settingsError" hidden></p>
 
             <details class="history" id="historyBox">
@@ -187,6 +195,31 @@
         </form>
     </dialog>
 
+    <!-- Pattern set editor: name, the number being edited, and its dots on half a tile -->
+    <dialog id="patternDlg" class="dlg pattern-dlg">
+        <div class="pattern-editor">
+            <h2 id="patternTitle"></h2>
+            <label class="field">
+                <span>Set name</span>
+                <input id="patternName" type="text" maxlength="30" autocomplete="off">
+            </label>
+            <p class="dlg-sub">Pick a number, then tap where its dots sit on one half, with the tile lying sideways.</p>
+            <div id="patternNumbers" class="pattern-numbers" role="group" aria-label="Number"></div>
+            <div id="patternGrid" class="pattern-grid" role="group" aria-label="Dots on half a tile"></div>
+            <div class="pattern-status">
+                <span id="patternCount" aria-live="polite"></span>
+                <button type="button" id="patternClearBtn" class="btn btn-ghost">Clear dots</button>
+            </div>
+            <p class="field-error" id="patternError" hidden></p>
+            <div class="dlg-actions dlg-actions-split">
+                <button type="button" id="patternDeleteBtn" class="btn btn-danger">Delete set</button>
+                <span class="spacer"></span>
+                <button type="button" id="patternCancelBtn" class="btn btn-ghost">Cancel</button>
+                <button type="button" id="patternSaveBtn" class="btn btn-primary">Save set</button>
+            </div>
+        </div>
+    </dialog>
+
     <div id="toast" class="toast" aria-live="polite"></div>
 
     <footer class="app-footer">
@@ -197,6 +230,8 @@
     <script src="../media/suite-profile.js"></script>
     <script src="../media/suite-dialog.js"></script>
     <script src="core.js"></script>
+    <script src="patterns.js"></script>
+    <script src="sets.js"></script>
     <script src="chart.js"></script>
     <script src="app.js"></script>
 </body>

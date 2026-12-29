@@ -1,6 +1,6 @@
 // Dominoes score keeper: page controller (state, rendering, dialogs, persistence and cloud sync).
 // Scoring rules live in core.js and the line chart in chart.js.
-const APP_VERSION = "1.9";
+const APP_VERSION = "2.0";
 
 const Core = DominoCore;
 
@@ -126,7 +126,7 @@ function savePrefs() {
 // Queues the game and history for cloud backup (no-op for guests)
 function syncToCloud() {
     if (window.SuiteProfile && !SuiteProfile.isGuest()) {
-        SuiteProfile.saveAppData(SYNC_APP_ID, { game, history });
+        SuiteProfile.saveAppData(SYNC_APP_ID, { game, history, sets: DominoPatterns.load() });
     }
 }
 
@@ -166,6 +166,10 @@ async function pullFromCloud() {
     }
     if (!remote) return;
 
+    const sets = DominoPatterns.merge(DominoPatterns.load(), remote.sets);
+    DominoPatterns.save(sets);
+    const setsNewer = JSON.stringify(sets) !== JSON.stringify(DominoPatterns.merge([], remote.sets));
+
     const merged = Core.mergeRemote({ game, history }, remote);
     history = merged.history;
     let adopted = merged.adopted;
@@ -193,7 +197,7 @@ async function pullFromCloud() {
 
     // The local copy is newer than the cloud copy: bring the cloud up to date
     const remoteStamp = remote.game ? Number(remote.game.updatedAt) || 0 : 0;
-    if (!adopted && game.updatedAt > remoteStamp) syncToCloud();
+    if (setsNewer || (!adopted && game.updatedAt > remoteStamp)) syncToCloud();
 }
 
 // One-line summary of a game for choosing between two copies
@@ -585,6 +589,7 @@ function openSettings() {
     // The scanner's last choice on this device, when it has one, is what Settings shows
     const scanChoice = readJSON(STORAGE.scanPrefs, {}).tileColor;
     $('tileColorSelect').value = ['auto', 'light', 'dark'].includes(scanChoice) ? scanChoice : game.settings.tileColor;
+    DominoSetEditor.fillChooser(game.settings.patternSet);
     $('settingsError').hidden = true;
     $('newPlayerInput').value = '';
     renderRoster();
@@ -813,7 +818,8 @@ function submitSettings(event) {
         rounds,
         direction: $('directionSelect').value,
         doubleBlankValue: blank,
-        tileColor: $('tileColorSelect').value
+        tileColor: $('tileColorSelect').value,
+        patternSet: $('patternSelect').value
     });
     Core.ensureRounds(game);
     Core.rescore(game);
@@ -904,6 +910,7 @@ function bindEvents() {
         clearScoreFor(ctx.pid, ctx.ri);
     });
 
+    DominoSetEditor.init(syncToCloud);
     $('settingsForm').addEventListener('submit', submitSettings);
     $('settingsCancelBtn').addEventListener('click', () => closeDialog($('settingsDlg')));
     $('addPlayerBtn').addEventListener('click', addDraftPlayer);

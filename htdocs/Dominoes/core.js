@@ -1,6 +1,6 @@
 // Dominoes scoring core: pure game-state functions with no DOM access.
 // Used by app.js in the browser and by tests/core.test.js in Node.
-const DOMINO_CORE_VERSION = "1.2";
+const DOMINO_CORE_VERSION = "1.3";
 
 const DominoCore = (() => {
     // Values a new game starts with; the user can change all of them in Settings
@@ -9,7 +9,8 @@ const DominoCore = (() => {
         rounds: 13,             // number of rounds in a game (setMax + 1 for a full set)
         direction: 'down',      // 'down': engine double counts down from setMax; 'up': counts up from 0
         doubleBlankValue: 30,   // points for the 0|0 tile
-        tileColor: 'auto'       // scanner polarity: 'auto', 'light' or 'dark'
+        tileColor: 'auto',      // scanner polarity: 'auto', 'light' or 'dark'
+        patternSet: ''          // id of the pip pattern set the scanner matches against ('' for none)
     });
     const SET_MAXES = [6, 9, 12, 15];
     const MAX_PLAYERS = 10;
@@ -82,6 +83,7 @@ const DominoCore = (() => {
         s.direction = s.direction === 'up' ? 'up' : 'down';
         s.doubleBlankValue = clampInt(s.doubleBlankValue, 0, 999);
         s.tileColor = ['auto', 'light', 'dark'].includes(s.tileColor) ? s.tileColor : 'auto';
+        s.patternSet = typeof s.patternSet === 'string' ? s.patternSet.slice(0, 40) : '';
         return s;
     }
 

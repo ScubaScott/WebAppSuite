@@ -1,5 +1,5 @@
 // Domino scanner page controller version identifier
-const SCAN_PAGE_VERSION = '2.0';
+const SCAN_PAGE_VERSION = '2.1';
 
 // Photo to score: gets a photo (live camera, or a file the user picks), finds, straightens and counts each tile,
 // lets the user correct the result in the review grid, then hands the hand's score back to the game. The outline step is
@@ -18,6 +18,7 @@ let scanRound = 0;                   // round index being scored
 let photo = null;                    // { canvas, img, seen } the photo, its pixels and the tiles the live camera saw in it
 let detection = null;                // result of DominoTiles.detect for the current photo
 const excluded = new Set();          // detected tiles the user tapped to leave out
+let patterns = null;                 // pip layouts of the set chosen for the game, or null
 let outlinesChanged = false;         // true when the outlines differ from the ones the review grid was counted from
 let review = null;                   // DominoReview controller
 let live = null;                     // DominoLive controller
@@ -281,7 +282,7 @@ function useTiles() {
         if (excluded.has(i)) return;
         const crop = DominoTiles.extractTile(photo.img, tile);
         if (!crop) return;
-        const result = DominoPips.analyze(crop, { tileColor, setMax: scanGame.settings.setMax });
+        const result = DominoPips.analyze(crop, { tileColor, setMax: scanGame.settings.setMax, layouts: patterns });
         const canvas = document.createElement('canvas');
         canvas.width = crop.width;
         canvas.height = crop.height;
@@ -412,6 +413,9 @@ function initScan() {
     scanEl('scanWho').textContent = scanPlayer.name;
     scanEl('scanWhat').textContent = 'Round ' + (scanRound + 1) + ' · Engine ' + double + '|' + double;
     scanEl('tileColorSelect').value = savedTileColor();
+    const chosen = DominoPatterns.load().find(s => s.id === scanGame.settings.patternSet && !s.deleted);
+    patterns = chosen ? DominoPatterns.offsets(chosen) : null;
+    if (chosen) scanEl('scanWhat').textContent += ' · ' + chosen.name;
 
     review = DominoReview.create({
         grid: scanEl('tileGrid'),

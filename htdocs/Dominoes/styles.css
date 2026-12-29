@@ -1,4 +1,4 @@
-/* Dominoes score keeper styles. Version: 1.5 */
+/* Dominoes score keeper styles. Version: 1.6 */
 
 /* ── Theme tokens ───────────────────────────────────────────────────────── */
 :root {
@@ -540,3 +540,49 @@ h3 { margin: 18px 0 8px; font-size: 0.85rem; color: var(--muted); text-transform
 @media (prefers-reduced-motion: reduce) {
   .btn, .icon-btn, .toast { transition: none; }
 }
+
+/* ── Pip pattern sets ───────────────────────────────────────────────────── */
+.pattern-actions { display: flex; gap: 10px; margin-bottom: 12px; }
+.pattern-actions .btn { flex: 1; }
+.pattern-dlg { width: min(96vw, 380px); max-width: 96vw; padding: 0; }
+.pattern-editor { padding: 16px 8px; }
+.pattern-numbers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+
+.pattern-numbers button {
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pattern-numbers button.incomplete { border-color: var(--danger); }
+.pattern-numbers button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+
+/* Half a tile: ivory in every theme, with a spot for each of the 7x7 dot positions */
+.pattern-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  width: min(100%, 324px);
+  margin: 12px auto 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #ece6d6;
+}
+
+.pattern-grid button { position: relative; aspect-ratio: 1; padding: 0; border: 0; background: none; cursor: pointer; }
+
+.pattern-grid button::after {
+  content: "";
+  position: absolute;
+  inset: 42%;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.pattern-grid button[aria-pressed="true"]::after { inset: 10%; background: #1d4ed8; }
+.pattern-status { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }

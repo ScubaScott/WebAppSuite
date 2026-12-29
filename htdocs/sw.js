@@ -1,7 +1,7 @@
 // Service Worker version identifier
 // Bump this version string with every deployment to force
 // all PWA clients to evict the old cache and start fresh.
-const SW_VERSION = '10.5';
+const SW_VERSION = '10.6';
 const CACHE_NAME = `scuba-app-suite-v${SW_VERSION}`;
 
 // Scanner engine files (OCR/image libraries and models) live in their own cache that has no version
@@ -74,6 +74,8 @@ const APP_SHELL = [
   './Dominoes/styles.css',
   './Dominoes/theme.js',
   './Dominoes/core.js',
+  './Dominoes/patterns.js',
+  './Dominoes/sets.js',
   './Dominoes/chart.js',
   './Dominoes/app.js',
   './Dominoes/scan/scan.html',

@@ -1,5 +1,5 @@
 // Domino review grid version identifier
-const DOMINO_REVIEW_VERSION = '1.4';
+const DOMINO_REVIEW_VERSION = '1.5';
 
 // The review step of the scanner: a grid of straightened tiles with a marker over every counted pip, and an
 // editor dialog for correcting a tile (add or remove pips, mark a half blank, delete the tile, add a missed tile).
@@ -19,9 +19,11 @@ const DominoReview = (() => {
         'duplicate': 'The same tile appears twice, which a real set cannot have. Check both.',
         'over-max': 'A half has more pips than this set allows.',
         'merged': 'Touching pips were split by size. Check the count.',
-        'uneven': 'Pip sizes differ. Check the count.'
+        'uneven': 'Pip sizes differ. Check the count.',
+        'asymmetric': 'The pips on a half are not symmetrical, so one may be missing or extra. Check the count.',
+        'pattern': 'The pips do not match a pattern of this set, so one may be missing or extra. Check the count.'
     };
-    const FLAG_SHORT = { 'duplicate': 'Duplicate', 'over-max': 'Too many pips', 'merged': 'Check count', 'uneven': 'Check count' };
+    const FLAG_SHORT = { 'duplicate': 'Duplicate', 'over-max': 'Too many pips', 'merged': 'Check count', 'uneven': 'Check count', 'asymmetric': 'Check count', 'pattern': 'Check count' };
 
     let uid = 0;
 
@@ -102,7 +104,7 @@ const DominoReview = (() => {
             const pips = tile[side].pips;
             if (!pips.length) return;
             let pick = pips.length - 1;
-            const merged = pips.findIndex(p => p.merged);
+            const merged = pips.findIndex(p => p.merged || p.recovered);
             if (merged >= 0) pick = merged;
             else {
                 let smallest = 0;
@@ -146,7 +148,7 @@ const DominoReview = (() => {
             ['left', 'right'].forEach(side => {
                 tile[side].pips.forEach((p, i) => {
                     const m = document.createElement('span');
-                    m.className = 'pip-marker' + (p.merged ? ' merged' : '') + (p.manual ? ' manual' : '');
+                    m.className = 'pip-marker' + (p.merged || p.recovered ? ' merged' : '') + (p.manual ? ' manual' : '');
                     m.dataset.side = side;
                     m.dataset.index = String(i);
                     m.style.left = (p.x / CROP_W * 100) + '%';
