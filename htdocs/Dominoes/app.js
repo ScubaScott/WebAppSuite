@@ -1,6 +1,6 @@
 // Dominoes score keeper: page controller (state, rendering, dialogs, persistence and cloud sync).
 // Scoring rules live in core.js and the line chart in chart.js.
-const APP_VERSION = "1.7";
+const APP_VERSION = "1.9";
 
 const Core = DominoCore;
 
@@ -23,6 +23,8 @@ let scoreCtx = null;      // { pid, ri, advance } while the score dialog is open
 let draftPlayers = [];    // roster being edited in the settings dialog: { id, name, color }
 let colorPickerId = null; // id of the draft player whose color choices are open in the roster
 let wakeLock = null;
+let lastSaved = '';       // description of the most recent score change, shown in the status card
+let storageWarned = false; // true after the "could not save" message, until a save succeeds again
 
 const $ = id => document.getElementById(id);
 
@@ -67,7 +69,13 @@ function toast(message) {
 // Color of the player sitting at a seat index (each player has their own preset color, see DominoCore.PLAYER_COLORS)
 function colorFor(seat) {
     const player = game.players[seat];
-    return player ? player.color : Core.PLAYER_COLORS[0].hex;
+    const color = player ? player.color : Core.PLAYER_COLORS[0].hex;
+    return prefs.theme === 'classic' ? darken(color) : color;
+}
+
+// A darker shade of a #rrggbb color, so pale player colors stay readable on white
+function darken(hex) {
+    return '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.68).toString(16).padStart(2, '0')).join('');
 }
 
 // ───────────────────────── Persistence and sync ─────────────────────────
@@ -82,7 +90,12 @@ function readJSON(key, fallback) {
 }
 
 function writeJSON(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage full or blocked: keep running in memory */ }
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+        return true;
+    } catch (e) {
+        return false; // storage full or blocked: keep running in memory
+    }
 }
 
 // Loads game, history and preferences from localStorage; a missing game becomes a pristine
@@ -101,6 +114,7 @@ function loadLocal() {
     prefs = {
         sort: ['seat', 'name', 'score'].includes(p.sort) ? p.sort : 'seat',
         chartMode: p.chartMode === 'perRound' ? 'perRound' : 'cumulative',
+        theme: DominoTheme.clean(p.theme),
         lastRoster: Array.isArray(p.lastRoster) ? p.lastRoster.slice(0, 20) : []
     };
 }
@@ -126,12 +140,19 @@ function syncHistory() {
 function persist() {
     game.updatedAt = Date.now();
     syncHistory();
-    writeJSON(STORAGE.game, game);
+    const saved = writeJSON(STORAGE.game, game);
     writeJSON(STORAGE.history, history);
     syncToCloud();
+    if (saved) {
+        storageWarned = false;
+    } else if (!storageWarned) {
+        storageWarned = true;
+        SuiteDialog.alert('This device would not save the game, so scores will be lost when the page reloads or you scan.\nCheck that its storage is not full or blocked.', { title: 'Game not saved' });
+    }
 }
 
-// Pulls the cloud copy and keeps whichever game was changed most recently
+// Pulls the cloud copy and keeps whichever game was changed most recently. When taking the cloud game would
+// drop scores entered here, the user chooses which game to keep.
 async function pullFromCloud() {
     if (!window.SuiteProfile || SuiteProfile.isGuest()) return;
     let remote = null;
@@ -147,8 +168,22 @@ async function pullFromCloud() {
 
     const merged = Core.mergeRemote({ game, history }, remote);
     history = merged.history;
-    if (merged.adopted) {
+    let adopted = merged.adopted;
+    if (adopted && Core.losesScores(game, merged.game)) {
+        const useCloud = await SuiteDialog.confirm(
+            'Your account has a different saved copy that does not have all the scores on this device.\nThis device: ' + describeGame(game) + '\nSaved copy: ' + describeGame(merged.game),
+            { title: 'Which game do you want?', confirmLabel: 'Use saved copy', cancelLabel: 'Keep this game', defaultCancel: true });
+        if (!useCloud) {
+            adopted = false;
+            // Stamped newer than the cloud copy so this game replaces it
+            game.updatedAt = Math.max(Date.now(), merged.game.updatedAt + 1);
+        } else if (game.id !== merged.game.id && !Core.isFinal(game)) {
+            history = Core.upsertHistory(history, Core.historyRecord(game, false));
+        }
+    }
+    if (adopted) {
         game = merged.game;
+        lastSaved = '';
         undoStack.length = 0;
         initView();
     }
@@ -158,7 +193,29 @@ async function pullFromCloud() {
 
     // The local copy is newer than the cloud copy: bring the cloud up to date
     const remoteStamp = remote.game ? Number(remote.game.updatedAt) || 0 : 0;
-    if (!merged.adopted && game.updatedAt > remoteStamp) syncToCloud();
+    if (!adopted && game.updatedAt > remoteStamp) syncToCloud();
+}
+
+// One-line summary of a game for choosing between two copies
+function describeGame(g) {
+    const next = Core.firstIncompleteRound(g);
+    const where = next === -1 ? 'finished' : 'on round ' + (next + 1) + ' of ' + g.rounds.length;
+    const totals = Core.totals(g);
+    return where + ' (' + g.players.map(p => p.name + ' ' + totals[p.id]).join(', ') + ')';
+}
+
+// Reloads the saved game after something outside this page view changed it (another tab, or a page restored
+// from the browser's back/forward cache), so an out-of-date copy is never written back over newer scores
+function reloadSavedGame() {
+    const before = game.id + ':' + game.updatedAt;
+    loadLocal();
+    if (game.id + ':' + game.updatedAt !== before) {
+        undoStack.length = 0;
+        lastSaved = '';
+        initView();
+    }
+    renderAll();
+    consumePendingScan();
 }
 
 // ───────────────────────── View state ─────────────────────────
@@ -222,6 +279,7 @@ function undo() {
     viewRound = snapshot.view;
     selectedId = snapshot.sel;
     persist();
+    lastSaved = 'Last change was undone';
     renderAll();
     toast('Undone');
 }
@@ -244,6 +302,8 @@ function afterScoreChange(ri, advance, scorerId) {
 function applyScore(pid, ri, points, source, advance, tiles) {
     pushUndo();
     Core.setScore(game, ri, pid, { points, source, tiles });
+    const player = game.players.find(p => p.id === pid);
+    lastSaved = 'Saved: ' + (player ? player.name : 'Player') + ', round ' + (ri + 1) + ', ' + points + ' pts';
     afterScoreChange(ri, advance, pid);
 }
 
@@ -260,7 +320,7 @@ function consumePendingScan() {
         Number.isInteger(pending.round) && game.rounds[pending.round] &&
         Number.isInteger(pending.points) && Array.isArray(pending.tiles);
     if (!valid) {
-        toast('The scan could not be added to this game');
+        SuiteDialog.alert('The scanned hand was for a different or out-of-date game, so no score was added. Check the round and scan again.', { title: 'Score not added' });
         return;
     }
     viewRound = pending.round;
@@ -272,6 +332,8 @@ function consumePendingScan() {
 function clearScoreFor(pid, ri) {
     pushUndo();
     Core.clearScore(game, ri, pid);
+    const player = game.players.find(p => p.id === pid);
+    lastSaved = 'Cleared: ' + (player ? player.name : 'Player') + ', round ' + (ri + 1);
     afterScoreChange(ri, false);
 }
 
@@ -287,7 +349,7 @@ function renderAll() {
     syncSegments();
 }
 
-// Round title, engine double, starting player, final banner and undo state
+// Game state, round title, engine double, starting player, scoring progress, last change, final banner and undo state
 function renderStatus() {
     const total = game.rounds.length;
     const double = Core.roundDouble(game.settings, viewRound);
@@ -297,6 +359,24 @@ function renderStatus() {
     $('prevRoundBtn').disabled = viewRound === 0;
     $('nextRoundBtn').disabled = viewRound >= total - 1;
     $('undoBtn').disabled = undoStack.length === 0;
+
+    const status = Core.gameStatus(game);
+    const current = Core.firstIncompleteRound(game);
+    const badge = $('gameState');
+    badge.textContent = { new: 'New game, no scores yet', active: 'Game in progress', final: 'Game finished' }[status];
+    badge.dataset.state = status;
+
+    const round = game.rounds[viewRound];
+    const scored = game.players.filter(p => round.scores[p.id]).length;
+    $('roundProgress').textContent = scored + ' of ' + game.players.length + ' scored this round';
+    $('lastSaved').textContent = lastSaved;
+    $('lastSaved').hidden = !lastSaved;
+
+    // Looking at any round other than the one being played is called out, with a way back
+    const away = current !== -1 && viewRound !== current;
+    $('statusCard').classList.toggle('off-round', away);
+    $('currentRoundBtn').hidden = !away;
+    if (away) $('currentRoundBtn').textContent = 'Not the current round. Go to round ' + (current + 1);
 
     const banner = $('finalBanner');
     banner.replaceChildren();
@@ -497,6 +577,7 @@ function submitScoreDialog(event) {
 function openSettings() {
     draftPlayers = game.players.map(p => ({ id: p.id, name: p.name, color: p.color }));
     colorPickerId = null;
+    $('themeSelect').value = prefs.theme;
     $('setMaxSelect').value = String(game.settings.setMax);
     $('roundsInput').value = String(game.settings.rounds);
     $('directionSelect').value = game.settings.direction;
@@ -742,6 +823,8 @@ function submitSettings(event) {
     writeJSON(STORAGE.scanPrefs, scanPrefs);
 
     prefs.lastRoster = game.players.map(p => p.name);
+    prefs.theme = DominoTheme.clean($('themeSelect').value);
+    DominoTheme.apply(prefs.theme);
     savePrefs();
     persist();
     clampView();
@@ -761,6 +844,7 @@ async function confirmNewGame() {
     }
     game = Core.newGame(game.players.map(p => ({ name: p.name, color: p.color })), game.settings);
     undoStack.length = 0;
+    lastSaved = '';
     initView();
     persist();
     renderAll();
@@ -789,6 +873,10 @@ function bindEvents() {
     $('prevRoundBtn').addEventListener('click', () => setView(viewRound - 1));
     $('nextRoundBtn').addEventListener('click', () => setView(viewRound + 1));
     $('undoBtn').addEventListener('click', undo);
+    $('currentRoundBtn').addEventListener('click', () => setView(Core.firstIncompleteRound(game)));
+
+    window.addEventListener('storage', e => { if (e.key === STORAGE.game && e.newValue) reloadSavedGame(); });
+    window.addEventListener('pageshow', e => { if (e.persisted) reloadSavedGame(); });
 
     $('sortSeg').addEventListener('click', e => {
         const btn = e.target.closest('button[data-sort]');
@@ -842,6 +930,7 @@ function bindEvents() {
             pullFromCloud();
         } else if (action === 'logout') {
             loadLocal();
+            DominoTheme.apply(prefs.theme);
             undoStack.length = 0;
             initView();
             renderAll();

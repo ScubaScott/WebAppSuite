@@ -11,6 +11,7 @@ Dominoes keeps score for n players in games such as Mexican Train and Chickenfoo
 ### Primary Files
 - `index.html`: Main screen (round status strip, line chart, player cards, score sheet) plus the score-entry and settings dialogs.
 - `core.js`: Pure scoring and game-state functions (`DominoCore`). No DOM access, so it runs in Node tests.
+- `theme.js` (`DominoTheme`): applies the saved color theme on both pages (Dark, the default, or Classic black on white). Chosen in Settings, kept in `dominoPrefs.theme`; Classic darkens player colors for contrast.
 - `chart.js`: Dependency-free SVG line chart (`DominoChart`).
 - `app.js`: Page controller: state, rendering, dialogs, persistence, cloud sync, wake lock.
 - `styles.css`: Dark theme tokens and layout.
@@ -58,6 +59,8 @@ A round entry is `{ points, source: 'type' | 'out' | 'scan', tiles? }`. Entries 
 - Only the **selected** player shows the scoring buttons (Scan, Enter/Edit, Out); every other player is a compact line with score position, name and total. Tapping a line selects that player. Scoring from the list selects the next seat in seat order (wrapping, regardless of sort) that has no score in the round, because scores are often entered out of order (lowest hands first); changing rounds selects the first player without a score in that round. Sheet-cell edits do not change the selection.
 - The status strip's round can be changed with the arrows, by tapping a chart column or by tapping a score-sheet row; entering the last missing score of the viewed round advances to the next open round.
 - Undo restores the whole game snapshot (score edits and settings changes), up to 20 steps per session.
+- The status card shows the game state (new, in progress, finished; `DominoCore.gameStatus`), how many players are scored in the viewed round, and the last score change. Viewing a round other than the first incomplete one outlines the card and offers a button back to it.
+- A save that fails, or a scan hand-off that is discarded, is reported in a `SuiteDialog`. The saved game is reloaded when another tab changes it or the page returns from the back/forward cache. If a newer cloud game would drop scores held here (`DominoCore.losesScores`), the user chooses which to keep.
 - No browser dialogs: confirmations and messages use the shared `SuiteDialog` (`../media/suite-dialog.*`; see the root `AGENTS.md`): New game, removing a scored player, the scanner's "Use the score as scanned?" warning and "Score not saved".
 - The 44px touch-target rule applies to every button and cell.
 

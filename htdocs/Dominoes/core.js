@@ -1,6 +1,6 @@
 // Dominoes scoring core: pure game-state functions with no DOM access.
 // Used by app.js in the browser and by tests/core.test.js in Node.
-const DOMINO_CORE_VERSION = "1.1";
+const DOMINO_CORE_VERSION = "1.2";
 
 const DominoCore = (() => {
     // Values a new game starts with; the user can change all of them in Settings
@@ -213,6 +213,20 @@ const DominoCore = (() => {
         return lastScoredRound(game) !== -1;
     }
 
+    // 'new' (no scores yet), 'active' (some scores, rounds still open) or 'final' (every round scored)
+    function gameStatus(game) {
+        if (isFinal(game)) return 'final';
+        return hasScores(game) ? 'active' : 'new';
+    }
+
+    // True when replacing game `from` with game `to` would drop entered scores: `from` has scores and either
+    // `to` is a different game or it is missing a score that `from` has
+    function losesScores(from, to) {
+        if (!hasScores(from)) return false;
+        if (from.id !== to.id) return true;
+        return from.rounds.some((r, i) => Object.keys(r.scores).some(pid => !(to.rounds[i] && to.rounds[i].scores[pid])));
+    }
+
     // Map of playerId to total points across all rounds
     function totals(game) {
         const out = {};
@@ -329,7 +343,7 @@ const DominoCore = (() => {
         uuid, clampInt, normalizeSettings, normalizeGame, newGame, ensureRounds,
         tileScore, tilesScore, roundDouble,
         setScore, clearScore, removePlayer, rescore,
-        lastScoredRound, isRoundComplete, firstIncompleteRound, isFinal, hasScores,
+        lastScoredRound, isRoundComplete, firstIncompleteRound, isFinal, hasScores, gameStatus, losesScores,
         totals, perRound, cumulative, ranks, winnerIds, sortPlayers,
         historyRecord, upsertHistory, removeHistory, mergeRemote
     };

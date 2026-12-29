@@ -172,3 +172,23 @@ test('colors survive a normalize round trip and a repeated color from the server
 });
 
 console.log('\n' + passed + ' tests passed');
+
+// Game status and detection of a replacement that would drop scores
+{
+    const assert = require('assert');
+    const Core = require('../core.js');
+    const game = Core.newGame(['A', 'B']);
+    const [a, b] = game.players;
+    const copy = () => Core.normalizeGame(JSON.parse(JSON.stringify(game)));
+    const empty = copy();
+    assert.strictEqual(Core.gameStatus(game), 'new');
+    Core.setScore(game, 0, a.id, { points: 5 });
+    assert.strictEqual(Core.gameStatus(game), 'active');
+    assert.strictEqual(Core.losesScores(empty, game), false);
+    assert.strictEqual(Core.losesScores(game, empty), true);
+    assert.strictEqual(Core.losesScores(game, copy()), false);
+    assert.strictEqual(Core.losesScores(game, Core.newGame(['A', 'B'])), true);
+    game.rounds.forEach((r, i) => { Core.setScore(game, i, a.id, { points: 1 }); Core.setScore(game, i, b.id, { points: 2 }); });
+    assert.strictEqual(Core.gameStatus(game), 'final');
+    console.log('game status and score-loss checks passed');
+}

@@ -1,4 +1,4 @@
-/* Dominoes score keeper styles. Version: 1.3 */
+/* Dominoes score keeper styles. Version: 1.5 */
 
 /* ── Theme tokens ───────────────────────────────────────────────────────── */
 :root {
@@ -20,6 +20,27 @@
   --hdr-muted: #9fb0c4;
   --hdr-accent: #f0b429;
   --hdr-border: rgba(255, 255, 255, 0.08);
+}
+
+/* Classic theme: black on white, like a traditional domino */
+:root[data-theme="classic"] {
+  --bg: #f3f3f0;
+  --surface: #ffffff;
+  --surface-2: #f0f0ec;
+  --border: rgba(0, 0, 0, 0.28);
+  --text: #111111;
+  --muted: #55554f;
+  --accent: #111111;
+  --on-accent: #ffffff;
+  --danger: #b3261e;
+  --shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+
+  --hdr-bg: #ffffff;
+  --hdr-fg: #111111;
+  --hdr-muted: #55554f;
+  --hdr-accent: #111111;
+  --hdr-border: #111111;
+  color-scheme: light;
 }
 
 /* ── Base ───────────────────────────────────────────────────────────────── */
@@ -163,6 +184,25 @@ h3 { margin: 18px 0 8px; font-size: 0.85rem; color: var(--muted); text-transform
 .round-title { font-size: 1.3rem; font-weight: 800; }
 .round-sub { margin-top: 2px; color: var(--muted); font-size: 0.85rem; }
 .status-actions { display: flex; justify-content: center; margin-top: 8px; }
+
+/* Game state label above the round: gray before the first score, green while playing, amber when finished */
+.game-state {
+  width: fit-content;
+  margin: 0 auto 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.game-state[data-state="active"] { color: #2ecc9a; }
+.game-state[data-state="final"] { color: var(--accent); }
+
+/* Shown while a round other than the current one is on screen */
+.status-card.off-round { border: 2px dashed var(--accent); }
+.current-round-btn { width: 100%; margin-top: 10px; }
+.last-saved { margin-top: 8px; text-align: center; font-size: 0.9rem; font-weight: 600; }
 
 .final-banner {
   display: flex;
@@ -478,6 +518,19 @@ h3 { margin: 18px 0 8px; font-size: 0.85rem; color: var(--muted); text-transform
   padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px));
   color: var(--muted);
 }
+
+/* ── Classic theme adjustments for colors that are not tokens ───────────── */
+[data-theme="classic"] .btn-ghost:hover:not(:disabled) { background: #e4e4df; }
+[data-theme="classic"] .game-state[data-state="active"] { color: #0f7a55; }
+[data-theme="classic"] .final-banner { background: #ecece7; border-color: var(--text); }
+[data-theme="classic"] .chart-band { fill: rgba(0, 0, 0, 0.07); }
+[data-theme="classic"] .player-card.leader { box-shadow: 0 0 0 1px var(--text); }
+[data-theme="classic"] .pc-row:active { background: rgba(0, 0, 0, 0.06); }
+[data-theme="classic"] .player-card.selected { background: #ffffff; border-width: 2px; border-left-width: 6px; }
+[data-theme="classic"] .sheet tr.current th, [data-theme="classic"] .sheet tr.current td { background: #e9e9e4; }
+[data-theme="classic"] .color-dot { box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.3); }
+[data-theme="classic"] .shutter { border-color: var(--text); }
+[data-theme="classic"] .live-status[data-state="steady"] { color: #0f7a55; }
 
 /* ── Larger screens ─────────────────────────────────────────────────────── */
 @media (min-width: 520px) {
