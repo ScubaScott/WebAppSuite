@@ -66,6 +66,7 @@ Each sub-application folder under `htdocs/` contains its own dedicated `AGENTS.m
 | `htdocs/HarleyVinDecoder/` | Harley VIN Decoder | `htdocs/HarleyVinDecoder/AGENTS.md` | 17-digit VIN parsing, checksum validation, OCR image preprocessing |
 | `htdocs/cycle/` | Cycle Tracker | `htdocs/cycle/AGENTS.md` | Private local-first cycle tracker, predictions with uncertainty, stats, special group restricted |
 | `htdocs/Recipes/` | Recipes | `htdocs/Recipes/AGENTS.md` | Recipe keeper: structured ingredients, scaling, photos, tags; light holiday theme; governed by `docs/PLAN.md` |
+| `htdocs/Scorepad/` | Scorepad | `htdocs/Scorepad/AGENTS.md` | Score keeper for any game: add/remove points, optional rounds, low-score-wins option |
 | `htdocs/QueenCount/` | QueenCount | `htdocs/QueenCount/AGENTS.md` | Head count guessing game, $1 pot, closest guess wins, IndexedDB history |
 | `htdocs/ScoreBoard/` | ScoreBoard Multi-Sport | `htdocs/ScoreBoard/AGENTS.md` | Multi-sport scoreboard, game timer, active games viewer & sync |
 | `htdocs/Toys/` | Toys Lovense Controller | `htdocs/Toys/AGENTS.md` | Bluetooth remote, multi-toy vibration manager, special group restricted |

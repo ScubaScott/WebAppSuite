@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b1220">
+    <title>Scorepad</title>
+    <!-- Shared suite header and profile styles, then the app styles -->
+    <link rel="stylesheet" href="../media/suite-header.css">
+    <link rel="stylesheet" href="../media/suite-profile.css">
+    <link rel="stylesheet" href="../media/suite-dialog.css">
+    <link rel="stylesheet" href="../media/suite-footer.css">
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+
+    <!-- Suite header: back link, title, settings gear -->
+    <header class="suite-header">
+        <a href="../index.html" class="suite-header__back" aria-label="Back to Apps">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                stroke-linejoin="round" aria-hidden="true">
+                <line x1="19" y1="12" x2="5" y2="12"></line>
+                <polyline points="12 19 5 12 12 5"></polyline>
+            </svg>
+            <span class="suite-header__back-label-long">Back to Apps</span>
+            <span class="suite-header__back-label-short">Apps</span>
+        </a>
+        <h1 class="suite-header__title">Scorepad</h1>
+        <button type="button" id="settingsBtn" class="suite-header__gear" aria-label="Settings">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path
+                    d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" />
+            </svg>
+        </button>
+    </header>
+
+    <main class="page-shell">
+
+        <!-- Track rounds switch, undo, and the round counter -->
+        <section class="card" aria-label="Round">
+            <div class="top-row">
+                <label class="switch">
+                    <input type="checkbox" id="trackToggle" role="switch">
+                    <span class="switch-track" aria-hidden="true"></span>
+                    <span>Track rounds</span>
+                </label>
+                <button type="button" id="undoBtn" class="btn" disabled>Undo</button>
+            </div>
+            <div class="round-nav" id="roundNav" hidden>
+                <button type="button" id="prevRoundBtn" class="btn">Prev Round</button>
+                <div class="round-title" id="roundTitle" aria-live="polite"></div>
+                <button type="button" id="nextRoundBtn" class="btn btn-primary">Next Round</button>
+            </div>
+        </section>
+
+        <!-- Who is leading: ranked totals, running totals by round, or points per round -->
+        <section class="card" aria-label="Score chart">
+            <div class="card-head">
+                <h2>Leaders</h2>
+                <div class="seg" id="viewSeg" role="group" aria-label="Chart view">
+                    <button type="button" data-view="total" aria-pressed="true">Total</button>
+                    <button type="button" data-view="byRound" aria-pressed="false">By round</button>
+                    <button type="button" data-view="perRound" aria-pressed="false">Per round</button>
+                </div>
+            </div>
+            <p class="low-note" id="lowNote" hidden>Lowest score wins</p>
+            <ul id="bars" class="bars"></ul>
+            <svg id="chart" class="chart" role="img" aria-label="Line chart of player scores by round"></svg>
+            <ul id="legend" class="legend" hidden></ul>
+        </section>
+
+        <!-- Players: tap one to add or remove points -->
+        <section class="card" aria-label="Players">
+            <div class="card-head">
+                <h2>Players</h2>
+                <small class="hint">Tap a player to score</small>
+            </div>
+            <ul id="playerList" class="player-list"></ul>
+            <form id="addForm" class="add-row" autocomplete="off">
+                <input id="newPlayerInput" type="text" maxlength="20" placeholder="Player name" aria-label="New player name">
+                <button type="submit" class="btn btn-primary">Add player</button>
+            </form>
+        </section>
+
+    </main>
+
+    <!-- Add or remove points for one player in the current round -->
+    <dialog id="pointsDlg" class="dlg" aria-labelledby="pointsTitle">
+        <div class="dlg-body" id="pointsBody" tabindex="-1">
+            <div class="dlg-head">
+                <h2 id="pointsTitle"></h2>
+                <button type="button" id="renameBtn" class="btn">Rename</button>
+                <button type="button" id="removeBtn" class="btn btn-danger">Remove player</button>
+            </div>
+            <p class="dlg-sub" id="pointsSub"></p>
+            <div class="sign-row" role="group" aria-label="Add or remove">
+                <button type="button" id="minusBtn" class="sign-btn minus" aria-pressed="false" aria-label="Remove points">&minus;</button>
+                <button type="button" id="plusBtn" class="sign-btn plus" aria-pressed="true" aria-label="Add points">+</button>
+            </div>
+            <div class="amount" id="amount" aria-live="polite"></div>
+            <div class="amount-result" id="amountResult"></div>
+            <div class="keypad" id="keypad">
+                <button type="button" data-key="1">1</button>
+                <button type="button" data-key="2">2</button>
+                <button type="button" data-key="3">3</button>
+                <button type="button" data-key="4">4</button>
+                <button type="button" data-key="5">5</button>
+                <button type="button" data-key="6">6</button>
+                <button type="button" data-key="7">7</button>
+                <button type="button" data-key="8">8</button>
+                <button type="button" data-key="9">9</button>
+                <button type="button" data-key="." id="dotKey" aria-label="Decimal point">.</button>
+                <button type="button" data-key="0">0</button>
+                <button type="button" data-key="back" aria-label="Delete last digit">&#9003;</button>
+            </div>
+            <div class="dlg-actions">
+                <button type="button" id="pointsCancelBtn" class="btn">Cancel</button>
+                <button type="button" id="applyBtn" class="btn btn-primary"></button>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- Settings: scoring options and starting over -->
+    <dialog id="settingsDlg" class="dlg" aria-labelledby="settingsTitle">
+        <div class="dlg-body">
+            <h2 id="settingsTitle">Settings</h2>
+            <label class="switch">
+                <input type="checkbox" id="lowWinsInput" role="switch">
+                <span class="switch-track" aria-hidden="true"></span>
+                <span>Low score wins</span>
+            </label>
+            <label class="field">
+                <span>Decimal places</span>
+                <select id="decimalsSelect">
+                    <option value="auto">As entered</option>
+                    <option value="0">None (whole numbers)</option>
+                    <option value="1">1 (0.0)</option>
+                    <option value="2">2 (0.00)</option>
+                    <option value="3">3 (0.000)</option>
+                </select>
+            </label>
+            <label class="field">
+                <span>Negative scores on the Total chart</span>
+                <select id="negativesSelect">
+                    <option value="graph">Graph left of zero</option>
+                    <option value="shade">Shade the bar</option>
+                </select>
+            </label>
+            <div class="dlg-actions player-actions">
+                <button type="button" id="newGameBtn" class="btn btn-danger">New game</button>
+                <button type="button" id="clearAllBtn" class="btn btn-danger">Clear all players</button>
+            </div>
+            <div class="dlg-actions">
+                <button type="button" id="settingsDoneBtn" class="btn btn-primary">Done</button>
+            </div>
+        </div>
+    </dialog>
+
+    <div id="toast" class="toast" aria-live="polite"></div>
+
+    <footer class="app-footer">
+        <small>v<span id="appVersion"></span></small>
+        <small id="syncSlot"></small>
+    </footer>
+
+    <script src="../media/suite-profile.js"></script>
+    <script src="../media/suite-dialog.js"></script>
+    <script src="core.js"></script>
+    <script src="chart.js"></script>
+    <script src="app.js"></script>
+</body>
+
+</html>

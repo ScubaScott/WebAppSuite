@@ -2,7 +2,7 @@
 // Provides seamless offline-first user profile management and background cloud sync.
 
 // Library version identifier
-const SUITE_PROFILE_VERSION = '3.1';
+const SUITE_PROFILE_VERSION = '3.2';
 
 (function (root, factory) {
     if (typeof define === 'function' && define.amd) {
@@ -34,6 +34,8 @@ const SUITE_PROFILE_VERSION = '3.1';
         'dominoHistory',
         'dominoPrefs',
         'dominoSets',
+        'scorepadGame',
+        'scorepadPrefs',
         'bingoSession',
         'bingoTheme',
         'bingoFlashboardConfig',
@@ -64,6 +66,7 @@ const SUITE_PROFILE_VERSION = '3.1';
             path.indexOf('/Bingo') !== -1 ||
             path.indexOf('/BagScore') !== -1 ||
             path.indexOf('/Dominoes') !== -1 ||
+            path.indexOf('/Scorepad') !== -1 ||
             path.indexOf('/DriverScore') !== -1 ||
             path.indexOf('/FarkleScore') !== -1 ||
             path.indexOf('/HarleyVinDecoder') !== -1 ||
@@ -1279,6 +1282,7 @@ const SUITE_PROFILE_VERSION = '3.1';
             path.indexOf('/Bingo') !== -1 ||
             path.indexOf('/BagScore') !== -1 ||
             path.indexOf('/Dominoes') !== -1 ||
+            path.indexOf('/Scorepad') !== -1 ||
             path.indexOf('/DriverScore') !== -1 ||
             path.indexOf('/FarkleScore') !== -1 ||
             path.indexOf('/HarleyVinDecoder') !== -1 ||
