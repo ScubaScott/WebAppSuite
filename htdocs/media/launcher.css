@@ -1,4 +1,4 @@
-/* Launcher v1.0: the "App tiles" settings window on the main page. */
+/* Launcher v1.1: the "App tiles" settings window and the idea inbox on the main page. */
 .tiles-dialog {
     width: min(420px, calc(100vw - 24px));
     max-height: min(640px, calc(100vh - 24px));
@@ -52,3 +52,25 @@
     body .header-brand-btn { width: 32px; }
     body .header-right .icon-btn.tiles-gear, body .header-right .icon-btn.admin-btn { width: 40px; }
 }
+
+/* Idea inbox: notice above the tiles and the list of ideas */
+.idea-notice {
+    display: block;
+    width: 100%;
+    min-height: 56px;
+    margin-bottom: 20px;
+    padding: 12px 16px;
+    border: 2px solid var(--md-primary);
+    border-radius: 12px;
+    background: #e8f0fe;
+    color: var(--md-text-main);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+}
+.idea-notice[hidden] { display: none; }
+.idea-notice:active { transform: scale(0.98); }
+.idea-list li { display: block; padding: 12px 0; }
+.idea-message { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.idea-details { margin: 0 0 8px; color: var(--md-text-sub); font-size: 13px; }
+.idea-done { padding: 0 16px; }

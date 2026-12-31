@@ -383,6 +383,9 @@
             <p>Select an application below to get started.</p>
         </section>
 
+        <!-- Admin notice for ideas sent from Sophia's app (media/idea-inbox.js) -->
+        <button type="button" class="idea-notice" id="ideaNotice" hidden></button>
+
         <section class="app-grid">
 
             <a href="./ScoreBoard/" class="app-card">
@@ -555,6 +558,14 @@
         </div>
     </dialog>
 
+    <dialog class="tiles-dialog" id="ideaDialog" aria-labelledby="ideaTitle">
+        <h2 id="ideaTitle">Sophia's ideas</h2>
+        <ul class="tiles-list idea-list" id="ideaList"></ul>
+        <div class="tiles-dialog__actions">
+            <button type="button" class="tiles-btn tiles-btn--primary" id="ideaClose">Close</button>
+        </div>
+    </dialog>
+
     <footer>
         <button id="forceRefreshBtn" class="refresh-btn" type="button">
             <svg width="18" height="18" viewBox="0 0 24 24" style="margin-right: 8px; fill: currentColor;">
@@ -565,7 +576,7 @@
         </button>
         <div id="refreshStatus" class="refresh-status" aria-live="polite"></div>
         <p class="app-version" style="margin-top: 12px; font-size: 0.75rem; color: #a1a1aa;">Version <span
-                id="footerVersion">3.3</span></p>
+                id="footerVersion">3.4</span></p>
     </footer>
 
     <!-- Feedback toast for link copying -->
@@ -574,10 +585,11 @@
     <!-- Shared Suite Profile and Cloud Sync Manager -->
     <script src="./media/suite-profile.js"></script>
     <script src="./media/launcher-tiles.js"></script>
+    <script src="./media/idea-inbox.js"></script>
 
     <script>
         // Main application suite version identifier
-        const VERSION = '3.3';
+        const VERSION = '3.4';
         document.getElementById('footerVersion').textContent = VERSION;
 
         // Share button interaction using Web Share API with clipboard fallback

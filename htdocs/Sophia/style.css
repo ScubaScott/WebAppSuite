@@ -1,0 +1,161 @@
+/* 🎨 THE COLOR BOX: change these to repaint your whole app! */
+:root {
+  --night: #1b1464;
+  --purple: #6a2fb5;
+  --gold: #ffd54a;
+  --white: #ffffff;
+  --green: #1f9d55;
+  --red: #d64550;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: linear-gradient(160deg, var(--night), var(--purple)) fixed;
+  color: var(--white);
+  font-family: "Comic Sans MS", "Chalkboard SE", system-ui, sans-serif;
+  text-align: center;
+}
+
+main {
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 16px 16px calc(32px + env(safe-area-inset-bottom));
+}
+
+[hidden] { display: none !important; }
+
+h1 { color: var(--gold); font-size: 1.7rem; margin: 8px 0; }
+h2 { font-size: 1.3rem; margin: 0; }
+.big { font-size: 3.2rem; }
+.tiny { font-size: 0.75rem; opacity: 0.75; }
+
+.stack { display: flex; flex-direction: column; gap: 12px; margin: 16px 0; }
+.row { display: flex; gap: 12px; justify-content: center; align-items: center; }
+.between { justify-content: space-between; }
+
+button {
+  font: inherit;
+  font-size: 1.15rem;
+  font-weight: bold;
+  min-height: 56px;
+  padding: 10px 16px;
+  border: 3px solid var(--gold);
+  border-radius: 18px;
+  background: var(--white);
+  color: var(--night);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:active { transform: scale(0.97); }
+button:disabled { cursor: default; opacity: 0.6; }
+button.gold { background: var(--gold); }
+button.small {
+  font-size: 0.9rem;
+  min-height: 44px;
+  background: transparent;
+  color: var(--white);
+}
+button.right { background: var(--green); color: var(--white); opacity: 1; }
+button.wrong { background: var(--red); color: var(--white); opacity: 1; }
+
+.card {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 20px;
+  padding: 20px 14px;
+  margin: 16px 0;
+}
+
+#show-name { color: var(--gold); font-weight: bold; margin: 0 0 8px; }
+#turn { color: var(--gold); margin-top: 14px; }
+#result-score { white-space: pre-line; font-size: 1.15rem; line-height: 1.7; }
+#count-buttons, #character-grid { display: grid; gap: 12px; margin: 16px 0; }
+#count-buttons { grid-template-columns: repeat(3, 1fr); }
+#count-buttons button { font-size: 2rem; min-height: 80px; }
+#character-grid { grid-template-columns: repeat(4, 1fr); }
+#character-grid button { font-size: 2rem; padding: 6px 0; }
+#character-grid button.chosen { background: var(--gold); transform: scale(1.1); }
+input {
+  font: inherit;
+  font-size: 1.3rem;
+  width: 100%;
+  text-align: center;
+  padding: 12px;
+  border: 3px solid var(--gold);
+  border-radius: 18px;
+}
+#show-buttons { display: grid; grid-template-columns: 1fr 1fr; }
+#show-buttons button { font-size: 1rem; }
+#show-buttons button:last-child { grid-column: 1 / -1; }
+#who .row button { flex: 1; }
+button.picked { background: var(--gold); }
+.sticker-picker { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.sticker-picker button { font-size: 2rem; padding: 6px 0; }
+#feedback { font-size: 1.2rem; min-height: 1.6em; }
+#next-button { width: 100%; }
+
+#book-sections h2 { color: var(--gold); margin-bottom: 8px; }
+#name-hint { margin: 8px 0 0; min-height: 1.4em; }
+.sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.sticker {
+  font-size: 2.2rem;
+  padding: 10px 0;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* 💌 The idea button and letter */
+button.idea {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 12px;
+  background: var(--gold);
+  border-color: var(--white);
+}
+.idea-icon { font-size: 2.6rem; }
+#idea-dialog {
+  width: min(400px, calc(100vw - 24px));
+  padding: 16px;
+  border: 3px solid var(--gold);
+  border-radius: 20px;
+  background: var(--night);
+  color: var(--white);
+  text-align: center;
+}
+#idea-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+#idea-dialog h2 { color: var(--gold); }
+#idea-dialog label { font-weight: bold; }
+textarea {
+  font: inherit;
+  font-size: 1.15rem;
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  border: 3px solid var(--gold);
+  border-radius: 18px;
+  resize: vertical;
+}
+#idea-status { min-height: 1.5em; margin: 8px 0 0; }
+footer { opacity: 0.6; padding-bottom: env(safe-area-inset-bottom); }
+
+/* 🎊 Confetti */
+.confetti {
+  position: fixed;
+  top: -20px;
+  width: 10px;
+  height: 14px;
+  pointer-events: none;
+  animation: fall 1.8s linear forwards;
+}
+@keyframes fall {
+  to { transform: translateY(105vh) rotate(720deg); }
+}

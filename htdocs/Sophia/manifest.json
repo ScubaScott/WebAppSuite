@@ -1,0 +1,12 @@
+{
+  "name": "Sophia's Sparkle Trivia Super Quiz",
+  "short_name": "Sparkle Quiz",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#1b1464",
+  "theme_color": "#1b1464",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

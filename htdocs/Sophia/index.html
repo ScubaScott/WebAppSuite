@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1464">
+  <meta name="apple-mobile-web-app-title" content="Sparkle Quiz">
+  <meta name="app-id" content="sparkle-quiz-app">
+  <title>Sophia's Sparkle Trivia Super Quiz</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <!-- 🏠 Home screen -->
+    <section id="home" class="screen">
+      <!-- 💌 Sends an idea to Scott -->
+      <button class="idea" id="idea-button">
+        <span class="idea-icon" aria-hidden="true">💌</span>
+        <span>Do you have a new idea?<br><strong>Tap here to tell Scott!</strong></span>
+      </button>
+      <div class="big">✨🏰✨</div>
+      <h1>Sophia's Sparkle Trivia Super Quiz</h1>
+      <p>Pick a quiz!</p>
+      <div id="show-buttons" class="stack"></div>
+      <div class="row">
+        <button class="small" id="book-button">📒 Stickers</button>
+        <button class="small" id="sound-button">🔊 Sound on</button>
+      </div>
+      <p class="tiny">A fan-made quiz, just for fun. Not made by Disney or Marvel.</p>
+    </section>
+
+    <!-- 👨‍👩‍👧 How many players? -->
+    <section id="count" class="screen" hidden>
+      <h1>How many players?</h1>
+      <div id="count-buttons"></div>
+      <button class="small" id="count-back-button">🏠 Home</button>
+    </section>
+
+    <!-- 🙋 Who is playing? -->
+    <section id="who" class="screen" hidden>
+      <h1 id="who-title"></h1>
+      <input id="name-input" maxlength="12" autocomplete="off" aria-label="Player name">
+      <p id="name-hint" aria-live="polite"></p>
+      <p>Pick your character:</p>
+      <div id="character-grid"></div>
+      <p>Do you watch Disney a lot?</p>
+      <div class="row">
+        <button id="level-expert">🤓 Yes, lots!</button>
+        <button id="level-easy">🙂 Not much</button>
+      </div>
+      <div class="stack">
+        <button class="gold" id="who-next-button"></button>
+        <button class="small" id="who-back-button">⬅️ Back</button>
+      </div>
+    </section>
+
+    <!-- ❓ Question screen -->
+    <section id="quiz" class="screen" hidden>
+      <div class="row between">
+        <button class="small" id="quit-button">🏠 Home</button>
+        <span id="counter"></span>
+        <span id="score"></span>
+      </div>
+      <h2 id="turn"></h2>
+      <div class="card">
+        <p id="show-name"></p>
+        <h2 id="question"></h2>
+      </div>
+      <div id="answers" class="stack"></div>
+      <p id="feedback" aria-live="polite"></p>
+      <button class="gold" id="next-button" hidden>Next ➡️</button>
+    </section>
+
+    <!-- 🏆 Results screen -->
+    <section id="results" class="screen" hidden>
+      <div class="big" id="result-emoji"></div>
+      <h1 id="result-title"></h1>
+      <p id="result-score"></p>
+      <p id="result-best"></p>
+      <div class="card" id="new-sticker"></div>
+      <div class="stack" id="result-buttons">
+        <button class="gold" id="again-button">🔁 Play again</button>
+        <button id="home-button">🏠 Home</button>
+      </div>
+    </section>
+
+    <!-- 📒 Sticker book -->
+    <section id="book" class="screen" hidden>
+      <h1>📒 Our Sticker Book</h1>
+      <div id="book-sections"></div>
+      <div class="stack">
+        <button id="book-home-button">🏠 Home</button>
+        <button class="small" id="reset-button">Start over (erase scores and stickers)</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- 💡 The idea letter -->
+  <dialog id="idea-dialog" aria-labelledby="idea-title">
+    <div class="big" aria-hidden="true">💡</div>
+    <h2 id="idea-title">Tell me your idea!</h2>
+    <p>Hi Sophia! Do you have a new idea? Send it to me and I'll tell Claude to make the changes! 💖<br>— Scott</p>
+    <label for="idea-text">Dear Scott, my idea is…</label>
+    <textarea id="idea-text" rows="5" maxlength="1000"></textarea>
+    <p id="idea-status" aria-live="polite"></p>
+    <div class="stack">
+      <button class="gold" id="idea-send">📨 Send it to Scott</button>
+      <button class="small" id="idea-close">⬅️ Back</button>
+    </div>
+  </dialog>
+
+  <footer><small id="app-version"></small></footer>
+
+  <script src="questions.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
