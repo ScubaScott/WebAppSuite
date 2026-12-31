@@ -1,6 +1,6 @@
 // 🧠 THE BRAIN: this file makes the game work.
 
-const APP_VERSION = "1.1";
+const APP_VERSION = "1.2";
 const QUESTIONS_PER_PLAYER = 10;
 const MAX_PLAYERS = 6;
 const CHARACTERS = ["🦄", "🐶", "🐱", "🐼", "🦊", "🐸", "🦋", "🐙"];
