@@ -876,6 +876,153 @@ main {
     margin-bottom: 12px;
 }
 
+/* Stat cards that open a drill-down are buttons */
+.stat-card--drill {
+    width: 100%;
+    font: inherit;
+    text-align: left;
+    color: inherit;
+    cursor: pointer;
+}
+
+.stat-card--drill:hover {
+    border-color: var(--md-primary);
+}
+
+.stat-card--drill:active {
+    transform: scale(0.98);
+}
+
+.stat-card--drill:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: 1px;
+}
+
+.stat-chevron {
+    margin-left: auto;
+    font-size: 24px;
+    color: var(--md-primary);
+}
+
+/* Storage drill-down dialog */
+.modal-card--wide {
+    display: flex;
+    flex-direction: column;
+    max-width: 560px;
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+}
+
+.storage-body {
+    overflow-y: auto;
+    min-height: 0;
+}
+
+.threshold-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.threshold-row .form-input {
+    flex: 0 0 auto;
+}
+
+.storage-status {
+    margin: 12px 0;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.storage-list,
+.storage-details {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.storage-row {
+    border-top: 1px solid var(--md-border);
+}
+
+.storage-head {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-height: 56px;
+    padding: 8px;
+    list-style: none;
+}
+
+summary.storage-head {
+    cursor: pointer;
+}
+
+summary.storage-head::-webkit-details-marker {
+    display: none;
+}
+
+.storage-row--flagged {
+    background-color: var(--md-chip-bg);
+}
+
+.storage-line {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.storage-name,
+.storage-detail-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.storage-name {
+    font-weight: 500;
+}
+
+.storage-size {
+    flex-shrink: 0;
+    font-weight: 500;
+}
+
+.storage-bar {
+    display: block;
+    height: 4px;
+    border-radius: 2px;
+    background-color: var(--md-border);
+}
+
+.storage-bar-fill {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background-color: var(--md-primary);
+}
+
+.storage-meta {
+    font-size: 12px;
+    color: var(--md-text-sub);
+}
+
+.storage-flag {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--md-chip-text);
+}
+
+.storage-details {
+    padding: 0 8px 8px 20px;
+    font-size: 13px;
+}
+
+.storage-details li {
+    padding: 4px 0;
+}
+
 /* Footer */
 .app-footer {
     text-align: center;

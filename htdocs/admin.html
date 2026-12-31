@@ -79,16 +79,17 @@
             <!-- Stats dashboard grid layout -->
             <div id="statsGrid" class="stats-grid" hidden>
                 <!-- Card: Total Users -->
-                <div class="stat-card">
-                    <div class="stat-icon-wrapper user-theme">
+                <button type="button" id="openUserStorageBtn" class="stat-card stat-card--drill" aria-haspopup="dialog">
+                    <span class="stat-icon-wrapper user-theme">
                         <span class="stat-icon" aria-hidden="true">&#x1f465;</span>
-                    </div>
-                    <div class="stat-content">
+                    </span>
+                    <span class="stat-content">
                         <span class="stat-label">Total Users</span>
                         <span id="statTotalUsers" class="stat-value">0</span>
                         <span id="statUsersSub" class="stat-subtext">0 active (30d) &bull; 0 protected</span>
-                    </div>
-                </div>
+                    </span>
+                    <span class="stat-chevron" aria-hidden="true">&#x203a;</span>
+                </button>
 
                 <!-- Card: Active Sessions / Devices (Active in last 12 hours) -->
                 <div class="stat-card">
@@ -151,16 +152,17 @@
                 </div>
 
                 <!-- Card: Database Size -->
-                <div class="stat-card">
-                    <div class="stat-icon-wrapper db-theme">
+                <button type="button" id="openDbTablesBtn" class="stat-card stat-card--drill" aria-haspopup="dialog">
+                    <span class="stat-icon-wrapper db-theme">
                         <span class="stat-icon" aria-hidden="true">&#x1f5c4;</span>
-                    </div>
-                    <div class="stat-content">
+                    </span>
+                    <span class="stat-content">
                         <span class="stat-label">Total DB Size</span>
                         <span id="statDbSize" class="stat-value">0 KB</span>
                         <span id="statDbSub" class="stat-subtext">Across 0 tables</span>
-                    </div>
-                </div>
+                    </span>
+                    <span class="stat-chevron" aria-hidden="true">&#x203a;</span>
+                </button>
 
                 <!-- Card: Elevated Access (Special & Admin) -->
                 <div class="stat-card">
@@ -184,7 +186,7 @@
     </main>
 
     <footer class="app-footer">
-        <small class="app-footer-version">v<span id="footerVersion">1.6</span></small>
+        <small class="app-footer-version">v<span id="footerVersion">1.7</span></small>
     </footer>
 
     <!-- Feedback toast for failed or completed changes -->
@@ -230,6 +232,29 @@
                     <button type="button" id="removePasswordBtn" class="btn-danger-outline">Remove Password</button>
                     <p id="removeSelfNotice" class="field-hint self-notice" hidden>You cannot remove the password from your own admin account.</p>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Storage drill-down dialog: table sizes, or storage by user -->
+    <div id="storageModal" class="modal-backdrop" hidden>
+        <div class="modal-card modal-card--wide" role="dialog" aria-modal="true" aria-labelledby="storageTitle">
+            <div class="modal-header">
+                <h3 id="storageTitle"></h3>
+                <button type="button" id="storageCloseBtn" class="modal-close" aria-label="Close dialog">&times;</button>
+            </div>
+            <div class="modal-body storage-body">
+                <p id="storageHint" class="field-hint"></p>
+                <div id="thresholdRow" class="threshold-row">
+                    <label for="thresholdSelect" class="form-label">Flag records of at least</label>
+                    <select id="thresholdSelect" class="form-input">
+                        <option value="65536">64 KB</option>
+                        <option value="262144" selected>256 KB</option>
+                        <option value="1048576">1 MB</option>
+                    </select>
+                </div>
+                <p id="storageStatus" class="storage-status" role="status"></p>
+                <ul id="storageList" class="storage-list"></ul>
             </div>
         </div>
     </div>

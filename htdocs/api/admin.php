@@ -1,12 +1,14 @@
 <?php
 // WebAppSuite Admin API
-// Lets Admin-group users list profiles, manage Special group membership, and reset or remove user passwords.
+// Lets Admin-group users list profiles, manage Special group membership, reset or remove user passwords,
+// and read statistics and storage reports.
 
 // API endpoint version identifier
-$ADMIN_API_VERSION = '1.4';
+$ADMIN_API_VERSION = '1.5';
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/admin-storage-lib.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -382,6 +384,26 @@ if ($action === 'stats') {
         'success' => true,
         'stats' => $stats
     ]);
+    exit;
+}
+
+// 6. Storage drill-downs: table sizes with large records, and bytes stored per user
+if ($action === 'db_tables' || $action === 'user_storage') {
+    try {
+        $schema = storageReadSchema($pdo);
+        $names = storageUsernames($pdo);
+        if ($action === 'db_tables') {
+            // Threshold is limited to 1 KB - 16 MB
+            $threshold = isset($_GET['threshold']) ? (int)$_GET['threshold'] : 262144;
+            $threshold = max(1024, min($threshold, 16777216));
+            $report = ['threshold' => $threshold, 'tables' => storageTableReport($pdo, $schema, $names, $threshold)];
+        } else {
+            $report = storageUserReport($pdo, $schema, $names);
+        }
+    } catch (PDOException $e) {
+        adminFail(500, 'Could not read storage details from the database.');
+    }
+    echo json_encode(['success' => true] + $report, JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
 }
 

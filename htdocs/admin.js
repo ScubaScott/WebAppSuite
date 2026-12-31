@@ -1,7 +1,7 @@
 // Admin page application version identifier
-const APP_VERSION = "1.6";
+const APP_VERSION = "1.7";
 
-// Admin page logic: loads all profiles from admin.php, toggles Special group membership, manages user passwords, and renders system stats.
+// Admin page logic: loads all profiles from admin.php, toggles Special group membership, manages user passwords, renders system stats, and shows storage drill-downs.
 (function () {
     const API_URL = './api/admin.php';
 
@@ -57,6 +57,22 @@ const APP_VERSION = "1.6";
     const savePasswordBtn = document.getElementById('savePasswordBtn');
     const removePasswordBtn = document.getElementById('removePasswordBtn');
     const removeSelfNotice = document.getElementById('removeSelfNotice');
+
+    // Storage drill-down dialog elements
+    const storageModal = document.getElementById('storageModal');
+    const storageTitle = document.getElementById('storageTitle');
+    const storageHint = document.getElementById('storageHint');
+    const storageStatus = document.getElementById('storageStatus');
+    const storageList = document.getElementById('storageList');
+    const storageCloseBtn = document.getElementById('storageCloseBtn');
+    const thresholdRow = document.getElementById('thresholdRow');
+    const thresholdSelect = document.getElementById('thresholdSelect');
+    const openDbTablesBtn = document.getElementById('openDbTablesBtn');
+    const openUserStorageBtn = document.getElementById('openUserStorageBtn');
+
+    // Counts storage requests so only the newest response is drawn
+    let storageRequest = 0;
+    let storageOpener = null;
 
     // Full user list from the server; the search box filters this client-side
     let allUsers = [];
@@ -555,6 +571,226 @@ const APP_VERSION = "1.6";
         }
         loadUsers();
     }
+
+    /**
+     * Formats a byte count as B, KB, MB or GB.
+     *
+     * @param {number} bytes
+     * @returns {string}
+     */
+    function formatBytes(bytes) {
+        const units = ['B', 'KB', 'MB', 'GB'];
+        let value = Number(bytes) || 0;
+        let unit = 0;
+        while (value >= 1024 && unit < units.length - 1) {
+            value /= 1024;
+            unit++;
+        }
+        return (unit === 0 ? value : value.toFixed(1)) + ' ' + units[unit];
+    }
+
+    /**
+     * Creates an element with a class and plain-text content.
+     */
+    function makeEl(tag, className, text) {
+        const el = document.createElement(tag);
+        el.className = className;
+        if (text !== undefined) el.textContent = text;
+        return el;
+    }
+
+    /** "1 row" / "5 rows" */
+    function countLabel(count, word) {
+        return Number(count).toLocaleString() + ' ' + word + (count === 1 ? '' : 's');
+    }
+
+    /**
+     * Builds one size row: name, size, detail line, and a bar relative to the largest entry.
+     * When detail lines are given, the row expands to show them.
+     *
+     * @param {Object} item - { name, bytes, largest, meta, flag, details: [{ text, bytes }] }
+     * @returns {HTMLLIElement}
+     */
+    function buildStorageRow(item) {
+        const row = makeEl('li', 'storage-row' + (item.flag ? ' storage-row--flagged' : ''));
+        const expandable = item.details.length > 0;
+        const wrapper = makeEl(expandable ? 'details' : 'div', 'storage-entry');
+        const head = makeEl(expandable ? 'summary' : 'div', 'storage-head');
+
+        const top = makeEl('span', 'storage-line');
+        top.appendChild(makeEl('span', 'storage-name', item.name));
+        top.appendChild(makeEl('span', 'storage-size', formatBytes(item.bytes)));
+        head.appendChild(top);
+
+        const bar = makeEl('span', 'storage-bar');
+        const fill = makeEl('span', 'storage-bar-fill');
+        fill.style.width = (item.largest > 0 ? (item.bytes / item.largest) * 100 : 0) + '%';
+        bar.appendChild(fill);
+        head.appendChild(bar);
+
+        head.appendChild(makeEl('span', 'storage-meta', item.meta + (expandable ? ' • tap for details' : '')));
+        if (item.flag) {
+            head.appendChild(makeEl('span', 'storage-flag', '⚠ ' + item.flag));
+        }
+        wrapper.appendChild(head);
+
+        if (expandable) {
+            const list = makeEl('ul', 'storage-details');
+            item.details.forEach(detail => {
+                const line = makeEl('li', 'storage-line');
+                line.appendChild(makeEl('span', 'storage-detail-text', detail.text));
+                line.appendChild(makeEl('span', 'storage-size', formatBytes(detail.bytes)));
+                list.appendChild(line);
+            });
+            wrapper.appendChild(list);
+        }
+
+        row.appendChild(wrapper);
+        return row;
+    }
+
+    /**
+     * Draws the table size report, largest table first, with large records listed under their table.
+     *
+     * @param {Object} data - admin.php db_tables response
+     */
+    function renderTables(data) {
+        const largest = Math.max(0, ...data.tables.map(t => t.bytes));
+        let flagged = 0;
+
+        data.tables.forEach(table => {
+            flagged += table.largeCount;
+            const details = table.largeRows.map(r => ({
+                text: (r.user ? r.user + ' • ' : '') + r.key,
+                bytes: r.bytes
+            }));
+            let flag = '';
+            if (table.largeCount > 0) {
+                flag = countLabel(table.largeCount, 'large record');
+                if (table.largeCount > table.largeRows.length) {
+                    flag += ' (largest ' + table.largeRows.length + ' listed)';
+                }
+            }
+            storageList.appendChild(buildStorageRow({
+                name: table.name,
+                bytes: table.bytes,
+                largest,
+                meta: table.rows === null
+                    ? 'Rows could not be measured'
+                    : countLabel(table.rows, 'row') + ' • biggest ' + formatBytes(table.largestRowBytes),
+                flag,
+                details
+            }));
+        });
+
+        storageStatus.textContent = flagged > 0
+            ? countLabel(flagged, 'record') + ' of at least ' + formatBytes(data.threshold) + '.'
+            : 'No records of ' + formatBytes(data.threshold) + ' or more.';
+    }
+
+    /**
+     * Draws storage by user, largest first, with each user's per-table breakdown.
+     *
+     * @param {Object} data - admin.php user_storage response
+     */
+    function renderUserStorage(data) {
+        const entries = data.users.map(u => Object.assign({ name: u.username }, u));
+        if (data.unowned.rows > 0) {
+            entries.push(Object.assign({ name: 'No user (guest and shared data)' }, data.unowned));
+        }
+        const largest = Math.max(0, ...entries.map(e => e.bytes));
+
+        entries.forEach(entry => {
+            storageList.appendChild(buildStorageRow({
+                name: entry.name,
+                bytes: entry.bytes,
+                largest,
+                meta: countLabel(entry.rows, 'row'),
+                flag: '',
+                details: entry.parts.map(p => ({ text: p.label + ' • ' + countLabel(p.rows, 'row'), bytes: p.bytes }))
+            }));
+        });
+
+        const total = entries.reduce((sum, e) => sum + e.bytes, 0);
+        storageStatus.textContent = formatBytes(total) + ' of record data.'
+            + (data.skipped.length ? ' Not measured: ' + data.skipped.join(', ') + '.' : '');
+    }
+
+    /**
+     * Requests a storage report and fills the dialog with it.
+     *
+     * @param {string} view - 'tables' or 'users'
+     */
+    async function loadStorage(view) {
+        const request = ++storageRequest;
+        storageList.textContent = '';
+        storageStatus.textContent = 'Loading...';
+
+        const action = view === 'tables' ? 'db_tables' : 'user_storage';
+        const user = SuiteProfile.getUser();
+        const url = API_URL + '?action=' + action + '&token=' + encodeURIComponent(user.token)
+            + (view === 'tables' ? '&threshold=' + thresholdSelect.value : '');
+
+        try {
+            const res = await fetch(url, { headers: { 'Authorization': 'Bearer ' + user.token }, cache: 'no-store' });
+            const data = await res.json();
+            if (request !== storageRequest) return;
+            if (!data.success) {
+                if (res.status === 401 || res.status === 403) {
+                    closeStorageModal();
+                    showAccessError(res.status, data);
+                } else {
+                    storageStatus.textContent = data.error || 'Failed to load storage details.';
+                }
+                return;
+            }
+            if (view === 'tables') {
+                renderTables(data);
+            } else {
+                renderUserStorage(data);
+            }
+        } catch (err) {
+            if (request === storageRequest) {
+                storageStatus.textContent = 'Could not load storage details. Close and try again.';
+            }
+        }
+    }
+
+    /**
+     * Opens the storage dialog on one of its two views.
+     *
+     * @param {string} view - 'tables' or 'users'
+     * @param {HTMLElement} opener - Button that gets focus back on close
+     */
+    function openStorageModal(view, opener) {
+        storageOpener = opener;
+        storageTitle.textContent = view === 'tables' ? 'Database Tables' : 'Storage by User';
+        storageHint.textContent = view === 'tables'
+            ? 'Table sizes include indexes and reserved space, so they can exceed the data inside. Record sizes are the data in one row.'
+            : 'Data held in each user\'s rows. Indexes and reserved space are not counted, so this is smaller than the total database size.';
+        thresholdRow.hidden = view !== 'tables';
+        storageModal.hidden = false;
+        storageCloseBtn.focus();
+        loadStorage(view);
+    }
+
+    /** Closes the storage dialog and returns focus to the card that opened it. */
+    function closeStorageModal() {
+        storageRequest++;
+        storageModal.hidden = true;
+        if (storageOpener) storageOpener.focus();
+    }
+
+    openDbTablesBtn.addEventListener('click', () => openStorageModal('tables', openDbTablesBtn));
+    openUserStorageBtn.addEventListener('click', () => openStorageModal('users', openUserStorageBtn));
+    thresholdSelect.addEventListener('change', () => loadStorage('tables'));
+    storageCloseBtn.addEventListener('click', closeStorageModal);
+    storageModal.addEventListener('click', (e) => {
+        if (e.target === storageModal) closeStorageModal();
+    });
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !storageModal.hidden) closeStorageModal();
+    });
 
     // Modal dialog event listeners
     modalCloseBtn.addEventListener('click', closePasswordModal);
