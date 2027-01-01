@@ -1,4 +1,4 @@
-// Movies store v1.0: IndexedDB persistence, one object store per record type, keyed by id.
+// Movies store v1.1: IndexedDB persistence, one object store per record type, keyed by id.
 // Stores: movies, lists, settings, and info (TMDB details, a cache that is not the user's data). Deletes are soft
 // (deleted: true). When IndexedDB is unavailable an in-memory copy lasts for the session and isPersistent() is false.
 const MovieStore = (function () {
@@ -53,16 +53,17 @@ const MovieStore = (function () {
     return db ? run(name, 'readonly', os => os.get(id)) : Promise.resolve(memory[name].get(id));
   }
 
-  /** Writes a record. opts.remote marks one that came from the server, which listeners are not told about. */
+  /**
+   * Writes a record. Listeners are told first, so a change still counts as unsent if the app closes during the write.
+   * opts.remote marks a record that came from the server, which listeners are not told about.
+   */
   function put(name, record, opts) {
+    if (!(opts && opts.remote)) listeners.forEach(fn => fn(name, record.id));
     const written = db ? run(name, 'readwrite', os => os.put(record)) : Promise.resolve(memory[name].set(record.id, record));
-    return written.then(() => {
-      if (!(opts && opts.remote)) listeners.forEach(fn => fn(name, record.id));
-      return record;
-    });
+    return written.then(() => record);
   }
 
-  /** Registers fn(storeName, id), called after every local write. */
+  /** Registers fn(storeName, id), called for every local write. */
   function onChange(fn) { listeners.push(fn); }
 
   /** Empties every store (another profile is taking over this device). */

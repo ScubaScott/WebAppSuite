@@ -1,11 +1,12 @@
 # Movies - Sub-Application AI Agent Guidelines
 
-A movie log in `htdocs/Movies/`. Follow this together with the root `AGENTS.md`. The governing plan is `docs/PLAN.md` (milestones, data model, sharing rules). Each milestone ends with the owner testing it live; do not start the next without their go-ahead. **Built so far: M1** (on the device; no sync or sharing between users yet).
+A movie log in `htdocs/Movies/`. Follow this together with the root `AGENTS.md`. The governing plan is `docs/PLAN.md` (milestones, data model, sharing rules). Each milestone ends with the owner testing it live; do not start the next without their go-ahead. **Built so far: M1 and M2** (sync; no sharing between users yet).
 
 ## Files
 - `js/app.js`: shared helpers (`MovieApp.el`), records in memory, hash router, main page (my movies; its search box filters them and lists new TMDB movies below). `js/add.js` (`MovieAdd`: finding and adding, `#/add/<list>`, `#/type`), `js/movie.js` (`#/movie/<id>`, a form with Save), `js/lists.js` (`#/lists`, `#/list/<id>`), `js/settings.js`, `js/share.js` (share as text).
 - `js/movie-core.js`: pure rules, tested in Node. `js/store.js`: IndexedDB `movies`. `js/theme.js`: dark (default) or light, localStorage `moviesTheme`.
 - `js/tmdb.js` + `../api/movies-tmdb.php` (rules in `../api/movies-tmdb-lib.php`; tables `movies_tmdb_cache`, `movies_fetch_log`): search and details, signed in only, rate limited.
+- `js/sync.js` + `../api/movies.php` (rules in `../api/movies-lib.php`; tables `movies_sync_state`, `movies_records`): per-profile record sync, the later `updated_at` wins. `movies_owner` in localStorage names the profile whose movies are on the device; another profile is asked before they are removed. The same TMDB movie or list name made on two devices is joined by `MovieCore.mergeDuplicates`.
 - `api/config.php`: the TMDB token. Git-ignored, uploaded by hand; `api/config.sample.php` is the template.
 
 ## Rules
@@ -21,4 +22,4 @@ A movie log in `htdocs/Movies/`. Follow this together with the root `AGENTS.md`.
 - Every colour is a token in `style.css`, set for both themes, with text contrast at least 4.5:1. Insert all user and TMDB text with `textContent`.
 
 ## Tests
-`node tools/movies-tests/core.test.js`, `php tools/movies-tests/tmdb.test.php` (needs pdo_sqlite; see its header), `node tools/movies-tests/browser.test.js` (real PHP on SQLite with a stand-in for TMDB; see its header).
+`node tools/movies-tests/core.test.js`, `node tools/movies-tests/browser.test.js` (also runs `tmdb.test.php`) and `node tools/movies-tests/sync.test.js` (two devices, two profiles; also runs `sync.test.php`). Both use the real PHP on SQLite with a stand-in for TMDB (`harness.js`) and can run at the same time.

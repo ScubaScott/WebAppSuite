@@ -404,3 +404,24 @@ CREATE TABLE IF NOT EXISTS `movies_fetch_log` (
     `user_id` INT UNSIGNED NOT NULL,
     `fetched_at` INT UNSIGNED NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Movies: each profile's own records, one row per record, the later updated_at wins. change_seq is a per-user counter
+-- used as the pull cursor.
+CREATE TABLE IF NOT EXISTS `movies_sync_state` (
+    `user_id` INT UNSIGNED NOT NULL PRIMARY KEY,
+    `last_seq` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    CONSTRAINT `fk_movies_sync_state_user` FOREIGN KEY (`user_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `movies_records` (
+    `user_id` INT UNSIGNED NOT NULL,
+    `store` VARCHAR(16) NOT NULL,                -- movies, lists, settings
+    `record_id` VARCHAR(36) NOT NULL,
+    `data_json` MEDIUMTEXT NOT NULL,             -- the full client record
+    `client_updated_at` CHAR(24) NOT NULL,       -- fixed-format ISO UTC (compares as text)
+    `deleted` TINYINT(1) NOT NULL DEFAULT 0,
+    `change_seq` BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (`user_id`, `store`, `record_id`),
+    INDEX `idx_movies_records_seq` (`user_id`, `change_seq`),
+    CONSTRAINT `fk_movies_records_user` FOREIGN KEY (`user_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

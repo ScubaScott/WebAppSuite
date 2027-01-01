@@ -67,6 +67,27 @@ assert.equal(C.duplicate(movies, { title: 'banana', year: 2005 }).title, 'Banana
 assert.equal(C.duplicate(movies, { tmdb_id: 99, title: 'Banana', year: 2005 }), null, 'two TMDB entries are two movies');
 assert.equal(C.duplicate(movies, { title: 'Gone', year: 2000 }), null, 'deleted movies do not count');
 
+// The same movie and list made on two devices
+const u = (o, id, at) => Object.assign(C.emptyMovie(id, at), o);
+const L = (id, name, at) => ({ id, name, created_at: at, deleted: false });
+const twice = [
+  u({ tmdb_id: 7, title: 'Dune', watches: [{ id: 'w2', date: '2027' }], list_ids: ['b'], note: 'Second' }, 'y', '2'),
+  u({ tmdb_id: 7, title: 'Dune', want: true, list_ids: ['a'], note: 'First' }, 'x', '1'),
+  u({ tmdb_id: 8, title: 'Other', list_ids: ['b', 'a'] }, 'z', '3'),
+  u({ title: 'Typed' }, 't1', '4'), u({ title: 'Typed' }, 't2', '5')
+];
+const lists = [L('a', 'Fun', '1'), L('b', ' fun', '2'), L('c', 'Sad', '3')];
+const joined = C.mergeDuplicates(twice, lists);
+const byId = Object.fromEntries(joined.movies.map(m => [m.id, m]));
+assert.deepEqual(joined.lists.map(l => [l.id, l.deleted]), [['b', true]]);
+assert(byId.y.deleted && !byId.x.deleted && !byId.t1 && !byId.t2, 'the older stays; typed movies are left alone');
+assert.deepEqual([byId.x.watches.length, byId.x.want, byId.x.list_ids, byId.x.note], [1, false, ['a'], 'First\nSecond']);
+assert.deepEqual(byId.z.list_ids, ['a']);
+const apply = (old, changed) => old.map(r => changed.find(c => c.id === r.id) || r);
+const after = C.mergeDuplicates(apply(twice, joined.movies), apply(lists, joined.lists));
+assert.deepEqual(after, { movies: [], lists: [] }, 'nothing is left to join');
+assert.deepEqual(C.mergeDuplicates(twice.slice().reverse(), lists.slice().reverse()).movies.find(m => m.id === 'x'), byId.x, 'every device gets the same answer');
+
 // Share text: notes only when asked for
 assert.equal(C.movieText(movies[0], infos.get(1)), 'The Apple (1999)\nWith Zoë Ray, Al Bo\nhttps://www.themoviedb.org/movie/1');
 assert(C.movieText(movies[0], infos.get(1), { notes: true }).includes('My note: Loved it'));

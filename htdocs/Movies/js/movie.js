@@ -1,10 +1,10 @@
-// Movies details screen v1.2: a form with a movie's watch dates, lists and note, saved with the Save button, then sharing.
+// Movies details screen v1.3: a form with a movie's watch dates, lists and note, saved with the Save button, then sharing.
 (function () {
   'use strict';
   const { el, button, save } = MovieApp;
 
   function render(view, id) {
-    const movie = () => MovieApp.findMovie(id);          // always the latest saved copy
+    const movie = () => MovieApp.findMovie(id);          // the latest saved copy
     const start = movie();
     if (!start) {
       view.append(el('p', { class: 'empty', text: 'This movie is not here any more.' }));
@@ -64,7 +64,7 @@
         Object.assign(fields, details);
       }
       if (want) {
-        const n = movie().watches.length;
+        const n = (movie() || start).watches.length;
         if (n > 1 && !await SuiteDialog.confirm('Its ' + n + ' watch dates are removed. To keep them, choose Watched and tick "Want to watch it again".',
           { title: 'Move to want to watch?', confirmLabel: 'Remove dates', danger: true })) return;
         Object.assign(fields, { want: true, watches: [] });
@@ -73,7 +73,7 @@
         if (values.includes(null)) return;
         Object.assign(fields, { want: again.checked, watches: rows.map((r, i) => ({ id: r.id, date: values[i] })) });
       }
-      await save('movies', Object.assign({}, movie(), fields));
+      await save('movies', Object.assign({}, movie() || start, fields));   // deleted on another device meanwhile: saving keeps it
       close();
     }
 
@@ -85,11 +85,11 @@
 
     view.append(head, form,
       el('div', { class: 'toolbar' }, button('Save', done, 'btn--primary grow'), button('Cancel', close)),
-      MovieShare.card('Share', start.title, notes => MovieCore.movieText(movie(), MovieApp.infoOf(start), { notes }), !!start.note),
+      MovieShare.card('Share', start.title, notes => MovieCore.movieText(movie() || start, MovieApp.infoOf(start), { notes }), !!start.note),
       button('Delete movie', async () => {
         const ok = await SuiteDialog.confirm('Its watch dates and note are deleted too. This cannot be undone.',
           { title: 'Delete ' + start.title + '?', confirmLabel: 'Delete movie', danger: true });
-        if (ok) { await save('movies', Object.assign({}, movie(), { deleted: true })); close(); }
+        if (ok) { await save('movies', Object.assign({}, movie() || start, { deleted: true })); close(); }
       }, 'btn--danger'));
     drawHead();
     drawDates();

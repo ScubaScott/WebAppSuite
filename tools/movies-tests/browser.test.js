@@ -1,70 +1,9 @@
-// End-to-end test for Movies at phone width (dev tool, never deployed): the real api PHP on SQLite, TMDB played by fake-tmdb.php.
-//   node tools/movies-tests/browser.test.js [screenshot folder]      (needs puppeteer-core on NODE_PATH, PHP with pdo_sqlite and curl)
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const { spawn, execFile, execSync } = require('child_process');
-const puppeteer = require('puppeteer-core');
+// End-to-end test for Movies at phone width (dev tool, never deployed), on the real PHP (see harness.js for what it needs).
+//   node tools/movies-tests/browser.test.js [screenshot folder]
+const { start, sleep, SEARCH } = require('./harness.js');
 
-const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const APP = 'http://127.0.0.1:8080/Movies/';
-const repo = path.join(__dirname, '..', '..');
-const shots = process.argv[2];
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-let failed = 0;
-const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg); if (!cond) failed++; };
-
-(async () => {
-  const site = fs.mkdtempSync(path.join(os.tmpdir(), 'movies-test-'));
-  for (const dir of ['Movies', 'media', 'api', 'Plate/api']) fs.cpSync(path.join(repo, 'htdocs', dir), path.join(site, dir), { recursive: true });
-  for (const f of ['sw.js', 'index.html', 'manifest.json']) fs.copyFileSync(path.join(repo, 'htdocs', f), path.join(site, f));
-  fs.copyFileSync(path.join(repo, 'tools/recipes-tests/sqlite-config.php'), path.join(site, 'api/config.php'));
-  fs.writeFileSync(path.join(site, 'Movies/api/config.php'), "<?php define('MOVIES_TMDB_TOKEN', 'secret-test-token'); define('MOVIES_TMDB_BASE', 'http://127.0.0.1:8081');");
-  const phpExe = execSync(process.platform === 'win32' ? 'where php' : 'which php').toString().split(/\r?\n/)[0].trim();
-  const ext = ['-d', 'extension_dir=' + path.join(path.dirname(phpExe), 'ext'), '-d', 'extension=pdo_sqlite', '-d', 'extension=curl'];
-  const servers = [spawn(phpExe, [...ext, '-S', '127.0.0.1:8080', '-t', site], { stdio: 'ignore' }),
-    spawn(phpExe, ['-S', '127.0.0.1:8081', path.join(__dirname, 'fake-tmdb.php')], { stdio: 'ignore' })];
-  await sleep(800);
-  // The PHP tests run beside the browser ones
-  const unit = new Promise(resolve => execFile(phpExe, [...ext, path.join(__dirname, 'tmdb.test.php')], (err, out, bad) => resolve({ ok: !err, out: out + bad })));
-
-  const browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
-  const errors = [];
-  const answers = [];
-
-  /** A separate visitor with its own storage, and the helpers to drive its page. */
-  async function visitor() {
-    const page = await (await browser.createBrowserContext()).newPage();
-    page.on('pageerror', e => errors.push(e.message));
-    page.on('dialog', d => { errors.push('native dialog'); d.dismiss(); });
-    page.on('response', async r => { if (r.url().includes('movies-tmdb')) answers.push(await r.text().catch(() => '')); });
-    await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
-    await page.goto(APP, { waitUntil: 'networkidle0' });
-    const has = sel => page.$(sel).then(Boolean);
-    return {
-      page, has,
-      click: (text, scope = '') => page.evaluate((t, s) => {
-        const hit = [...document.querySelectorAll(['button', 'a', 'label'].map(tag => s + ' ' + tag).join())].filter(b => b.offsetParent !== null).find(b => b.textContent.trim() === t);
-        if (!hit) throw new Error('no button ' + t);
-        hit.click();
-      }, text, scope).then(() => sleep(200)),
-      view: () => page.$eval('#view', e => e.innerText),
-      shot: async name => { if (shots) await page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); },
-      fill: (sel, value) => page.$eval(sel, (e, v) => { e.value = v; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); }, value).then(() => sleep(50)),
-      stored: () => page.evaluate(async () => (await MovieStore.getAll('movies')).filter(m => !m.deleted)),
-      count: sel => page.$$(sel).then(l => l.length),
-      openFirst: () => page.evaluate(() => document.querySelector('.movie').click()).then(() => sleep(250)),
-      overflow: () => page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
-      async signIn(name) {
-        await page.evaluate(() => { location.hash = '#/settings'; });
-        await sleep(200);
-        await page.type('.signin input', name);
-        await page.click('.signin button');
-        await page.waitForFunction(n => document.querySelector('#view').innerText.includes('Signed in as ' + n), { timeout: 15000 }, name);
-      }
-    };
-  }
-  const SEARCH = 'input[type="search"]';
+start({ port: 8080, shots: process.argv[2] }, async ({ check, visitor, servers, answers, runPhp, APP }) => {
+  const unit = runPhp('tmdb.test.php');        // beside the browser
 
   /** Searching, adding, editing and sharing, then working offline. */
   async function mainFlow() {
@@ -272,9 +211,4 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
   check(await count('.movie') === 1 && (await view()).includes('You appear to be offline'), 'searching my movies works offline');
 
   check(answers.length > 0 && !answers.some(a => a.includes('secret-test-token')), 'the token never reaches the browser');
-  check(!errors.length, 'no page errors ' + errors.join(' | '));
-  await browser.close();
-  fs.rmSync(site, { recursive: true, force: true });
-  console.log(failed ? failed + ' failed' : 'all passed');
-  process.exit(failed ? 1 : 0);
-})().catch(e => { console.error(e); process.exit(1); });
+});

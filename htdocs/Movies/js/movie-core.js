@@ -1,4 +1,4 @@
-// Movies core v1.2: pure rules for movies, watch dates, filtering, sorting, counting and share text. Runs in Node for tests.
+// Movies core v1.3: pure rules for movies, watch dates, filtering, sorting, counting and share text. Runs in Node for tests.
 // A watch date is 'YYYY-MM-DDTHH:MM' (local time), 'YYYY-MM-DD', only a year 'YYYY', or '' when unknown. infos is a Map of tmdb_id to TMDB details.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -128,6 +128,53 @@
       same.find(m => !(m.tmdb_id && wanted.tmdb_id) && fold(m.title) === fold(wanted.title) && m.year === wanted.year) || null;
   }
 
+  const byAge = (a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
+
+  /**
+   * Joins the same TMDB movie, or the same list name, added on two devices before they synced. The older record stays
+   * and the other is marked deleted. Every device works out the same answer.
+   *
+   * @returns {{ movies: Object[], lists: Object[] }} copies of the records that change
+   */
+  function mergeDuplicates(movies, lists) {
+    const changedMovies = new Map();
+    const changedLists = new Map();
+    const keptList = new Map();          // name -> list
+    const renamed = new Map();           // id of a dropped list -> id of the one that stays
+    live(lists).sort(byAge).forEach(l => {
+      const name = fold(l.name.trim());
+      if (!keptList.has(name)) { keptList.set(name, l); return; }
+      renamed.set(l.id, keptList.get(name).id);
+      changedLists.set(l.id, Object.assign({}, l, { deleted: true }));
+    });
+    const keptMovie = new Map();         // tmdb_id -> movie
+    live(movies).sort(byAge).forEach(m => {
+      let now = m;
+      if (m.list_ids.some(id => renamed.has(id))) {
+        now = Object.assign({}, m, { list_ids: [...new Set(m.list_ids.map(id => renamed.get(id) || id))] });
+        changedMovies.set(m.id, now);
+      }
+      if (!now.tmdb_id) return;
+      const first = keptMovie.get(now.tmdb_id);
+      if (!first) { keptMovie.set(now.tmdb_id, now); return; }
+      const both = [first, now];
+      const seen = new Set();
+      const watches = both.flatMap(x => x.watches).filter(w => !seen.has(w.id) && seen.add(w.id));
+      const notes = both.map(x => x.note).filter(Boolean);
+      const joined = Object.assign({}, first, {
+        watches,
+        // "Want to watch" on a movie never watched ends once the other copy was watched
+        want: both.filter(x => !watches.length || x.watches.length).some(x => x.want),
+        list_ids: [...new Set(both.flatMap(x => x.list_ids))],
+        note: notes.length === 2 && !notes[0].includes(notes[1]) ? notes.join('\n') : notes[0] || ''
+      });
+      keptMovie.set(now.tmdb_id, joined);
+      changedMovies.set(first.id, joined);
+      changedMovies.set(now.id, Object.assign({}, now, { deleted: true }));
+    });
+    return { movies: [...changedMovies.values()], lists: [...changedLists.values()] };
+  }
+
   const titleYear = m => m.title + (m.year ? ' (' + m.year + ')' : '');
 
   /** One movie as a message. Notes are only included when opts.notes is true. */
@@ -145,5 +192,5 @@
   }
 
   return { emptyMovie, today, thisMinute, validDate, parseYear, dateText, lastWatch, watchYears, counts, castOf, genresOf, genres, find, findAll,
-    duplicate, titleYear, movieText, listText };
+    duplicate, mergeDuplicates, titleYear, movieText, listText };
 });

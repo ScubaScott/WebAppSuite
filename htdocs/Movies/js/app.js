@@ -1,14 +1,16 @@
-// Movies app v1.3: shared helpers, the in-memory copy of the records, the hash router and the main page (my movies, and
+// Movies app v1.4: shared helpers, the in-memory copy of the records, the hash router and the main page (my movies, and
 // new ones while searching).
 // Screens are registered in MovieApp.screens by add.js, movie.js, lists.js and settings.js. A screen is
 // render(container, id) and may return { onInfo(), canLeave(), leave() }: new movie details arrived, may the screen close, and it is closing.
-const APP_VERSION = '1.3';
+const APP_VERSION = '1.4';
+const OWNER_KEY = 'movies_owner';        // the profile whose movies are on this device
 
 const MovieApp = (function () {
   'use strict';
 
   const screens = {};
-  const data = { movies: [], lists: [], settings: { id: 'settings', sort: 'watched', dir: 'desc', view: 'tiles' } };
+  const defaultSettings = () => ({ id: 'settings', sort: 'watched', dir: 'desc', view: 'tiles' });
+  const data = { movies: [], lists: [], settings: defaultSettings() };
   const filter = { show: 'watched', year: MovieCore.today().slice(0, 4), listId: '', genre: '', search: '' };
   const SORTS = [['watched', 'Date watched'], ['title', 'Title'], ['release', 'Release year'], ['added', 'Date added']];
   let current = null;                    // what the screen on show returned
@@ -57,15 +59,17 @@ const MovieApp = (function () {
   const liveLists = () => data.lists.filter(l => !l.deleted).sort((a, b) => a.name.localeCompare(b.name));
   const findMovie = id => data.movies.find(m => m.id === id && !m.deleted);
 
+  /** Puts a record in memory in place of the copy there. */
+  function apply(store, record) {
+    if (store === 'settings') { data.settings = record; return; }
+    const index = data[store].findIndex(r => r.id === record.id);
+    if (index < 0) data[store].push(record); else data[store][index] = record;
+  }
+
   /** Saves a record with a new change time. Memory changes first, so a second edit made meanwhile builds on this one. */
   async function save(store, record) {
     const next = Object.assign({}, record, { updated_at: MovieStore.now() });
-    if (store === 'settings') {
-      data.settings = next;
-    } else {
-      const index = data[store].findIndex(r => r.id === next.id);
-      if (index < 0) data[store].push(next); else data[store][index] = next;
-    }
+    apply(store, next);
     await MovieStore.put(store, next);
     return next;
   }
@@ -210,6 +214,85 @@ const MovieApp = (function () {
     if (changed && current && current.onInfo) current.onInfo();
   }
 
+  /* -------------------------------------------------------- account and sync */
+
+  const sessionUser = () => (typeof SuiteProfile !== 'undefined' ? SuiteProfile.getUser() : null);
+  let onHold = false;                    // the signed-in profile was not allowed to replace this device's movies
+  let reconciling = null;
+
+  // Saved settings only; the defaults have no change time and never count as newer
+  const inMemory = {
+    all: store => (store === 'settings' ? [data.settings].filter(s => s.updated_at) : data[store]),
+    get: (store, id) => inMemory.all(store).find(r => r.id === id)
+  };
+
+  /** Shows records that arrived. A form being filled in, or a search being typed, is left alone. */
+  async function showRemote() {
+    const extra = MovieCore.mergeDuplicates(data.movies, data.lists);
+    for (const list of extra.lists) await save('lists', list);
+    for (const movie of extra.movies) await save('movies', movie);
+    if (/^#\/lists?(\/|$)/.test(currentHash)) route();
+    else if (!currentHash.startsWith('#/movie/') && current && current.onInfo) current.onInfo();
+    refreshInfos();
+  }
+
+  /**
+   * Makes this device and the signed-in profile agree. Movies of a different profile are only removed after asking;
+   * movies added while nobody was signed in join the profile that signs in.
+   */
+  function reconcile() {
+    if (reconciling) return reconciling;
+    reconciling = (async () => {
+      const user = sessionUser();
+      if (!user || !user.token) { onHold = false; MovieSync.syncNow(); return; }
+      let owner = null;
+      try { owner = localStorage.getItem(OWNER_KEY); } catch (e) { /* nothing is remembered */ }
+      if (owner && owner !== user.username) {
+        const pending = MovieSync.state().pending;
+        const ok = await SuiteDialog.confirm('This device holds movies for "' + owner + '".\nSigning in as "' + user.username +
+          '" removes them from this device. ' + (pending ? pending + (pending === 1 ? ' change has' : ' changes have') + ' not reached the server and will be lost.'
+            : 'They stay on the server for "' + owner + '".'),
+          { title: 'Replace the movies on this device?', confirmLabel: 'Remove and continue', danger: true, defaultCancel: true });
+        if (!ok) { onHold = true; showSyncState(); return; }
+        await MovieSync.detach();
+        await MovieStore.clearAll();
+        Object.assign(data, { movies: [], lists: [], settings: defaultSettings() });
+        clearSearch();
+        go('#/');
+      }
+      onHold = false;
+      try { localStorage.setItem(OWNER_KEY, user.username); } catch (e) { /* asked again next time */ }
+      MovieSync.attach(user.username);       // not waited for, so another sign-in meanwhile is not held up
+    })().finally(() => { reconciling = null; });
+    return reconciling;
+  }
+
+  /** One line saying where sync stands. */
+  function syncText() {
+    const user = sessionUser();
+    const s = MovieSync.state();
+    const waiting = s.pending ? ' ' + s.pending + (s.pending === 1 ? ' change is' : ' changes are') + ' waiting to be sent.' : '';
+    if (!user || !user.token) return 'Not signed in: changes stay on this device.' + waiting;
+    if (onHold) return 'Sync is paused: this device holds another profile\'s movies.';
+    if (s.status === 'syncing') return 'Syncing…';
+    if (s.status === 'offline') return 'Offline.' + waiting;
+    if (s.status === 'error') return 'Could not sync: ' + s.message + waiting;
+    if (s.status === 'signed-out') return 'Sign in again to keep syncing.' + waiting;
+    return 'Up to date' + (s.lastSyncedAt ? ' (' + new Date(s.lastSyncedAt).toLocaleString() + ')' : '') + '.' + waiting;
+  }
+
+  /** Updates the sync line in Settings, and the main page's warning, which appears only when something needs attention. */
+  function showSyncState() {
+    const line = document.getElementById('syncLine');
+    if (line) line.textContent = syncText();
+    const warning = document.getElementById('syncWarning');
+    if (!warning) return;
+    const user = sessionUser();
+    const status = MovieSync.state().status;
+    // While a sync runs the last warning stays, so it does not flicker
+    if (status !== 'syncing') warning.textContent = onHold || status === 'error' || (user && user.token && status === 'signed-out') ? syncText() : '';
+  }
+
   /* -------------------------------------------------------------- main page */
 
   const searchText = () => filter.search.trim();
@@ -311,15 +394,17 @@ const MovieApp = (function () {
             button(down ? '↓' : '↑', () => saveSort({ dir: down ? 'asc' : 'desc' }), '', { 'aria-label': down ? 'Descending. Switch to ascending' : 'Ascending. Switch to descending' }))));
     }
 
+    const switchBox = el('div', {}, viewSwitch(drawResults));
     const input = el('input', { type: 'search', placeholder: 'Search my movies or add new', 'aria-label': 'Search my movies or find new ones',
       value: filter.search, autocomplete: 'off', oninput: () => { filter.search = input.value; finder.search(filter.search); } });
     view.append(
-      storageNote(),
+      storageNote(), el('p', { class: 'note', id: 'syncWarning' }),
       el('div', { class: 'row' }, input, button('Lists', () => go('#/lists'))),
-      top, el('div', { class: 'row' }, el('div', { class: 'grow' }, count), viewSwitch(drawResults)), results, freshBox, shareBox);
+      top, el('div', { class: 'row' }, el('div', { class: 'grow' }, count), switchBox), results, freshBox, shareBox);
     drawFilters();
     finder.search(filter.search);
-    return { onInfo() { drawFilters(); drawResults(); }, leave: finder.stop };
+    showSyncState();
+    return { onInfo() { switchBox.replaceChildren(viewSwitch(drawResults)); drawFilters(); drawResults(); }, leave: finder.stop };
   }
 
   screens[''] = { render: renderMovies };
@@ -338,13 +423,16 @@ const MovieApp = (function () {
     window.addEventListener('pagehide', () => { if (current && current.leave) current.leave(); });
     window.addEventListener('suite-profile-changed', () => {
       if (/^#\/settings/.test(currentHash)) route();
+      reconcile();
       refreshInfos();
     });
-    route();
+    await route();
+    MovieSync.start({ session: sessionUser, get: inMemory.get, all: inMemory.all, apply, onRemote: showRemote, onStatus: showSyncState });
+    reconcile();
     refreshInfos();
   }
 
   document.addEventListener('DOMContentLoaded', start);
 
-  return { el, button, select, poster, posterOf, infoOf, screens, data, save, go, back, liveLists, findMovie, newList, listChips, dateField, drawMovies, viewSwitch, searchText, clearSearch, addingToWant, refreshInfos };
+  return { el, button, select, poster, posterOf, infoOf, screens, data, save, go, back, liveLists, findMovie, newList, listChips, dateField, drawMovies, viewSwitch, searchText, clearSearch, addingToWant, refreshInfos, sessionUser, reconcile, syncText };
 })();

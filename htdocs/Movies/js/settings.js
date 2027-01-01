@@ -1,15 +1,16 @@
-// Movies settings screen v1.0: account, theme and the TMDB credit.
+// Movies settings screen v1.1: account, theme and the TMDB credit.
 (function () {
   'use strict';
-  const { el, button } = MovieApp;
+  const { el, button, sessionUser } = MovieApp;
 
   // Signing in and out here is the same as on the launcher: one profile for every suite app
   function accountCard() {
-    const user = typeof SuiteProfile !== 'undefined' ? SuiteProfile.getUser() : null;
-    const card = el('section', { class: 'card stack' }, el('h3', { text: 'Account' }));
-    const where = el('p', { class: 'muted', text: 'Your movies are kept on this device only.' });
+    const user = sessionUser();
+    const card = el('section', { class: 'card stack' }, el('h3', { text: 'Account and sync' }));
+    const line = el('p', { class: 'muted', id: 'syncLine', role: 'status', text: MovieApp.syncText() });
     if (user && user.token) {
-      card.append(el('p', {}, 'Signed in as ', el('strong', { text: user.username })), where,
+      card.append(el('p', {}, 'Signed in as ', el('strong', { text: user.username })), line,
+        button('Sync now', async () => { await MovieApp.reconcile(); MovieSync.syncNow(); }, 'btn--primary'),
         button('Sign out', async () => {
           const ok = await SuiteDialog.confirm('This signs you out of all the suite apps. Your movies stay on this device.',
             { title: 'Sign out?', confirmLabel: 'Sign out' });
@@ -21,7 +22,7 @@
     const password = el('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Password', placeholder: 'Password, if the profile has one' });
     const error = el('p', { class: 'warn', role: 'alert' });
     const submit = el('button', { type: 'submit', class: 'btn btn--primary btn--wide', text: 'Sign in' });
-    card.append(el('p', { class: 'muted', text: 'Sign in to search for movies. A new name creates a new profile.' }), where,
+    card.append(el('p', { class: 'muted', text: 'Sign in to search for movies and to keep yours on the server and your other devices. A new name creates a new profile.' }), line,
       el('form', { class: 'signin stack', onsubmit: async e => {
         e.preventDefault();
         if (!name.value.trim()) return;
