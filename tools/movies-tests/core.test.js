@@ -1,0 +1,68 @@
+// Tests for Movies' pure rules (dev tool, never deployed).   node tools/movies-tests/core.test.js
+const assert = require('assert');
+const C = require('../../htdocs/Movies/js/movie-core.js');
+let n = 0;
+const make = (title, year, dates, extra) => Object.assign(C.emptyMovie('m' + (++n), '2026-01-0' + n + 'T00:00:00.000Z'),
+  { title, year, watches: dates.map((date, i) => ({ id: n + '-' + i, date })) }, extra);
+const titles = list => list.map(m => m.title).join();
+
+const infos = new Map([[1, { cast: ['Zoë Ray', 'Al Bo'], genres: ['Drama', 'Comedy'] }], [2, { cast: [], genres: ['Action'] }]]);
+const movies = [
+  make('The Apple', 1999, ['2026-03-01', '2027-01-01'], { tmdb_id: 1, note: 'Loved it', list_ids: ['L1'] }),
+  make('Banana', 2005, ['2026'], { tmdb_id: 2 }),
+  make('Cherry', null, [''], { cast: ['Typed Star'] }),
+  make('Date', 1980, [], { want: true, list_ids: ['L1'] }),
+  make('Gone', 2000, ['2026-05-05'], { deleted: true }),
+  make('Elder', 1970, ['2026-03-01', '2026-06-01'])
+];
+const find = o => titles(C.find(movies, infos, o));
+
+// Filters
+assert.equal(find({ show: 'watched', sort: 'title' }), 'The Apple,Banana,Cherry,Elder');
+assert.equal(find({ show: 'watched', year: '2026' }), 'The Apple,Banana,Elder');
+assert.equal(find({ show: 'watched', year: '2027' }), 'The Apple');
+assert.equal(find({ show: 'want', year: '2026' }), 'Date', 'the year only applies to watched movies');
+assert.equal(find({ listId: 'L1' }), 'The Apple,Date');
+assert.equal(find({ genre: 'Action' }), 'Banana');
+assert.equal(find({ search: 'zoe' }), 'The Apple', 'actors, without accents');
+assert.equal(find({ search: 'typed star' }), 'Cherry');
+assert.equal(find({ search: 'LOVED apple' }), 'The Apple', 'title and note together');
+
+// Sorts, both ways; movies without the value come last
+assert.equal(find({ show: 'watched', sort: 'watched', dir: 'desc' }), 'The Apple,Elder,Banana,Cherry');
+assert.equal(find({ show: 'watched', sort: 'watched', dir: 'asc' }), 'Banana,Elder,The Apple,Cherry');
+assert.equal(find({ show: 'watched', year: '2026', sort: 'watched', dir: 'desc' }), 'Elder,The Apple,Banana', 'the watch inside the year counts');
+assert.equal(find({ sort: 'release', dir: 'asc' }), 'Elder,Date,The Apple,Banana,Cherry');
+assert.equal(find({ sort: 'release', dir: 'desc' }), 'Banana,The Apple,Date,Elder,Cherry');
+assert.equal(find({ sort: 'added', dir: 'desc' }), 'Elder,Date,Cherry,Banana,The Apple');
+
+// Counts and years
+assert.deepEqual(C.counts(movies, '2026'), { movies: 3, viewings: 4 });
+assert.deepEqual(C.counts(movies), { movies: 4, viewings: 6 });
+assert.deepEqual(C.watchYears(movies), ['2027', '2026']);
+assert.deepEqual(C.genres(movies, infos), ['Action', 'Comedy', 'Drama']);
+
+// Dates
+const now = '2027-01-15';
+['', '2027', '1999', '2027-01-15', '2024-02-29'].forEach(d => assert(C.validDate(d, now), d));
+['2028', '2027-01-16', '2026-02-30', '2026-13-01', '27', 'x', '1800'].forEach(d => assert(!C.validDate(d, now), d));
+assert.equal(C.today(new Date(2027, 0, 5, 23, 59)), '2027-01-05');
+assert.equal(C.dateText('2026'), '2026');
+assert.equal(C.dateText(''), 'Date unknown');
+assert.equal(C.parseYear(''), null);
+assert.equal(C.parseYear('1999'), 1999);
+assert.equal(C.parseYear('99'), undefined);
+
+// Duplicates
+assert.equal(C.duplicate(movies, { tmdb_id: 1, title: 'Other', year: 1 }).title, 'The Apple');
+assert.equal(C.duplicate(movies, { title: 'banana', year: 2005 }).title, 'Banana', 'typed in, same title and year');
+assert.equal(C.duplicate(movies, { tmdb_id: 99, title: 'Banana', year: 2005 }), null, 'two TMDB entries are two movies');
+assert.equal(C.duplicate(movies, { title: 'Gone', year: 2000 }), null, 'deleted movies do not count');
+
+// Share text: notes only when asked for
+assert.equal(C.movieText(movies[0], infos.get(1)), 'The Apple (1999)\nWith Zoë Ray, Al Bo\nhttps://www.themoviedb.org/movie/1');
+assert(C.movieText(movies[0], infos.get(1), { notes: true }).includes('My note: Loved it'));
+assert.equal(C.movieText(movies[2], undefined), 'Cherry\nWith Typed Star');
+assert.equal(C.listText('Fun', [movies[0], movies[2]]), 'Fun\n\n1. The Apple (1999)\n2. Cherry');
+assert(C.listText('Fun', [movies[0]], { notes: true }).includes('   Loved it'));
+console.log('core: all passed');

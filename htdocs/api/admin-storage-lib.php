@@ -26,6 +26,7 @@ function storageOwnerMap() {
         'recipes_inbox' => ['sender_id', 'id'],
         'recipes_cookbook_members' => ['owner_id', 'id'],
         'recipes_cookbook_items' => ['contributor_id', 'id'],
+        'movies_fetch_log' => ['user_id', 'id'],
         'bingo_cards' => ['created_by', 'name'],
         'bingo_card_favorites' => ['user_id', 'name'],
         'bingo_scan_samples' => ['uploaded_by', 'name']

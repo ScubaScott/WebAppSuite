@@ -510,6 +510,19 @@
                 </div>
             </a>
 
+            <a href="./Movies/" class="app-card">
+                <div class="app-info">
+                    <h2>Movies</h2>
+                    <p>Log the movies you watch through the year, keep a want-to-watch list, and sort them into lists to share.</p>
+                </div>
+                <div class="app-action">
+                    Launch App
+                    <svg width="16" height="16" viewBox="0 0 24 24">
+                        <path d="M5 13h11.86l-5.43 5.43 1.42 1.42L21.14 12l-8.29-8.29-1.42 1.42L16.86 11H5v2z" />
+                    </svg>
+                </div>
+            </a>
+
             <a href="./DriverScore/" class="app-card">
                 <div class="app-info">
                     <h2>Driver Score</h2>
@@ -596,7 +609,7 @@
         </button>
         <div id="refreshStatus" class="refresh-status" aria-live="polite"></div>
         <p class="app-version" style="margin-top: 12px; font-size: 0.75rem; color: #a1a1aa;">Version <span
-                id="footerVersion">3.5</span></p>
+                id="footerVersion">3.6</span></p>
     </footer>
 
     <!-- Feedback toast for link copying -->
@@ -609,7 +622,7 @@
 
     <script>
         // Main application suite version identifier
-        const VERSION = '3.5';
+        const VERSION = '3.6';
         document.getElementById('footerVersion').textContent = VERSION;
 
         // Share button interaction using Web Share API with clipboard fallback

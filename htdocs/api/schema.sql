@@ -390,3 +390,17 @@ CREATE TABLE IF NOT EXISTS `recipes_cookbook_items` (
     PRIMARY KEY (`owner_id`, `cookbook_id`, `contributor_id`, `recipe_id`),
     CONSTRAINT `fk_recipes_items_contributor` FOREIGN KEY (`contributor_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Movies: details looked up in TMDB, shared by all profiles and dropped after 150 days (api/movies-tmdb-lib.php creates
+-- both tables too).
+CREATE TABLE IF NOT EXISTS `movies_tmdb_cache` (
+    `tmdb_id` INT UNSIGNED NOT NULL PRIMARY KEY,
+    `data_json` TEXT NOT NULL,
+    `fetched_at` INT UNSIGNED NOT NULL           -- Unix time
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- TMDB requests in the last hour, for the rate limit.
+CREATE TABLE IF NOT EXISTS `movies_fetch_log` (
+    `user_id` INT UNSIGNED NOT NULL,
+    `fetched_at` INT UNSIGNED NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

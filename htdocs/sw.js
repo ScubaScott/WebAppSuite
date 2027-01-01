@@ -1,7 +1,7 @@
 // Service Worker version identifier
 // Bump this version string with every deployment to force
 // all PWA clients to evict the old cache and start fresh.
-const SW_VERSION = '11.1';
+const SW_VERSION = '11.2';
 const CACHE_NAME = `scuba-app-suite-v${SW_VERSION}`;
 
 // Scanner engine files (OCR/image libraries and models) live in their own cache that has no version
@@ -186,7 +186,21 @@ const APP_SHELL = [
   './Recipes/js/editor.js',
   './Recipes/js/settings.js',
   './Recipes/hostcheck.html',
-  './Recipes/js/hostcheck.js'
+  './Recipes/js/hostcheck.js',
+  './Movies/',
+  './Movies/index.html',
+  './Movies/style.css',
+  './Movies/media/tmdb.svg',
+  './Movies/js/theme.js',
+  './Movies/js/movie-core.js',
+  './Movies/js/store.js',
+  './Movies/js/tmdb.js',
+  './Movies/js/app.js',
+  './Movies/js/share.js',
+  './Movies/js/add.js',
+  './Movies/js/movie.js',
+  './Movies/js/lists.js',
+  './Movies/js/settings.js'
 ];
 
 // Determines whether a given request should be fetched network-first.
