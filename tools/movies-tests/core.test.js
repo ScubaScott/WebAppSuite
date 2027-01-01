@@ -36,6 +36,9 @@ assert.equal(find({ sort: 'release', dir: 'asc' }), 'Elder,Date,The Apple,Banana
 assert.equal(find({ sort: 'release', dir: 'desc' }), 'Banana,The Apple,Date,Elder,Cherry');
 assert.equal(find({ sort: 'added', dir: 'desc' }), 'Elder,Date,Cherry,Banana,The Apple');
 
+assert.equal(titles(C.findAll(movies, infos, 'zoe', [])), 'The Apple');
+assert.equal(titles(C.findAll(movies, infos, 'bnana', [{ tmdb_id: 2, title: 'Banana', year: 2005 }, { tmdb_id: 99, title: 'New', year: 1 }])), 'Banana', 'found through TMDB');
+
 // Counts and years
 assert.deepEqual(C.counts(movies, '2026'), { movies: 3, viewings: 4 });
 assert.deepEqual(C.counts(movies), { movies: 4, viewings: 6 });
@@ -47,6 +50,11 @@ const now = '2027-01-15';
 ['', '2027', '1999', '2027-01-15', '2024-02-29'].forEach(d => assert(C.validDate(d, now), d));
 ['2028', '2027-01-16', '2026-02-30', '2026-13-01', '27', 'x', '1800'].forEach(d => assert(!C.validDate(d, now), d));
 assert.equal(C.today(new Date(2027, 0, 5, 23, 59)), '2027-01-05');
+assert.equal(C.thisMinute(new Date(2027, 0, 5, 9, 7)), '2027-01-05T09:07');
+assert(C.validDate('2027-01-15T10:30', '2027-01-15T10:30') && C.validDate('2027-01-15', '2027-01-15T10:30'));
+['2027-01-15T10:31', '2027-01-16', '2026-01-01T24:00', '2026-01-01T10:60', '2026-01-01T10'].forEach(d => assert(!C.validDate(d, '2027-01-15T10:30'), d));
+assert(/\d:07/.test(C.dateText('2027-01-05T09:07')) && !/:07/.test(C.dateText('2027-01-05T09:07', true)));
+assert.equal(C.lastWatch({ watches: [{ date: '2026-03-01T10:00' }, { date: '2026-03-01' }, { date: '2026-03-01T09:00' }] }), '2026-03-01T10:00');
 assert.equal(C.dateText('2026'), '2026');
 assert.equal(C.dateText(''), 'Date unknown');
 assert.equal(C.parseYear(''), null);

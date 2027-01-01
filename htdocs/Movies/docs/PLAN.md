@@ -25,11 +25,10 @@ TMDB is free for non-commercial use. It covers everything needed; OMDb limits it
 - **Posters** load from TMDB's image server and are not stored by us. Offline, or for typed-in movies, a tile with the title appears instead.
 
 ## Screens
-- **Home:** poster grid, opening on movies watched this year, with a count ("23 movies, 25 viewings in 2027"). Switch between Watched, Want to watch and All.
+- **Main page:** my movies as poster tiles or a list with thumbnails, opening on movies watched this year, with a count ("23 movies, 25 viewings in 2027"). Switch between Watched, Want to watch and All. The search box filters my movies and, below them, lists new ones; tapping a new one asks "Add to watched?" and uses the current date and time.
   - **Filter:** year watched, list, genre, and text search over title, actors and notes.
   - **Sort:** date watched, title, release year, date added; either direction. The last choice is remembered.
-- **Add:** type a title, pick from results with posters, then set watched (date defaults to today) or want to watch, lists and a note. Picking a movie you already have offers to add another watch date. "Type it in myself" is always available.
-- **Movie:** poster, year, top 3 actors, genres, watch dates, lists, note, Share, Delete. "I watched it" moves it off want to watch.
+- **Movie:** tapping one of my movies opens a form: watched or want to watch, watch dates, lists and note, with Save. Share and Delete are below it. "Type it in myself" is offered while searching.
 - **Lists:** create, rename, delete (movies stay), share; lists shared with you appear below yours.
 - **Settings (gear):** account and sync, theme, TMDB credit.
 
@@ -48,7 +47,7 @@ Standard suite header, footer version, `SuiteDialog` and 44px touch targets. All
 ## Data
 Records carry `id, created_at, updated_at, deleted`; the later save wins, as in Recipes.
 
-- **movie:** `tmdb_id` (null if typed in), `title, year, cast[]` (typed-in only), `watches[] {id, date}`, `want`, `list_ids[]`, `note`. A date may be a full date, only a year, or unknown.
+- **movie:** `tmdb_id` (null if typed in), `title, year, cast[]` (typed-in only), `watches[] {id, date}`, `want`, `list_ids[]`, `note`. A date may be a date and time, a date, only a year, or unknown.
 - **list:** `name`. Membership is kept on the movie, so adding different movies on two devices never conflicts.
 - **settings:** sort and filter choices. Theme stays on the device.
 - **info** (device cache, not synced): `tmdb_id, title, year, poster_path, cast[3], genres[], fetched_at`.

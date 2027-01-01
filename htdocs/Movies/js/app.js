@@ -1,18 +1,20 @@
-// Movies app v1.0: shared helpers, the in-memory copy of the records, the hash router and the home screen.
+// Movies app v1.2: shared helpers, the in-memory copy of the records, the hash router and the main page (my movies, and
+// new ones while searching).
 // Screens are registered in MovieApp.screens by add.js, movie.js, lists.js and settings.js. A screen is
-// render(container, id) and may return { onInfo(), leave() }: new movie details arrived, and the screen is closing.
-const APP_VERSION = '1.0';
+// render(container, id) and may return { onInfo(), canLeave(), leave() }: new movie details arrived, may the screen close, and it is closing.
+const APP_VERSION = '1.2';
 
 const MovieApp = (function () {
   'use strict';
 
   const screens = {};
-  const data = { movies: [], lists: [], settings: { id: 'settings', sort: 'watched', dir: 'desc' } };
-  const home = { show: 'watched', year: MovieCore.today().slice(0, 4), listId: '', genre: '', search: '' };
+  const data = { movies: [], lists: [], settings: { id: 'settings', sort: 'watched', dir: 'desc', view: 'tiles' } };
+  const filter = { show: 'watched', year: MovieCore.today().slice(0, 4), listId: '', genre: '', search: '' };
   const SORTS = [['watched', 'Date watched'], ['title', 'Title'], ['release', 'Release year'], ['added', 'Date added']];
   let current = null;                    // what the screen on show returned
   let currentHash = '#/';
-  let backTo = '#/';                     // the grid a movie was opened from
+  let backTo = '#/';                     // where Back goes from a movie: the main page or a list
+  let asking = false;                    // a screen is asking whether it may close
 
   /** Builds an element. props: class, text, on<event>, or any attribute; kids: elements or strings. */
   function el(tag, props, ...kids) {
@@ -97,21 +99,24 @@ const MovieApp = (function () {
     return box;
   }
 
-  /** A watch date as exact, year only or unknown. value() is the date, or null when it is not acceptable. */
+  /** A watch date: date and time (starting at this moment), date, year or unknown. value() is null when not acceptable. */
   function dateField(start) {
-    const value = start === undefined ? MovieCore.today() : start;
-    const kind = value === '' ? 'none' : value.length === 4 ? 'year' : 'day';
-    const day = el('input', { type: 'date', 'aria-label': 'Date watched', max: MovieCore.today(), value: kind === 'day' ? value : MovieCore.today() });
-    const year = el('input', { type: 'text', inputmode: 'numeric', maxlength: 4, 'aria-label': 'Year watched',
-      value: kind === 'year' ? value : MovieCore.today().slice(0, 4) });
+    const value = start === undefined ? MovieCore.thisMinute() : start;
+    const kind = value === '' ? 'none' : value.length === 4 ? 'year' : value.length === 10 ? 'day' : 'time';
+    const now = MovieCore.thisMinute();
+    const inputs = {
+      time: el('input', { type: 'datetime-local', 'aria-label': 'Date and time watched', value: kind === 'time' ? value : now }),
+      day: el('input', { type: 'date', 'aria-label': 'Date watched', value: kind === 'day' || kind === 'time' ? value.slice(0, 10) : now.slice(0, 10) }),
+      year: el('input', { type: 'text', inputmode: 'numeric', maxlength: 4, 'aria-label': 'Year watched', value: (value || now).slice(0, 4) })
+    };
     const error = el('p', { class: 'warn', role: 'alert' });
-    const show = k => { day.hidden = k !== 'day'; year.hidden = k !== 'year'; error.textContent = ''; };
-    const pick = select('How exact is the date', [['day', 'On this date'], ['year', 'Only the year'], ['none', 'Date unknown']], kind, show);
+    const show = k => { Object.entries(inputs).forEach(([name, input]) => { input.hidden = name !== k; }); error.textContent = ''; };
+    const pick = select('How exact is the date', [['time', 'Date and time'], ['day', 'Only the date'], ['year', 'Only the year'], ['none', 'Date unknown']], kind, show);
     show(kind);
     return {
-      node: el('div', {}, el('div', { class: 'date-row' }, pick, day, year), error),
+      node: el('div', { class: 'stack' }, pick, Object.values(inputs), error),
       value() {
-        const text = pick.value === 'none' ? '' : pick.value === 'year' ? year.value.trim() : day.value;
+        const text = pick.value === 'none' ? '' : inputs[pick.value].value.trim();
         const ok = pick.value === 'none' || (text !== '' && MovieCore.validDate(text));
         error.textContent = ok ? '' : pick.value === 'year' ? 'Enter a year, not in the future.' : 'Pick a date, not in the future.';
         return ok ? text : null;
@@ -119,27 +124,62 @@ const MovieApp = (function () {
     };
   }
 
-  /** The poster grid used by the home screen and by lists. year limits which watch date is shown. */
-  function grid(movies, year) {
-    return movies.map(m => {
+  /** Fills box with movies as poster tiles or as rows with a thumbnail. year limits which watch date is shown. */
+  function drawMovies(box, movies, year, emptyText) {
+    const rows = data.settings.view === 'list';
+    box.className = rows ? 'results' : 'grid';
+    box.textContent = '';
+    if (!movies.length) box.append(el('p', { class: 'empty', text: emptyText }));
+    box.append(...movies.map(m => {
       const n = m.watches.length;
-      const line = n ? MovieCore.dateText(MovieCore.lastWatch(m, year)) + (n > 1 ? ' · ' + n + '×' : '') : 'Want to watch';
-      return el('a', { class: 'tile', href: '#/movie/' + m.id },
-        posterOf(m), el('strong', { class: 'tile__title', text: MovieCore.titleYear(m) }), el('span', { class: 'muted small', text: line }));
-    });
+      const line = n ? MovieCore.dateText(MovieCore.lastWatch(m, year), true) + (n > 1 ? ' · ' + n + '×' : '') : 'Want to watch';
+      const link = { class: rows ? 'movie result' : 'movie tile', href: '#/movie/' + m.id };
+      const title = el('strong', { class: 'movie__title', text: MovieCore.titleYear(m) });
+      const when = el('span', { class: 'muted small', text: line });
+      return rows ? el('a', link, posterOf(m, 'w154'), el('span', {}, title, el('span', { class: 'small', text: MovieCore.castOf(m, infoOf(m)).join(', ') }), when))
+        : el('a', link, posterOf(m), title, when);
+    }));
   }
+
+  /** The switch between tiles and rows, remembered for every screen. redraw runs after a change. */
+  function viewSwitch(redraw) {
+    const box = el('div', { class: 'segments view-switch', role: 'group', 'aria-label': 'Show movies as' });
+    function draw() {
+      const now = data.settings.view === 'list' ? 'list' : 'tiles';
+      box.textContent = '';
+      box.append(...[['tiles', '▦ Tiles'], ['list', '☰ List']].map(([v, text]) => button(text, async () => {
+        await save('settings', Object.assign({}, data.settings, { view: v, deleted: false }));
+        draw();
+        redraw();
+      }, 'segment', { 'aria-pressed': String(now === v) })));
+    }
+    draw();
+    return box;
+  }
+
+  const storageNote = () => (MovieStore.isPersistent() ? ''
+    : el('p', { class: 'note', text: 'This browser is not saving data. Movies will be lost when the page closes.' }));
 
   function go(hash) {
     if (location.hash === hash) route(); else location.hash = hash;
   }
 
-  /** Shows the screen named by the address. Home keeps the suite's Back to Apps link; other screens have Back. */
-  function route() {
-    if (current && current.leave) current.leave();
+  /** Shows the screen named by the address. The main page keeps the suite's Back to Apps link; other screens have Back. */
+  async function route() {
     const hash = location.hash || '#/';
-    if (hash === '#/' || hash.startsWith('#/list/')) backTo = hash;
+    if (current && current.canLeave && hash !== currentHash) {
+      history.replaceState(null, '', currentHash);
+      if (asking) return;
+      asking = true;
+      const ok = await current.canLeave();
+      asking = false;
+      if (!ok) return;
+      history.replaceState(null, '', hash);
+    }
+    if (current && current.leave) current.leave();
     currentHash = hash;
     const [, name = '', id = ''] = hash.split('/');
+    if (name === '' || name === 'list') backTo = hash;
     const screen = screens[name] || screens[''];
     const isHome = screen === screens[''];
     document.getElementById('appsLink').hidden = !isHome;
@@ -155,12 +195,14 @@ const MovieApp = (function () {
   function parentOf(hash) {
     const [, name, id] = hash.split('/');
     if (name === 'movie') return backTo;
+    if (name === 'type' && id) return '#/add/' + id;
     if (name === 'add' && id) return '#/list/' + id;
     if (name === 'list') return '#/lists';
     return '#/';
   }
 
-  const back = () => go(parentOf(currentHash));
+  // Replaces the screen being left, so the phone's back button does not reopen it
+  const back = () => location.replace(parentOf(currentHash));
 
   /** Fetches details the grid lacks, then lets the screen on show redraw its pictures. */
   async function refreshInfos() {
@@ -168,84 +210,109 @@ const MovieApp = (function () {
     if (changed && current && current.onInfo) current.onInfo();
   }
 
-  /* ------------------------------------------------------------ home screen */
+  /* -------------------------------------------------------------- main page */
 
-  function renderHome(view) {
+  const searchText = () => filter.search.trim();
+  const addingToWant = () => filter.show === 'want';       // new movies go where the user is looking
+
+  function renderMovies(view) {
     const top = el('div', { class: 'filters' });
     const count = el('p', { class: 'count', role: 'status' });
-    const results = el('div', { class: 'grid' });
+    const results = el('div', {});
     const shareBox = el('div', {});
+    const status = el('p', { class: 'muted', role: 'status' });
+    const fresh = el('div', { class: 'results' });
+    const freshBox = el('section', { class: 'stack' }, el('h3', { text: 'New movies' }), MovieAdd.signInNote(), status, fresh,
+      button('Type it in myself', () => go('#/type'), 'btn--wide'));
     let shown = [];
+    let found = [];                      // what TMDB has for the typed text
+    const finder = MovieAdd.finder((movies, message) => { found = movies; status.textContent = message; drawResults(); });
+
+    async function pick(movie) {
+      if (await MovieAdd.add(movie, { want: addingToWant() })) { drawFilters(); drawResults(); }
+    }
+
+    /** While something is typed: every movie of the user's that matches, then new ones below. The filters do not apply. */
+    function drawSearch() {
+      const mine = MovieCore.findAll(data.movies, MovieTmdb.infos, searchText(), found);
+      count.textContent = 'My movies (' + mine.length + ')';
+      drawMovies(results, mine, '', 'None of your movies match.');
+      fresh.textContent = '';
+      fresh.append(...MovieAdd.rows(found.filter(m => !MovieCore.duplicate(data.movies, m)), pick));
+      shareBox.textContent = '';
+    }
 
     /** What the grid is showing, in words. */
     function heading() {
-      const list = liveLists().find(l => l.id === home.listId);
-      return [home.show === 'watched' ? 'Movies I watched' + (home.year ? ' in ' + home.year : '') : home.show === 'want' ? 'Movies I want to watch' : 'My movies',
-        home.genre, list && list.name].filter(Boolean).join(', ');
+      const list = liveLists().find(l => l.id === filter.listId);
+      return [filter.show === 'watched' ? 'Movies I watched' + (filter.year ? ' in ' + filter.year : '') : filter.show === 'want' ? 'Movies I want to watch' : 'My movies',
+        filter.genre, list && list.name].filter(Boolean).join(', ');
     }
 
     function drawResults() {
-      shown = MovieCore.find(data.movies, MovieTmdb.infos, Object.assign({}, home, { sort: data.settings.sort, dir: data.settings.dir }));
+      const searching = searchText() !== '';
+      top.hidden = searching;
+      freshBox.hidden = !searching;
+      if (searching) { drawSearch(); return; }
+      shown = MovieCore.find(data.movies, MovieTmdb.infos, Object.assign({}, filter, { search: '', sort: data.settings.sort, dir: data.settings.dir }));
       const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
-      if (home.show === 'watched') {
-        const c = MovieCore.counts(shown, home.year);
-        count.textContent = plural(c.movies, 'movie') + ', ' + plural(c.viewings, 'viewing') + (home.year ? ' in ' + home.year : '');
+      if (filter.show === 'watched') {
+        const c = MovieCore.counts(shown, filter.year);
+        count.textContent = plural(c.movies, 'movie') + ', ' + plural(c.viewings, 'viewing') + (filter.year ? ' in ' + filter.year : '');
       } else {
         count.textContent = plural(shown.length, 'movie');
       }
-      results.textContent = '';
+      const filtered = filter.genre || filter.listId;
+      drawMovies(results, shown, filter.show === 'watched' ? filter.year : '', filtered ? 'No movies match.'
+        : filter.show === 'want' ? 'Nothing on your want-to-watch list yet.'
+          : filter.show === 'watched' && filter.year ? 'No movies logged for ' + filter.year + ' yet. Type a title above to add one.' : 'No movies yet. Type a title above to add your first one.');
       shareBox.textContent = '';
       if (shown.length) {
-        results.append(...grid(shown, home.show === 'watched' ? home.year : ''));
         shareBox.append(button('Share these movies', () => {
           shareBox.textContent = '';
           shareBox.append(MovieShare.card('Share these movies', heading(), notes => MovieCore.listText(heading(), shown, { notes }), shown.some(m => m.note)));
         }));
-      } else {
-        const filtered = home.search || home.genre || home.listId;
-        results.append(el('p', { class: 'empty', text: filtered ? 'No movies match.'
-          : home.show === 'want' ? 'Nothing on your want-to-watch list yet.'
-            : home.show === 'watched' && home.year ? 'No movies logged for ' + home.year + ' yet.' : 'No movies yet. Add your first one.' }));
       }
     }
 
     function drawFilters() {
-      const set = (key, value) => { home[key] = value; drawFilters(); drawResults(); };
+      const set = (key, value) => { filter[key] = value; drawFilters(); drawResults(); };
       const years = [...new Set([MovieCore.today().slice(0, 4), ...MovieCore.watchYears(data.movies)])].sort().reverse();
       const genres = MovieCore.genres(data.movies, MovieTmdb.infos);
       const lists = liveLists();
       // A filter whose choice no longer exists is cleared, or it would hide everything
-      if (!genres.includes(home.genre)) home.genre = '';
-      if (!lists.some(l => l.id === home.listId)) home.listId = '';
-      if (home.year && !years.includes(home.year)) home.year = '';
+      if (!genres.includes(filter.genre)) filter.genre = '';
+      if (!lists.some(l => l.id === filter.listId)) filter.listId = '';
+      if (filter.year && !years.includes(filter.year)) filter.year = '';
       const saveSort = async fields => { await save('settings', Object.assign({}, data.settings, fields, { deleted: false })); drawFilters(); drawResults(); };
       const down = data.settings.dir === 'desc';
       top.textContent = '';
       top.append(
         el('div', { class: 'segments', role: 'group', 'aria-label': 'Which movies' },
           [['watched', 'Watched'], ['want', 'Want to watch'], ['all', 'All']].map(([v, text]) =>
-            button(text, () => set('show', v), 'segment', { 'aria-pressed': String(home.show === v) }))),
+            button(text, () => set('show', v), 'segment', { 'aria-pressed': String(filter.show === v) }))),
         el('div', { class: 'selects' },
-          home.show === 'watched' ? select('Year watched', [['', 'Any year'], ...years.map(y => [y, 'Watched in ' + y])], home.year, v => set('year', v)) : '',
-          lists.length ? select('List', [['', 'Any list'], ...lists.map(l => [l.id, l.name])], home.listId, v => set('listId', v)) : '',
-          genres.length ? select('Genre', [['', 'Any genre'], ...genres.map(g => [g, g])], home.genre, v => set('genre', v)) : '',
+          filter.show === 'watched' ? select('Year watched', [['', 'Any year'], ...years.map(y => [y, 'Watched in ' + y])], filter.year, v => set('year', v)) : '',
+          lists.length ? select('List', [['', 'Any list'], ...lists.map(l => [l.id, l.name])], filter.listId, v => set('listId', v)) : '',
+          genres.length ? select('Genre', [['', 'Any genre'], ...genres.map(g => [g, g])], filter.genre, v => set('genre', v)) : '',
           el('div', { class: 'sort' },
             select('Sort by', SORTS, data.settings.sort, v => saveSort({ sort: v, dir: v === 'title' ? 'asc' : 'desc' })),
             button(down ? '↓' : '↑', () => saveSort({ dir: down ? 'asc' : 'desc' }), '', { 'aria-label': down ? 'Descending. Switch to ascending' : 'Ascending. Switch to descending' }))));
     }
 
     view.append(
-      MovieStore.isPersistent() ? '' : el('p', { class: 'note', text: 'This browser is not saving data. Movies will be lost when the page closes.' }),
-      el('div', { class: 'toolbar' }, button('+ Add a movie', () => go('#/add'), 'btn--primary grow'), button('Lists', () => go('#/lists'))),
-      el('input', { type: 'search', placeholder: 'Search titles, actors and notes', 'aria-label': 'Search my movies', value: home.search,
-        oninput: e => { home.search = e.target.value; drawResults(); } }),
-      top, count, results, shareBox);
+      storageNote(),
+      el('div', { class: 'row' },
+        el('input', { type: 'search', placeholder: 'Search my movies or add new', 'aria-label': 'Search my movies or find new ones', value: filter.search,
+          autocomplete: 'off', oninput: e => { filter.search = e.target.value; finder.search(filter.search); } }),
+        button('Lists', () => go('#/lists'))),
+      top, el('div', { class: 'row' }, el('div', { class: 'grow' }, count), viewSwitch(drawResults)), results, freshBox, shareBox);
     drawFilters();
-    drawResults();
-    return { onInfo() { drawFilters(); drawResults(); } };
+    finder.search(filter.search);
+    return { onInfo() { drawFilters(); drawResults(); }, leave: finder.stop };
   }
 
-  screens[''] = { render: renderHome };
+  screens[''] = { render: renderMovies };
 
   async function start() {
     document.getElementById('version').textContent = 'v' + APP_VERSION;
@@ -269,5 +336,5 @@ const MovieApp = (function () {
 
   document.addEventListener('DOMContentLoaded', start);
 
-  return { el, button, select, poster, posterOf, infoOf, screens, data, save, go, back, liveLists, findMovie, newList, listChips, dateField, grid, refreshInfos };
+  return { el, button, select, poster, posterOf, infoOf, screens, data, save, go, back, liveLists, findMovie, newList, listChips, dateField, drawMovies, viewSwitch, searchText, addingToWant, refreshInfos };
 })();

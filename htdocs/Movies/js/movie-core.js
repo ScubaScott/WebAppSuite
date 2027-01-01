@@ -1,5 +1,5 @@
-// Movies core v1.0: pure rules for movies, watch dates, filtering, sorting, counting and share text. Runs in Node for tests.
-// A watch date is 'YYYY-MM-DD', only a year 'YYYY', or '' when unknown. infos is a Map of tmdb_id to TMDB details.
+// Movies core v1.2: pure rules for movies, watch dates, filtering, sorting, counting and share text. Runs in Node for tests.
+// A watch date is 'YYYY-MM-DDTHH:MM' (local time), 'YYYY-MM-DD', only a year 'YYYY', or '' when unknown. infos is a Map of tmdb_id to TMDB details.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.MovieCore = factory();
@@ -17,13 +17,19 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
+  /** This moment on this device's clock, to the minute. */
+  function thisMinute(date) {
+    const d = date || new Date();
+    return today(d) + 'T' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
   /** True for an allowed watch date that is not in the future. */
   function validDate(value, now) {
-    const limit = now || today();
+    const limit = now || thisMinute();
     if (value === '') return true;
     if (/^\d{4}$/.test(value)) return value >= '1900' && value <= limit.slice(0, 4);
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-    if (!m || value < '1900' || value > limit) return false;
+    const m = /^(\d{4})-(\d{2})-(\d{2})(T([01]\d|2[0-3]):[0-5]\d)?$/.exec(value);
+    if (!m || value < '1900' || value > limit.slice(0, value.length)) return false;
     const d = new Date(Date.UTC(+m[1], m[2] - 1, +m[3]));
     return d.getUTCMonth() === m[2] - 1 && d.getUTCDate() === +m[3];
   }
@@ -35,11 +41,14 @@
     return /^\d{4}$/.test(t) && +t >= 1870 && +t <= 2100 ? +t : undefined;
   }
 
-  function dateText(value) {
+  /** A watch date in words. The time is left out when dayOnly is true. */
+  function dateText(value, dayOnly) {
     if (!value) return 'Date unknown';
     if (value.length === 4) return value;
-    const [y, m, d] = value.split('-').map(Number);
-    return new Date(y, m - 1, d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    const [y, m, d] = value.slice(0, 10).split('-').map(Number);
+    const day = { year: 'numeric', month: 'short', day: 'numeric' };
+    if (value.length === 10 || dayOnly) return new Date(y, m - 1, d).toLocaleDateString(undefined, day);
+    return new Date(y, m - 1, d, +value.slice(11, 13), +value.slice(14)).toLocaleString(undefined, Object.assign({ hour: 'numeric', minute: '2-digit' }, day));
   }
 
   const live = movies => movies.filter(m => !m.deleted);
@@ -102,6 +111,16 @@
     }).map(pair => pair[1]);
   }
 
+  /**
+   * The user's movies that match typed text, whatever else is filtered, A to Z. Ones that TMDB found for the same text
+   * are included too, so a movie it knows by another spelling is not missed.
+   */
+  function findAll(movies, infos, search, found) {
+    const hits = new Set(find(movies, infos, { search }));
+    found.forEach(f => { const have = duplicate(movies, f); if (have) hits.add(have); });
+    return find([...hits], infos, {});
+  }
+
   /** A movie already kept that is the same one: the same TMDB entry, else the same title and year when either was typed in. */
   function duplicate(movies, wanted) {
     const same = live(movies);
@@ -125,6 +144,6 @@
       (opts && opts.notes && m.note ? '\n   ' + m.note.replace(/\n/g, '\n   ') : ''))).join('\n');
   }
 
-  return { emptyMovie, today, validDate, parseYear, dateText, lastWatch, watchYears, counts, castOf, genresOf, genres, find,
+  return { emptyMovie, today, thisMinute, validDate, parseYear, dateText, lastWatch, watchYears, counts, castOf, genresOf, genres, find, findAll,
     duplicate, titleYear, movieText, listText };
 });

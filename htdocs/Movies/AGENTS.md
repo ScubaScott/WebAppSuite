@@ -3,7 +3,7 @@
 A movie log in `htdocs/Movies/`. Follow this together with the root `AGENTS.md`. The governing plan is `docs/PLAN.md` (milestones, data model, sharing rules). Each milestone ends with the owner testing it live; do not start the next without their go-ahead. **Built so far: M1** (on the device; no sync or sharing between users yet).
 
 ## Files
-- `js/app.js`: shared helpers (`MovieApp.el`), records in memory, hash router, home screen. `js/add.js` (`#/add`), `js/movie.js` (`#/movie/<id>`), `js/lists.js` (`#/lists`, `#/list/<id>`), `js/settings.js`, `js/share.js` (share as text).
+- `js/app.js`: shared helpers (`MovieApp.el`), records in memory, hash router, main page (my movies; its search box filters them and lists new TMDB movies below). `js/add.js` (`MovieAdd`: finding and adding, `#/add/<list>`, `#/type`), `js/movie.js` (`#/movie/<id>`, a form with Save), `js/lists.js` (`#/lists`, `#/list/<id>`), `js/settings.js`, `js/share.js` (share as text).
 - `js/movie-core.js`: pure rules, tested in Node. `js/store.js`: IndexedDB `movies`. `js/theme.js`: dark (default) or light, localStorage `moviesTheme`.
 - `js/tmdb.js` + `../api/movies-tmdb.php` (rules in `../api/movies-tmdb-lib.php`; tables `movies_tmdb_cache`, `movies_fetch_log`): search and details, signed in only, rate limited.
 - `api/config.php`: the TMDB token. Git-ignored, uploaded by hand; `api/config.sample.php` is the template.
@@ -14,7 +14,10 @@ A movie log in `htdocs/Movies/`. Follow this together with the root `AGENTS.md`.
 - Keep the TMDB logo and the attribution sentence in Settings, smaller than the app's title. The logo file must not be altered.
 - Notes are private: any share leaves them out unless the user switches them on for that share.
 - A list's members are kept on the movie (`list_ids`), not on the list.
-- A watch date is `YYYY-MM-DD`, `YYYY`, or empty when unknown.
+- Movies show as tiles or as rows with a thumbnail (`settings.view`), drawn by `MovieApp.drawMovies` on every screen.
+- While text is typed the other filters are ignored, so a movie the user has is never offered as new.
+- Tapping a new movie always asks before adding it. It goes to watched, or to want to watch when that view is open.
+- A new watch starts at the moment it is added. A watch date is `YYYY-MM-DDTHH:MM` (local time), `YYYY-MM-DD`, `YYYY`, or empty when unknown.
 - Every colour is a token in `style.css`, set for both themes, with text contrast at least 4.5:1. Insert all user and TMDB text with `textContent`.
 
 ## Tests

@@ -1,4 +1,4 @@
-// Movies list screens v1.0: all lists, and one list with its movies.
+// Movies list screens v1.1: all lists, and one list with its movies.
 (function () {
   'use strict';
   const { el, button, data, save, go } = MovieApp;
@@ -21,13 +21,10 @@
       view.append(el('p', { class: 'empty', text: 'This list is not here any more.' }));
       return null;
     }
-    const results = el('div', { class: 'grid' });
+    const results = el('div', {});
     const shown = moviesIn(id);
 
-    function draw() {
-      results.textContent = '';
-      results.append(...(shown.length ? MovieApp.grid(shown) : [el('p', { class: 'empty', text: 'No movies in this list yet.' })]));
-    }
+    const draw = () => MovieApp.drawMovies(results, shown, '', 'No movies in this list yet.');
 
     view.append(el('h2', { text: list.name }),
       el('div', { class: 'toolbar' }, button('+ Add a movie', () => go('#/add/' + id), 'btn--primary grow'),
@@ -35,6 +32,7 @@
           const name = (await SuiteDialog.prompt('', { title: 'Rename list', value: list.name, maxLength: 60, confirmLabel: 'Rename' }) || '').trim();
           if (name && name !== list.name) { await save('lists', Object.assign({}, list, { name })); go('#/list/' + id); }
         })),
+      shown.length ? el('div', { class: 'row' }, el('span', { class: 'grow' }), MovieApp.viewSwitch(draw)) : '',
       results,
       shown.length ? MovieShare.card('Share this list', list.name, notes => MovieCore.listText(list.name, shown, { notes }), shown.some(m => m.note)) : '',
       button('Delete list', async () => {

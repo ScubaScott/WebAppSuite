@@ -1,4 +1,4 @@
-/* Movies v1.0: dark cinema theme and a light theme. Every colour is a token. */
+/* Movies v1.2: dark cinema theme and a light theme. Every colour is a token. */
 :root {
   color-scheme: dark;
   --bg: #0f0e13;
@@ -126,28 +126,30 @@ textarea { resize: vertical; display: block; }
 
 .filters { display: flex; flex-direction: column; gap: 8px; }
 .selects { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 8px; }
-.sort, .date-row, .row { display: flex; align-items: center; gap: 8px; }
+.sort, .row { display: flex; align-items: center; gap: 8px; }
 .card.row { text-decoration: none; color: inherit; min-height: 44px; }
+.watch { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.watch .btn { align-self: flex-start; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
 .check input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
 
 /* Posters keep their shape while loading; the title shows when there is no picture */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 14px 10px; }
 .tile { display: flex; flex-direction: column; gap: 2px; text-decoration: none; color: inherit; min-width: 0; }
-.tile__title { font-size: 0.9rem; line-height: 1.25; margin-top: 4px; overflow-wrap: anywhere; }
+.tile .movie__title { font-size: 0.9rem; line-height: 1.25; margin-top: 4px; overflow-wrap: anywhere; }
+.view-switch .segment { padding: 8px 12px; white-space: nowrap; }
 .poster { aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden; background: var(--surface-2); display: flex; align-items: center; justify-content: center; flex: none; }
 .poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .poster__title { padding: 8px; text-align: center; font-weight: 700; font-size: 0.85rem; line-height: 1.2; overflow-wrap: anywhere; max-height: 100%; overflow: hidden; }
 
 .results { display: flex; flex-direction: column; gap: 8px; }
-.result { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; cursor: pointer; }
+.result { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; cursor: pointer; text-decoration: none; }
 .result > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .result .poster { width: 56px; }
 .result .poster__title { font-size: 0.55rem; padding: 2px; }
 .picked { display: flex; gap: 14px; align-items: flex-start; }
 .picked .poster { width: 92px; }
 .picked > div:last-child { flex: 1; min-width: 0; align-items: flex-start; }
-.picked--large .poster { width: 42%; max-width: 220px; }
 
 /* TMDB's mark stays smaller than the app's own title */
 .tmdb { display: inline-flex; align-items: center; min-height: 44px; align-self: flex-start; }
