@@ -1,4 +1,4 @@
-// Movies adding v1.2: finding new movies in TMDB, asking before one is added, adding to a list (#/add/<list id>) and
+// Movies adding v1.3: finding new movies in TMDB, asking before one is added, adding to a list (#/add/<list id>) and
 // typing a movie in (#/type, or #/type/<list id>). The main page in app.js uses MovieAdd for its "New movies" part.
 const MovieAdd = (function () {
   'use strict';
@@ -84,10 +84,17 @@ const MovieAdd = (function () {
     async function pickMine({ record }) {
       if (record.list_ids.includes(listId)) { go('#/movie/' + record.id); return; }
       const ok = await SuiteDialog.confirm(MovieCore.titleYear(record), { title: 'Add to ' + list.name + '?', confirmLabel: 'Add to list' });
-      if (ok) { await save('movies', Object.assign({}, MovieApp.findMovie(record.id), { list_ids: record.list_ids.concat(listId) })); draw(); }
+      if (ok) { await save('movies', Object.assign({}, MovieApp.findMovie(record.id), { list_ids: record.list_ids.concat(listId) })); added(record); }
     }
 
-    async function pickNew(m) { if (await add(m, { listId })) draw(); }
+    async function pickNew(m) { if (await add(m, { listId })) added(m); }
+
+    /** Empties the search, ready for the next movie, and says what was added. */
+    function added(m) {
+      input.value = '';
+      search();
+      status.textContent = MovieCore.titleYear(m) + ' was added.';
+    }
 
     function search() {
       find.search(input.value);
@@ -111,6 +118,7 @@ const MovieAdd = (function () {
           const open = await SuiteDialog.confirm(MovieCore.titleYear(have), { title: 'You already have this movie', confirmLabel: 'Open it' });
           if (open) location.replace('#/movie/' + have.id);
         } else if (await add(typed, { listId, want: !listId && MovieApp.addingToWant() })) {
+          MovieApp.clearSearch();
           MovieApp.back();
         }
       }, 'btn--primary btn--wide'));

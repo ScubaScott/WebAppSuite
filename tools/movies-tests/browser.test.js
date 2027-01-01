@@ -90,7 +90,10 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
     await page.waitForFunction(() => document.querySelectorAll('.movie').length === 1);
     let m = (await stored())[0];
     check(Math.abs(new Date(m.watches[0].date) - Date.now()) < 120000 && m.watches[0].date.length === 16, 'yes adds it with this date and time');
-    check(await count('button.result') === 2 && await count('.movie') === 1 && await page.$eval(SEARCH, e => e.value) === 'big', 'it moves from new to mine, and the search stays');
+    check(await count('button.result') === 0 && await count('.movie') === 1 && await page.$eval(SEARCH, e => e.value) === '', 'the search is cleared and the movie shows');
+    await page.type(SEARCH, 'big');
+    await page.waitForSelector('button.result');
+    check(await count('button.result') === 2 && await count('.movie') === 1, 'searching again, it is mine and no longer new');
     await shot('searching');
 
     // Tapping an added movie opens the form
@@ -151,7 +154,7 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
     await sleep(200);
     await click('Add to want to watch', 'dialog');
     check((await stored()).some(x => x.tmdb_id === 11 && x.want && !x.watches.length), 'a movie added there is one to watch');
-    await fill(SEARCH, '');
+    check(await page.$eval(SEARCH, e => e.value) === '' && await count('.movie') === 2, 'cleared there too');
     await click('All');
     await page.waitForSelector('select[aria-label="Genre"]');
     await page.waitForFunction(() => [...document.querySelectorAll('option')].some(o => o.value === 'Action'));
@@ -177,6 +180,9 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
     await sleep(200);
     await click('Add to list', 'dialog');
     check((await stored()).find(x => x.tmdb_id === 11).list_ids.length === 1, 'a movie already kept can be put in the list');
+    check(await page.$eval(SEARCH, e => e.value) === '' && (await view()).includes('Big Sequel (2004) was added.'), 'the list search is cleared and says so');
+    await page.type(SEARCH, 'big');
+    await page.waitForFunction(() => document.querySelectorAll('button.result').length === 3);
     await page.evaluate(() => [...document.querySelectorAll('button.result')].find(b => b.textContent.includes('Markup')).click());
     await sleep(200);
     await click('Add to watched', 'dialog');
@@ -204,7 +210,7 @@ const check = (cond, msg) => { console.log((cond ? 'ok   - ' : 'FAIL - ') + msg)
     await fill('input[aria-label="Top actors"]', 'Mum, Dad');
     await click('Add movie');
     await click('Add to watched', 'dialog');
-    check(await count('.movie') === 1 && (await stored())[0].title === 'Home Video', 'a typed movie is added');
+    check(await count('.movie') === 1 && (await stored())[0].title === 'Home Video' && await page.$eval(SEARCH, e => e.value) === '', 'a typed movie is added');
     await openFirst();
     await fill('input[aria-label="Release year"]', '2001');
     await page.select('select[aria-label="How exact is the date"]', 'year');

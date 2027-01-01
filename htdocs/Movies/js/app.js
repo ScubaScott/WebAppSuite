@@ -1,8 +1,8 @@
-// Movies app v1.2: shared helpers, the in-memory copy of the records, the hash router and the main page (my movies, and
+// Movies app v1.3: shared helpers, the in-memory copy of the records, the hash router and the main page (my movies, and
 // new ones while searching).
 // Screens are registered in MovieApp.screens by add.js, movie.js, lists.js and settings.js. A screen is
 // render(container, id) and may return { onInfo(), canLeave(), leave() }: new movie details arrived, may the screen close, and it is closing.
-const APP_VERSION = '1.2';
+const APP_VERSION = '1.3';
 
 const MovieApp = (function () {
   'use strict';
@@ -215,6 +215,11 @@ const MovieApp = (function () {
   const searchText = () => filter.search.trim();
   const addingToWant = () => filter.show === 'want';       // new movies go where the user is looking
 
+  /** After a movie is added: empties the search, and any filter that could hide the new movie. */
+  function clearSearch() {
+    Object.assign(filter, { search: '', listId: '', genre: '', year: filter.year && MovieCore.today().slice(0, 4) });
+  }
+
   function renderMovies(view) {
     const top = el('div', { class: 'filters' });
     const count = el('p', { class: 'count', role: 'status' });
@@ -229,7 +234,12 @@ const MovieApp = (function () {
     const finder = MovieAdd.finder((movies, message) => { found = movies; status.textContent = message; drawResults(); });
 
     async function pick(movie) {
-      if (await MovieAdd.add(movie, { want: addingToWant() })) { drawFilters(); drawResults(); }
+      if (!await MovieAdd.add(movie, { want: addingToWant() })) return;
+      clearSearch();
+      input.value = '';
+      drawFilters();
+      finder.search('');
+      window.scrollTo(0, 0);
     }
 
     /** While something is typed: every movie of the user's that matches, then new ones below. The filters do not apply. */
@@ -254,6 +264,7 @@ const MovieApp = (function () {
       top.hidden = searching;
       freshBox.hidden = !searching;
       if (searching) { drawSearch(); return; }
+      fresh.textContent = '';
       shown = MovieCore.find(data.movies, MovieTmdb.infos, Object.assign({}, filter, { search: '', sort: data.settings.sort, dir: data.settings.dir }));
       const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
       if (filter.show === 'watched') {
@@ -300,12 +311,11 @@ const MovieApp = (function () {
             button(down ? '↓' : '↑', () => saveSort({ dir: down ? 'asc' : 'desc' }), '', { 'aria-label': down ? 'Descending. Switch to ascending' : 'Ascending. Switch to descending' }))));
     }
 
+    const input = el('input', { type: 'search', placeholder: 'Search my movies or add new', 'aria-label': 'Search my movies or find new ones',
+      value: filter.search, autocomplete: 'off', oninput: () => { filter.search = input.value; finder.search(filter.search); } });
     view.append(
       storageNote(),
-      el('div', { class: 'row' },
-        el('input', { type: 'search', placeholder: 'Search my movies or add new', 'aria-label': 'Search my movies or find new ones', value: filter.search,
-          autocomplete: 'off', oninput: e => { filter.search = e.target.value; finder.search(filter.search); } }),
-        button('Lists', () => go('#/lists'))),
+      el('div', { class: 'row' }, input, button('Lists', () => go('#/lists'))),
       top, el('div', { class: 'row' }, el('div', { class: 'grow' }, count), viewSwitch(drawResults)), results, freshBox, shareBox);
     drawFilters();
     finder.search(filter.search);
@@ -336,5 +346,5 @@ const MovieApp = (function () {
 
   document.addEventListener('DOMContentLoaded', start);
 
-  return { el, button, select, poster, posterOf, infoOf, screens, data, save, go, back, liveLists, findMovie, newList, listChips, dateField, drawMovies, viewSwitch, searchText, addingToWant, refreshInfos };
+  return { el, button, select, poster, posterOf, infoOf, screens, data, save, go, back, liveLists, findMovie, newList, listChips, dateField, drawMovies, viewSwitch, searchText, clearSearch, addingToWant, refreshInfos };
 })();

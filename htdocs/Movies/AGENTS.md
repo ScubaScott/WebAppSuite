@@ -16,7 +16,7 @@ A movie log in `htdocs/Movies/`. Follow this together with the root `AGENTS.md`.
 - A list's members are kept on the movie (`list_ids`), not on the list.
 - Movies show as tiles or as rows with a thumbnail (`settings.view`), drawn by `MovieApp.drawMovies` on every screen.
 - While text is typed the other filters are ignored, so a movie the user has is never offered as new.
-- Tapping a new movie always asks before adding it. It goes to watched, or to want to watch when that view is open.
+- Tapping a new movie always asks before adding it, then the search is cleared. It goes to watched, or to want to watch when that view is open.
 - A new watch starts at the moment it is added. A watch date is `YYYY-MM-DDTHH:MM` (local time), `YYYY-MM-DD`, `YYYY`, or empty when unknown.
 - Every colour is a token in `style.css`, set for both themes, with text contrast at least 4.5:1. Insert all user and TMDB text with `textContent`.
 
