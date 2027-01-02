@@ -42,6 +42,10 @@
       Storage isn't available in this browser, so your data will be lost when you close the page.
     </div>
 
+    <!-- Partner sharing (share.js): invites, the switch between calendars, and the read-only partner view -->
+    <div id="shareBar"></div>
+    <section id="partnerRoot" hidden></section>
+
     <!-- First-run setup (steps are rendered by app.js) -->
     <section id="onboarding" class="onboarding" hidden aria-live="polite"></section>
 
@@ -98,6 +102,7 @@
   <script src="core.js"></script>
   <script src="store.js"></script>
   <script src="sync.js"></script>
+  <script src="share.js"></script>
   <script src="app.js"></script>
 </body>
 

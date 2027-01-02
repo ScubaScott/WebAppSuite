@@ -1,15 +1,18 @@
 <?php
 // WebAppSuite Cycle Tracker Backup API
 // Optional per-user server copy of the Cycle tracker, synced record by record (last write wins by
-// the record's updated_at). Requires a signed-in session and access to the 'cycle' app.
+// the record's updated_at), and partner sharing of that copy (cycle-share-lib.php, share_* actions by POST).
+// Requires a signed-in session and access to the 'cycle' app.
 
 // API endpoint version identifier
-$API_VERSION = '1.0';
+$API_VERSION = '1.1';
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/cycle-share-lib.php';
 
 header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Authorization');
@@ -138,13 +141,30 @@ if ($action === 'enable') {
     exit;
 }
 
+// 3. Partner sharing. A partner needs no backup of their own, so this comes before the backup check.
+if (strpos($action, 'share_') === 0) {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        periodFail(405, 'Use POST.');
+    }
+    try {
+        $result = cycleShareAction($pdo, $user, $action, $body);
+    } catch (CycleShareError $e) {
+        periodFail($e->status, $e->getMessage(), $e->extra);
+    } catch (PDOException $e) {
+        error_log('cycle sharing failed: ' . $e->getMessage());
+        periodFail(500, 'Sharing is not available right now.');
+    }
+    echo json_encode(array_merge(['success' => true], $result));
+    exit;
+}
+
 // Remaining actions need backup to be enabled
 $state = periodGetState($pdo, $userId);
 if (!$state) {
     periodFail(409, 'Server backup is not turned on for this profile.', ['notEnabled' => true]);
 }
 
-// 3. Push: stores records that are newer than the server copy
+// 4. Push: stores records that are newer than the server copy
 if ($action === 'push') {
     $items = isset($body['records']) && is_array($body['records']) ? $body['records'] : [];
     if (count($items) > PERIOD_MAX_PUSH_RECORDS) {
@@ -222,7 +242,7 @@ if ($action === 'push') {
     exit;
 }
 
-// 4. Pull: records changed after the client's cursor
+// 5. Pull: records changed after the client's cursor
 if ($action === 'pull') {
     $since = isset($_GET['since']) ? max(0, (int)$_GET['since']) : 0;
 
@@ -253,7 +273,7 @@ if ($action === 'pull') {
     exit;
 }
 
-// 5. Reset: marks every stored record deleted so other devices drop it too (used by "Replace all" import)
+// 6. Reset: marks every stored record deleted so other devices drop it too (used by "Replace all" import)
 if ($action === 'reset' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         $pdo->beginTransaction();
@@ -293,10 +313,12 @@ if ($action === 'reset' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
-// 6. Delete data: removes the user's server copy and turns backup off for the profile
+// 7. Delete data: removes the user's server copy, ends partner sharing and turns backup off for the profile
 if ($action === 'delete_data' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
+        cycleShareEnsureTable($pdo);
         $pdo->beginTransaction();
+        cycleShareStop($pdo, $userId);
         $pdo->prepare('DELETE FROM period_records WHERE user_id = ?')->execute([$userId]);
         $pdo->prepare('DELETE FROM period_sync_state WHERE user_id = ?')->execute([$userId]);
         $pdo->commit();

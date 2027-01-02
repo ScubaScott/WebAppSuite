@@ -1,7 +1,7 @@
 // Service Worker version identifier
 // Bump this version string with every deployment to force
 // all PWA clients to evict the old cache and start fresh.
-const SW_VERSION = '11.7';
+const SW_VERSION = '11.8';
 const CACHE_NAME = `scuba-app-suite-v${SW_VERSION}`;
 
 // Scanner engine files (OCR/image libraries and models) live in their own cache that has no version
@@ -145,6 +145,7 @@ const APP_SHELL = [
   './cycle/core.js',
   './cycle/store.js',
   './cycle/sync.js',
+  './cycle/share.js',
   './cycle/app.js',
   './Toys/',
   './Toys/index.html',

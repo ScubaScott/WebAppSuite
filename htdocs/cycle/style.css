@@ -571,3 +571,9 @@ label.check input { width: 22px; height: 22px; accent-color: var(--accent); flex
 .reason-bar { display: block; height: 6px; margin: 4px 0; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
 .reason-bar__fill { display: block; width: var(--w, 0%); height: 100%; border-radius: 3px; background: var(--declined); }
 .reason-detail { font-size: 0.8rem; }
+
+/* ---------- Partner sharing ---------- */
+
+/* Usernames can be long: they wrap instead of widening the page */
+.share-name { overflow-wrap: anywhere; min-width: 0; }
+.calendar-card > .legend { margin-top: 14px; }

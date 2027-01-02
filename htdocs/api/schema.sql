@@ -273,6 +273,20 @@ CREATE TABLE IF NOT EXISTS `period_records` (
         ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Cycle partner sharing: who may see a filtered, read-only view of a profile's period_records
+-- (api/cycle-share-lib.php creates it too). Ending sharing deletes the row.
+CREATE TABLE IF NOT EXISTS `period_shares` (
+    `owner_id` INT UNSIGNED NOT NULL,
+    `partner_id` INT UNSIGNED NOT NULL,
+    `status` VARCHAR(10) NOT NULL,              -- pending or active
+    `shows_json` VARCHAR(255) NOT NULL,         -- switches: phases, intimacy, declines, decline_reasons, notes
+    `created_at` DATETIME NOT NULL,
+    PRIMARY KEY (`owner_id`, `partner_id`),
+    INDEX `idx_period_shares_partner` (`partner_id`),
+    CONSTRAINT `fk_period_shares_owner` FOREIGN KEY (`owner_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_period_shares_partner` FOREIGN KEY (`partner_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 6. Plate sync (per user, any signed-in profile). One row in plate_sync_state means the user's Plate
 -- records sync to the server. plate_records holds one row per record (JSON), last-write-wins by updated_at.
 -- change_seq is a per-user counter used as the pull cursor so device clocks never matter.

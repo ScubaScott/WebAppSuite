@@ -2,9 +2,9 @@
  * Cycle Tracker UI. Stores only what the user entered (period entries, unusual-cycle flags,
  * settings, dismissed notes) and derives everything else through CycleCore on every render.
  * Persistence goes through CycleStore (IndexedDB). Records leave the device only when the user turns
- * on the optional server backup (CycleSync).
+ * on the optional server backup (CycleSync). Partner sharing of that backup lives in share.js (CycleShare).
  */
-const APP_VERSION = "1.9";
+const APP_VERSION = "2.0";
 
 (function () {
   'use strict';
@@ -80,6 +80,8 @@ const APP_VERSION = "1.9";
 
   // Optional server backup controller (created in init)
   let sync = null;
+  // Partner sharing controller (created in init)
+  let share = null;
   // Container of the Settings "Server backup" section while Settings is open
   let backupBox = null;
 
@@ -460,14 +462,22 @@ const APP_VERSION = "1.9";
 
   function renderAll() {
     const done = !!state.settings.onboarding_completed_at;
-    $('#onboarding').hidden = done;
-    $('#appRoot').hidden = !done;
+    showSections();
     if (!done) { renderOnboarding(); return; }
     renderSummary();
     renderNotices();
     renderCalendar();
     renderHistory();
     renderStats();
+  }
+
+  // Shows one of: a partner's shared calendar, first-run setup, or the user's own tracker
+  function showSections() {
+    const done = !!state.settings.onboarding_completed_at;
+    const partner = !!share && share.isViewing();
+    $('#partnerRoot').hidden = !partner;
+    $('#onboarding').hidden = partner || done;
+    $('#appRoot').hidden = partner || !done;
   }
 
   function switchTab(tab) {
@@ -573,7 +583,7 @@ const APP_VERSION = "1.9";
 
     if (exportNudgeDue()) {
       box.append(el('div', { class: 'card notice' },
-        el('p', { text: 'Your data lives only on this device. Save a backup?' }),
+        el('p', { text: sync && sync.getState().enabled ? 'It has been a while since you exported your data. Save a backup file?' : 'Your data lives only on this device. Save a backup?' }),
         el('div', { class: 'row' },
           el('button', { type: 'button', class: 'btn btn--primary', text: 'Export now', onclick: exportData }),
           el('button', {
@@ -1908,7 +1918,7 @@ const APP_VERSION = "1.9";
     const about = el('details', null,
       el('summary', { class: 'link-btn', text: 'About and how predictions work' }),
       el('p', { class: 'disclaimer', text: DISCLAIMER }),
-      el('p', { text: 'Your data stays on this device. Nothing is sent anywhere.' }),
+      el('p', { text: 'Your data stays on this device unless you turn on server backup. With backup on, a copy is kept on the server, where the site admin can read it, and you can choose to share it with a partner.' }),
       el('p', { text: 'The app looks at the length of your recent cycles (up to 12) and takes a typical value that isn’t thrown off by one odd cycle. Dates you marked approximate count half as much, and cycles you mark as unusual are ignored.' }),
       el('p', { text: 'With few cycles logged it leans on a typical 28-day cycle (or the length you entered) and says so. The more cycles you log, the more it trusts your own history.' }),
       el('p', { text: 'The shaded days around the next period show uncertainty: the further ahead, the wider and fainter the band. If your period is late, predictions move forward instead of staying stuck in the past.' }),
@@ -1917,6 +1927,7 @@ const APP_VERSION = "1.9";
       el('p', { text: 'Notes suggesting you talk to a doctor are gentle prompts based on common ranges, not a diagnosis.' }));
 
     backupBox = el('div');
+    const shareBox = el('div');
     openSheet({
       title: 'Settings',
       body: [
@@ -1937,11 +1948,14 @@ const APP_VERSION = "1.9";
             el('button', { type: 'button', class: 'btn btn--danger', text: 'Delete all data', onclick: deleteAllData }),
             fileIn)),
         el('div', { class: 'sheet-section' }, el('h3', { text: 'Server backup' }), backupBox),
+        el('div', { class: 'sheet-section' }, el('h3', { text: 'Partner sharing' }), shareBox),
         el('div', { class: 'sheet-section' }, about)
       ],
       buttons: [{ label: 'Done', kind: 'primary' }]
     });
     renderBackup();
+    share.renderSettings(shareBox);
+    share.refresh();
   }
 
   /* ---------- optional server backup ---------- */
@@ -2008,7 +2022,8 @@ const APP_VERSION = "1.9";
 
   // Stops syncing on this device; asks whether the server copy should go too
   async function turnOffBackup() {
-    const choice = await choose('Your data stays on this device either way.', [
+    const choice = await choose('Your data stays on this device either way.' + (share.partner()
+      ? '\nKeeping the server copy keeps sharing it with ' + share.partner() + '. Deleting it ends sharing.' : ''), [
       { value: 'keep', label: 'Keep server copy' },
       { value: 'delete', label: 'Delete server copy', kind: 'danger' }
     ], { title: 'Turn off server backup?' });
@@ -2017,11 +2032,12 @@ const APP_VERSION = "1.9";
     if (!result.ok) await SuiteDialog.alert(result.error, { title: 'Couldn\u2019t delete the server copy' });
     else showToast(choice === 'delete' ? 'Server copy deleted. Backup is off.' : 'Backup is off.');
     renderBackup();
+    share.refresh();
   }
 
   // Deletes the server copy and turns backup off; data on this device is untouched
   async function deleteServerCopy() {
-    const ok = await SuiteDialog.confirm('The copy on the server is deleted and backup is turned off. Data on this device and on your other devices stays.', {
+    const ok = await SuiteDialog.confirm('The copy on the server is deleted and backup is turned off. Data on this device and on your other devices stays.' + (share.partner() ? '\nSharing with ' + share.partner() + ' ends.' : ''), {
       title: 'Delete server copy?', confirmLabel: 'Delete server copy', danger: true, defaultCancel: true
     });
     if (!ok) return;
@@ -2029,6 +2045,7 @@ const APP_VERSION = "1.9";
     if (!result.ok) await SuiteDialog.alert(result.error, { title: 'Couldn\u2019t delete the server copy' });
     else showToast('Server copy deleted. Backup is off.');
     renderBackup();
+    share.refresh();
   }
 
   /* ========================================================= export/import */
@@ -2233,7 +2250,7 @@ const APP_VERSION = "1.9";
     if (!second) return;
     // Backup on: this device stops syncing, and the server copy is kept or deleted as the user chooses
     if (sync.getState().enabled) {
-      const keep = await choose('Server backup is on. Delete your copy on the server too?\nIf you keep it, turning backup on again restores it.', [
+      const keep = await choose('Server backup is on. Delete your copy on the server too?\nIf you keep it, turning backup on again restores it.' + (share.partner() ? ' ' + share.partner() + ' can also still see it until you delete it or stop sharing.' : ''), [
         { value: 'delete', label: 'Delete server copy', kind: 'danger' },
         { value: 'keep', label: 'Keep server copy' }
       ], { title: 'Server backup' });
@@ -2277,7 +2294,7 @@ const APP_VERSION = "1.9";
       stepNo(1);
       card.append(
         el('h2', { text: 'Your data stays on this device' }),
-        el('p', { text: 'This is a private cycle tracker. Nothing you enter leaves your device.' }),
+        el('p', { text: 'This is a private cycle tracker. Nothing you enter leaves your device unless you turn on server backup in Settings.' }),
         el('p', { class: 'disclaimer', text: DISCLAIMER }));
       foot.append(
         el('button', {
@@ -2415,6 +2432,17 @@ const APP_VERSION = "1.9";
     setViewToday();
 
     // Optional server backup: dirty-tracking starts here; nothing is sent unless the user turned it on
+    share = CycleShare.create({
+      el: el, clear: clear, field: field, openSheet: openSheet, showToast: showToast, monthGrid: monthGrid, sexIcon: sexIcon,
+      fmtLong: fmtLong, fmtShort: fmtShort, fmtRange: fmtRange, pluralDays: pluralDays,
+      sexKinds: SEX_KINDS, phaseLabels: PHASE_LABELS, disclaimer: DISCLAIMER,
+      session: () => { const u = sessionUser(); return u && u.token ? u : null; },
+      canUse: () => !!window.SuiteProfile && SuiteProfile.canSeeApp('cycle'),
+      backupOn: () => sync.getState().enabled,
+      ownReady: () => !!state.settings.onboarding_completed_at,
+      sexOn: sexOn,
+      onMode: showSections
+    });
     sync = CycleSync.create({
       store: S,
       fetch: (url, init) => window.fetch(url, init),
@@ -2426,9 +2454,10 @@ const APP_VERSION = "1.9";
       storage: { getItem: lsGet, setItem: lsSet, removeItem: lsDel },
       // Records arrived from the server: reload them, then resolve periods two devices both logged
       onRemoteApplied: async () => { await loadAll(); recompute(); await resolveOverlaps(); },
-      onStatus: renderBackup
+      // Partner sharing depends on whether backup is on, so its section redraws too
+      onStatus: () => { renderBackup(); share.redrawSettings(); }
     });
-    window.addEventListener('suite-profile-changed', () => { sync.sessionChanged(); renderBackup(); });
+    window.addEventListener('suite-profile-changed', () => { sync.sessionChanged(); renderBackup(); share.refresh(); });
 
     document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
       switchTab(t.dataset.tab);
@@ -2462,6 +2491,7 @@ const APP_VERSION = "1.9";
 
     recompute();
     sync.start();
+    share.start();
     if (window.SuiteProfile) SuiteProfile.renderFooterIndicator(document.querySelector('.app-footer'));
   }
 

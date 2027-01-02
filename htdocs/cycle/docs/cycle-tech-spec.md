@@ -478,9 +478,9 @@ Cycle day and phase are **derived** at read time from §4/§5.8, so they stay co
 - Requires ≥ 2 cycles with logs; show confidence the same way as stats.
 
 ### 10.3 Partner sharing
-- Read-only partner role inside the same app, off by default, revocable anytime.
-- Tiers (each includes the previous): 1) period dates and predictions, 2) phases, 3) daily logs.
-- `sharing_grants`: `partner_account_id`, `tier` (1–3), `status` (`invited`/`active`/`revoked`), `invited_at`, `revoked_at`.
+- Implemented (rules in `AGENTS.md` section 7). Read-only partner role inside the same app, off by default, revocable anytime.
+- Period dates and predictions are always shared. Separate switches, off by default: phases (with ovulation and fertile window), intimacy, declined days, decline reasons, notes.
+- Server table `period_shares`: `owner_id`, `partner_id`, `status` (`pending`/`active`), `shows_json`, `created_at`. Ending sharing deletes the row. The local `sharing_grants` store stays empty.
 - Requires server sync and accounts.
 
 ### 10.4 Google Calendar sync
