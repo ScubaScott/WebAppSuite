@@ -1,5 +1,5 @@
 // Suite dialog version identifier
-const SUITE_DIALOG_VERSION = '1.0';
+const SUITE_DIALOG_VERSION = '1.1';
 
 // Themed replacements for the browser's alert(), confirm() and prompt(), shared by every WebAppSuite sub-application.
 // The browser versions announce "<site name> says..." and cannot be styled; these show exactly the wording the app gives
@@ -9,6 +9,7 @@ const SUITE_DIALOG_VERSION = '1.0';
 //   await SuiteDialog.alert('The score could not be saved.', { title: 'Score not saved' });
 //   if (await SuiteDialog.confirm('All scores in every round are deleted.', { title: 'Remove Anna?', confirmLabel: 'Remove player', danger: true })) { ... }
 //   const name = await SuiteDialog.prompt('Name this game:', { title: 'Save game', value: 'Friday night' });   // null if cancelled
+//   const where = await SuiteDialog.choose('Dune (2021)', { title: 'Add to…', choices: [{ label: 'Watched', value: 'watched' }, { label: 'Later', value: 'later' }] });
 //
 // Messages and titles are plain text (a "\n" starts a new paragraph); nothing is interpreted as HTML.
 const SuiteDialog = (() => {
@@ -164,5 +165,15 @@ const SuiteDialog = (() => {
         });
     }
 
-    return { VERSION: SUITE_DIALOG_VERSION, alert, confirm, prompt };
+    // Offers several answers and a cancel button. Resolves with the value of the one picked, or null when cancelled.
+    // options: { title, choices: [{ label, value }] (the first has the focus), cancelLabel = 'Cancel' }
+    function choose(message, options) {
+        const o = options || {};
+        const choices = o.choices.map(c => ({ label: c.label, value: () => c.value, confirm: true }));
+        // Last first: the first choice is at the right on a wide screen and on top on a phone
+        const buttons = [{ label: o.cancelLabel || 'Cancel', value: () => null }, ...choices.reverse()];
+        return show({ title: o.title, message, buttons, defaultIndex: buttons.length - 1, dismissValue: null });
+    }
+
+    return { VERSION: SUITE_DIALOG_VERSION, alert, confirm, prompt, choose };
 })();

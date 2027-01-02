@@ -19,13 +19,13 @@ start({ port: 8080, shots: process.argv[2] }, async ({ check, visitor, servers, 
     check(await count('button.result') === 3 && (await view()).includes('<b>Big</b> Markup') && (await view()).includes('None of your movies match'), 'typing lists new movies, markup shown as text');
     await page.click('button.result');
     await sleep(200);
-    check((await page.$eval('dialog', e => e.innerText)).includes('Add to watched?'), 'tapping a new movie asks');
+    check(await page.$eval('dialog .sd-title', e => e.textContent) === 'Add to…' && await page.$$eval('dialog .sd-btn', l => l.map(b => b.textContent).sort().join()) === 'Cancel,Want to watch,Watched', 'tapping a new movie asks');
     await shot('ask');
     await click('Cancel', 'dialog');
     check((await stored()).length === 0, 'no adds nothing');
     await page.click('button.result');
     await sleep(200);
-    await click('Add to watched', 'dialog');
+    await click('Watched', 'dialog');
     await page.waitForFunction(() => document.querySelectorAll('.movie').length === 1);
     let m = (await stored())[0];
     check(Math.abs(new Date(m.watches[0].date) - Date.now()) < 120000 && m.watches[0].date.length === 16, 'yes adds it with this date and time');
@@ -84,16 +84,17 @@ start({ port: 8080, shots: process.argv[2] }, async ({ check, visitor, servers, 
     m = (await stored())[0];
     check(m.want && m.watches.length === 0, 'then moves it to want to watch');
 
-    // Adding while looking at want to watch
+    // Adding to want to watch from the watched tab
     await click('Want to watch');
     check(await count('.movie') === 1, 'want to watch');
+    await click('Watched');
     await fill(SEARCH, 'sequel');
     await page.waitForSelector('button.result');
     await page.click('button.result');
     await sleep(200);
-    await click('Add to want to watch', 'dialog');
-    check((await stored()).some(x => x.tmdb_id === 11 && x.want && !x.watches.length), 'a movie added there is one to watch');
-    check(await page.$eval(SEARCH, e => e.value) === '' && await count('.movie') === 2, 'cleared there too');
+    await click('Want to watch', 'dialog');
+    check((await stored()).some(x => x.tmdb_id === 11 && x.want && !x.watches.length), 'a movie can be added to want to watch');
+    check(await page.$eval(SEARCH, e => e.value) === '' && await count('.movie') === 2, 'and its tab opens with the search cleared');
     await click('All');
     await page.waitForSelector('select[aria-label="Genre"]');
     await page.waitForFunction(() => [...document.querySelectorAll('option')].some(o => o.value === 'Action'));
@@ -124,7 +125,7 @@ start({ port: 8080, shots: process.argv[2] }, async ({ check, visitor, servers, 
     await page.waitForFunction(() => document.querySelectorAll('button.result').length === 3);
     await page.evaluate(() => [...document.querySelectorAll('button.result')].find(b => b.textContent.includes('Markup')).click());
     await sleep(200);
-    await click('Add to watched', 'dialog');
+    await click('Watched', 'dialog');
     await click('Back');
     check(await count('.movie') === 3, 'a new one is added to the list');
     await shot('list');
@@ -148,7 +149,7 @@ start({ port: 8080, shots: process.argv[2] }, async ({ check, visitor, servers, 
     await fill('input[aria-label="Title"]', 'Home Video');
     await fill('input[aria-label="Top actors"]', 'Mum, Dad');
     await click('Add movie');
-    await click('Add to watched', 'dialog');
+    await click('Watched', 'dialog');
     check(await count('.movie') === 1 && (await stored())[0].title === 'Home Video' && await page.$eval(SEARCH, e => e.value) === '', 'a typed movie is added');
     await openFirst();
     await fill('input[aria-label="Release year"]', '2001');

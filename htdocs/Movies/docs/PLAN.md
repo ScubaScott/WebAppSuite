@@ -25,7 +25,7 @@ TMDB is free for non-commercial use. It covers everything needed; OMDb limits it
 - **Posters** load from TMDB's image server and are not stored by us. Offline, or for typed-in movies, a tile with the title appears instead.
 
 ## Screens
-- **Main page:** my movies as poster tiles or a list with thumbnails, opening on movies watched this year, with a count ("23 movies, 25 viewings in 2027"). Switch between Watched, Want to watch and All. The search box filters my movies and, below them, lists new ones; tapping a new one asks "Add to watched?" and uses the current date and time.
+- **Main page:** my movies as poster tiles or a list with thumbnails, opening on movies watched this year, with a count ("23 movies, 25 viewings in 2027"). Switch between Watched, Want to watch and All. The search box filters my movies and, below them, lists new ones; tapping a new one asks "Add to…" Watched (with the current date and time) or Want to watch.
   - **Filter:** year watched, list, genre, and text search over title, actors and notes.
   - **Sort:** date watched, title, release year, date added; either direction. The last choice is remembered.
 - **Movie:** tapping one of my movies opens a form: watched or want to watch, watch dates, lists and note, with Save. Share and Delete are below it. "Type it in myself" is offered while searching.

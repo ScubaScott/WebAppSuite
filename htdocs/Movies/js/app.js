@@ -1,8 +1,8 @@
-// Movies app v1.4: shared helpers, the in-memory copy of the records, the hash router and the main page (my movies, and
+// Movies app v1.5: shared helpers, the in-memory copy of the records, the hash router and the main page (my movies, and
 // new ones while searching).
 // Screens are registered in MovieApp.screens by add.js, movie.js, lists.js and settings.js. A screen is
 // render(container, id) and may return { onInfo(), canLeave(), leave() }: new movie details arrived, may the screen close, and it is closing.
-const APP_VERSION = '1.4';
+const APP_VERSION = '1.5';
 const OWNER_KEY = 'movies_owner';        // the profile whose movies are on this device
 
 const MovieApp = (function () {
@@ -296,10 +296,10 @@ const MovieApp = (function () {
   /* -------------------------------------------------------------- main page */
 
   const searchText = () => filter.search.trim();
-  const addingToWant = () => filter.show === 'want';       // new movies go where the user is looking
 
-  /** After a movie is added: empties the search, and any filter that could hide the new movie. */
-  function clearSearch() {
+  /** Empties the search and any filter that could hide a movie just added, and shows the tab it went to. */
+  function clearSearch(movie) {
+    if (movie && filter.show !== 'all') filter.show = movie.want ? 'want' : 'watched';
     Object.assign(filter, { search: '', listId: '', genre: '', year: filter.year && MovieCore.today().slice(0, 4) });
   }
 
@@ -316,9 +316,10 @@ const MovieApp = (function () {
     let found = [];                      // what TMDB has for the typed text
     const finder = MovieAdd.finder((movies, message) => { found = movies; status.textContent = message; drawResults(); });
 
-    async function pick(movie) {
-      if (!await MovieAdd.add(movie, { want: addingToWant() })) return;
-      clearSearch();
+    async function pick(found) {
+      const movie = await MovieAdd.add(found);
+      if (!movie) return;
+      clearSearch(movie);
       input.value = '';
       drawFilters();
       finder.search('');
@@ -434,5 +435,5 @@ const MovieApp = (function () {
 
   document.addEventListener('DOMContentLoaded', start);
 
-  return { el, button, select, poster, posterOf, infoOf, screens, data, save, go, back, liveLists, findMovie, newList, listChips, dateField, drawMovies, viewSwitch, searchText, clearSearch, addingToWant, refreshInfos, sessionUser, reconcile, syncText };
+  return { el, button, select, poster, posterOf, infoOf, screens, data, save, go, back, liveLists, findMovie, newList, listChips, dateField, drawMovies, viewSwitch, searchText, clearSearch, refreshInfos, sessionUser, reconcile, syncText };
 })();

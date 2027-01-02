@@ -1,4 +1,4 @@
-// Movies adding v1.3: finding new movies in TMDB, asking before one is added, adding to a list (#/add/<list id>) and
+// Movies adding v1.4: finding new movies in TMDB, asking before one is added, adding to a list (#/add/<list id>) and
 // typing a movie in (#/type, or #/type/<list id>). The main page in app.js uses MovieAdd for its "New movies" part.
 const MovieAdd = (function () {
   'use strict';
@@ -45,15 +45,16 @@ const MovieAdd = (function () {
     : el('div', { class: 'note' }, 'Sign in to search for new movies and get cover art, year and actors. ', el('a', { href: '#/settings', text: 'Sign in' })));
 
   /**
-   * Asks, then adds a movie: watched at this moment, or to want to watch. picked has title and year, with tmdb_id from a
-   * search or cast when typed in. Resolves the saved movie, or null when the answer was no.
+   * Asks where a movie goes, then adds it: watched at this moment, or to want to watch. picked has title and year, with tmdb_id from a
+   * search or cast when typed in. Resolves the saved movie, or null when the answer was Cancel.
    */
-  async function add(picked, { want, listId } = {}) {
-    const ok = await SuiteDialog.confirm(MovieCore.titleYear(picked) + (want ? '' : '\nThe watch date is set to now. Tap the movie afterwards to change it or add notes.'),
-      { title: want ? 'Add to want to watch?' : 'Add to watched?', confirmLabel: want ? 'Add to want to watch' : 'Add to watched' });
-    if (!ok) return null;
+  async function add(picked, { listId } = {}) {
+    const where = await SuiteDialog.choose(MovieCore.titleYear(picked),
+      { title: 'Add to…', choices: [{ label: 'Watched', value: 'watched' }, { label: 'Want to watch', value: 'want' }] });
+    if (!where) return null;
+    const want = where === 'want';
     const movie = await save('movies', Object.assign(MovieCore.emptyMovie(MovieStore.uuid(), MovieStore.now()), {
-      tmdb_id: picked.tmdb_id || null, title: picked.title, year: picked.year, cast: picked.cast || [], want: !!want,
+      tmdb_id: picked.tmdb_id || null, title: picked.title, year: picked.year, cast: picked.cast || [], want,
       watches: want ? [] : [{ id: MovieStore.uuid(), date: MovieCore.thisMinute() }], list_ids: listId ? [listId] : [] }));
     MovieApp.refreshInfos();
     return movie;
@@ -117,8 +118,10 @@ const MovieAdd = (function () {
         if (have) {
           const open = await SuiteDialog.confirm(MovieCore.titleYear(have), { title: 'You already have this movie', confirmLabel: 'Open it' });
           if (open) location.replace('#/movie/' + have.id);
-        } else if (await add(typed, { listId, want: !listId && MovieApp.addingToWant() })) {
-          MovieApp.clearSearch();
+        } else {
+          const movie = await add(typed, { listId });
+          if (!movie) return;
+          MovieApp.clearSearch(movie);
           MovieApp.back();
         }
       }, 'btn--primary btn--wide'));
