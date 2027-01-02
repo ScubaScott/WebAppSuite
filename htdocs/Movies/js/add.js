@@ -1,4 +1,4 @@
-// Movies adding v1.4: finding new movies in TMDB, asking before one is added, adding to a list (#/add/<list id>) and
+// Movies adding v1.5: finding new movies in TMDB, asking before one is added, adding to a list (#/add/<list id>) and
 // typing a movie in (#/type, or #/type/<list id>). The main page in app.js uses MovieAdd for its "New movies" part.
 const MovieAdd = (function () {
   'use strict';
@@ -48,14 +48,14 @@ const MovieAdd = (function () {
    * Asks where a movie goes, then adds it: watched at this moment, or to want to watch. picked has title and year, with tmdb_id from a
    * search or cast when typed in. Resolves the saved movie, or null when the answer was Cancel.
    */
-  async function add(picked, { listId } = {}) {
+  async function add(picked, { listId, note } = {}) {
     const where = await SuiteDialog.choose(MovieCore.titleYear(picked),
       { title: 'Add to…', choices: [{ label: 'Watched', value: 'watched' }, { label: 'Want to watch', value: 'want' }] });
     if (!where) return null;
     const want = where === 'want';
     const movie = await save('movies', Object.assign(MovieCore.emptyMovie(MovieStore.uuid(), MovieStore.now()), {
       tmdb_id: picked.tmdb_id || null, title: picked.title, year: picked.year, cast: picked.cast || [], want,
-      watches: want ? [] : [{ id: MovieStore.uuid(), date: MovieCore.thisMinute() }], list_ids: listId ? [listId] : [] }));
+      watches: want ? [] : [{ id: MovieStore.uuid(), date: MovieCore.thisMinute() }], list_ids: listId ? [listId] : [], note: note || '' }));
     MovieApp.refreshInfos();
     return movie;
   }

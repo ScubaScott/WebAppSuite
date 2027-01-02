@@ -1,4 +1,4 @@
-// Movies sync v1.0: keeps the signed-in profile's movies, lists and settings the same on every device through
+// Movies sync v1.1: keeps the signed-in profile's movies, lists and settings the same on every device through
 // api/movies.php. The screens read the device's own copy, so the app works offline; ids of records changed meanwhile wait
 // in a "dirty" list. Records sync one by one and the later updated_at wins.
 const MovieSync = (function () {
@@ -20,7 +20,7 @@ const MovieSync = (function () {
   let again = false;
   let timer = null;
   // session(): the signed-in profile. get(store, id), all(store), apply(store, record): the records in memory.
-  // onRemote(): records arrived. onStatus(): the state changed.
+  // onRemote(): records arrived. onSynced(): a sync finished. onStatus(): the state changed.
   let hooks = {};
   let dirtyFallback = [];                          // used when localStorage cannot be written
 
@@ -63,6 +63,7 @@ const MovieSync = (function () {
 
   /* ------------------------------------------------------------- server */
 
+  /** Calls an action of the API for the profile being synced; json makes it a POST. Resolves the answer. */
   async function call(action, { query, json } = {}) {
     const user = session();
     if (!user) throw Object.assign(new Error('Sign in to sync.'), { status: 401 });
@@ -80,7 +81,7 @@ const MovieSync = (function () {
     let data = null;
     try { data = await res.json(); } catch (e) { /* an error page or the host's security check */ }
     if (!res.ok || !data || !data.success) {
-      throw Object.assign(new Error((data && data.error) || 'The server did not answer properly (' + res.status + '). Reload and try again.'), { status: res.status });
+      throw Object.assign(new Error((data && data.error) || 'The server did not answer properly (' + res.status + '). Reload and try again.'), { status: res.status, data });
     }
     return data;
   }
@@ -156,6 +157,7 @@ const MovieSync = (function () {
       persist();
       setStatus('idle');
       if (changed && hooks.onRemote) await hooks.onRemote();
+      if (hooks.onSynced) hooks.onSynced();
     } catch (err) {
       if (err.status === 401) setStatus('signed-out');
       else setStatus(err.offline ? 'offline' : 'error', err.message);
@@ -211,5 +213,5 @@ const MovieSync = (function () {
 
   const state = () => ({ status, message, lastSyncedAt: saved.lastSyncedAt, pending: readDirty().length });
 
-  return { start, attach, detach, syncNow, state };
+  return { start, attach, detach, syncNow, state, call };
 })();

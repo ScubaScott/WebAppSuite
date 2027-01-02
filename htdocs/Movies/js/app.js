@@ -1,8 +1,9 @@
-// Movies app v1.5: shared helpers, the in-memory copy of the records, the hash router and the main page (my movies, and
+// Movies app v1.6: shared helpers, the in-memory copy of the records, the hash router and the main page (my movies, and
 // new ones while searching).
 // Screens are registered in MovieApp.screens by add.js, movie.js, lists.js and settings.js. A screen is
-// render(container, id) and may return { onInfo(), canLeave(), leave() }: new movie details arrived, may the screen close, and it is closing.
-const APP_VERSION = '1.5';
+// render(container, id) and may return { onInfo(), canLeave(), leave() }: new movie details arrived, may the screen close, and it is closing;
+// onSocial(): what others share changed.
+const APP_VERSION = '1.6';
 const OWNER_KEY = 'movies_owner';        // the profile whose movies are on this device
 
 const MovieApp = (function () {
@@ -15,7 +16,7 @@ const MovieApp = (function () {
   const SORTS = [['watched', 'Date watched'], ['title', 'Title'], ['release', 'Release year'], ['added', 'Date added']];
   let current = null;                    // what the screen on show returned
   let currentHash = '#/';
-  let backTo = '#/';                     // where Back goes from a movie: the main page or a list
+  let backTo = '#/';                     // where Back goes from a movie: the main page, a list or what others share
   let asking = false;                    // a screen is asking whether it may close
 
   /** Builds an element. props: class, text, on<event>, or any attribute; kids: elements or strings. */
@@ -183,7 +184,7 @@ const MovieApp = (function () {
     if (current && current.leave) current.leave();
     currentHash = hash;
     const [, name = '', id = ''] = hash.split('/');
-    if (name === '' || name === 'list') backTo = hash;
+    if (name === '' || name === 'list' || name === 'shared' || name === 'inbox') backTo = hash;
     const screen = screens[name] || screens[''];
     const isHome = screen === screens[''];
     document.getElementById('appsLink').hidden = !isHome;
@@ -201,7 +202,7 @@ const MovieApp = (function () {
     if (name === 'movie') return backTo;
     if (name === 'type' && id) return '#/add/' + id;
     if (name === 'add' && id) return '#/list/' + id;
-    if (name === 'list') return '#/lists';
+    if (name === 'list' || name === 'shared') return '#/lists';
     return '#/';
   }
 
@@ -236,6 +237,12 @@ const MovieApp = (function () {
     refreshInfos();
   }
 
+  /** What others share has changed: the screens that show it redraw. */
+  function socialChanged() {
+    if (currentHash === '#/lists') route();
+    else if (current && current.onSocial) current.onSocial();
+  }
+
   /**
    * Makes this device and the signed-in profile agree. Movies of a different profile are only removed after asking;
    * movies added while nobody was signed in join the profile that signs in.
@@ -244,7 +251,7 @@ const MovieApp = (function () {
     if (reconciling) return reconciling;
     reconciling = (async () => {
       const user = sessionUser();
-      if (!user || !user.token) { onHold = false; MovieSync.syncNow(); return; }
+      if (!user || !user.token) { onHold = false; MovieSync.syncNow(); MovieSocial.refresh(); return; }
       let owner = null;
       try { owner = localStorage.getItem(OWNER_KEY); } catch (e) { /* nothing is remembered */ }
       if (owner && owner !== user.username) {
@@ -256,6 +263,7 @@ const MovieApp = (function () {
         if (!ok) { onHold = true; showSyncState(); return; }
         await MovieSync.detach();
         await MovieStore.clearAll();
+        MovieSocial.forget();
         Object.assign(data, { movies: [], lists: [], settings: defaultSettings() });
         clearSearch();
         go('#/');
@@ -308,6 +316,8 @@ const MovieApp = (function () {
     const count = el('p', { class: 'count', role: 'status' });
     const results = el('div', {});
     const shareBox = el('div', {});
+    const bannerBox = el('div', {});
+    const drawBanner = () => bannerBox.replaceChildren(...[MovieSocial.banner()].filter(Boolean));
     const status = el('p', { class: 'muted', role: 'status' });
     const fresh = el('div', { class: 'results' });
     const freshBox = el('section', { class: 'stack' }, el('h3', { text: 'New movies' }), MovieAdd.signInNote(), status, fresh,
@@ -399,13 +409,14 @@ const MovieApp = (function () {
     const input = el('input', { type: 'search', placeholder: 'Search my movies or add new', 'aria-label': 'Search my movies or find new ones',
       value: filter.search, autocomplete: 'off', oninput: () => { filter.search = input.value; finder.search(filter.search); } });
     view.append(
-      storageNote(), el('p', { class: 'note', id: 'syncWarning' }),
+      storageNote(), el('p', { class: 'note', id: 'syncWarning' }), bannerBox,
       el('div', { class: 'row' }, input, button('Lists', () => go('#/lists'))),
       top, el('div', { class: 'row' }, el('div', { class: 'grow' }, count), switchBox), results, freshBox, shareBox);
     drawFilters();
+    drawBanner();
     finder.search(filter.search);
     showSyncState();
-    return { onInfo() { switchBox.replaceChildren(viewSwitch(drawResults)); drawFilters(); drawResults(); }, leave: finder.stop };
+    return { onInfo() { switchBox.replaceChildren(viewSwitch(drawResults)); drawFilters(); drawResults(); }, onSocial: drawBanner, leave: finder.stop };
   }
 
   screens[''] = { render: renderMovies };
@@ -419,6 +430,7 @@ const MovieApp = (function () {
     data.lists = await MovieStore.getAll('lists');
     data.settings = (await MovieStore.get('settings', 'settings')) || data.settings;
     await MovieTmdb.load();
+    await MovieSocial.load();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     window.addEventListener('hashchange', route);
     window.addEventListener('pagehide', () => { if (current && current.leave) current.leave(); });
@@ -428,12 +440,12 @@ const MovieApp = (function () {
       refreshInfos();
     });
     await route();
-    MovieSync.start({ session: sessionUser, get: inMemory.get, all: inMemory.all, apply, onRemote: showRemote, onStatus: showSyncState });
+    MovieSync.start({ session: sessionUser, get: inMemory.get, all: inMemory.all, apply, onRemote: showRemote, onSynced: () => { MovieSocial.refresh(false); }, onStatus: showSyncState });
     reconcile();
     refreshInfos();
   }
 
   document.addEventListener('DOMContentLoaded', start);
 
-  return { el, button, select, poster, posterOf, infoOf, screens, data, save, go, back, liveLists, findMovie, newList, listChips, dateField, drawMovies, viewSwitch, searchText, clearSearch, refreshInfos, sessionUser, reconcile, syncText };
+  return { el, button, select, poster, posterOf, infoOf, screens, data, save, go, back, liveLists, findMovie, newList, listChips, dateField, drawMovies, viewSwitch, searchText, clearSearch, refreshInfos, sessionUser, reconcile, syncText, socialChanged };
 })();

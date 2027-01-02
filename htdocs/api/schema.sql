@@ -439,3 +439,42 @@ CREATE TABLE IF NOT EXISTS `movies_records` (
     INDEX `idx_movies_records_seq` (`user_id`, `change_seq`),
     CONSTRAINT `fk_movies_records_user` FOREIGN KEY (`user_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Movies sent to another user, waiting to be added or turned down (api/movies-social-lib.php).
+CREATE TABLE IF NOT EXISTS `movies_inbox` (
+    `sender_id` INT UNSIGNED NOT NULL,
+    `recipient_id` INT UNSIGNED NOT NULL,
+    `movie_id` VARCHAR(36) NOT NULL,             -- the sender's record
+    `data_json` MEDIUMTEXT NOT NULL,             -- the movie as it was sent
+    `created_at` DATETIME NOT NULL,
+    PRIMARY KEY (`recipient_id`, `sender_id`, `movie_id`),
+    INDEX `idx_movies_inbox_sender` (`sender_id`),
+    CONSTRAINT `fk_movies_inbox_sender` FOREIGN KEY (`sender_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_movies_inbox_recipient` FOREIGN KEY (`recipient_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Who a movie list is shared with (view only).
+CREATE TABLE IF NOT EXISTS `movies_list_members` (
+    `owner_id` INT UNSIGNED NOT NULL,
+    `list_id` VARCHAR(36) NOT NULL,
+    `member_id` INT UNSIGNED NOT NULL,
+    `status` VARCHAR(10) NOT NULL,               -- pending or accepted
+    `include_notes` TINYINT(1) NOT NULL DEFAULT 0,
+    `created_at` DATETIME NOT NULL,
+    PRIMARY KEY (`owner_id`, `list_id`, `member_id`),
+    INDEX `idx_movies_members_member` (`member_id`),
+    CONSTRAINT `fk_movies_members_owner` FOREIGN KEY (`owner_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_movies_members_member` FOREIGN KEY (`member_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Read-only web links to one movie list (api/movies-public.php). Turning a link off keeps the row.
+CREATE TABLE IF NOT EXISTS `movies_links` (
+    `token` CHAR(32) NOT NULL PRIMARY KEY,       -- 128 random bits
+    `user_id` INT UNSIGNED NOT NULL,
+    `list_id` VARCHAR(36) NOT NULL,
+    `include_notes` TINYINT(1) NOT NULL DEFAULT 0,
+    `created_at` DATETIME NOT NULL,
+    `revoked` TINYINT(1) NOT NULL DEFAULT 0,
+    INDEX `idx_movies_links_list` (`user_id`, `list_id`),
+    CONSTRAINT `fk_movies_links_user` FOREIGN KEY (`user_id`) REFERENCES `suite_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

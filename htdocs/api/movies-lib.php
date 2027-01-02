@@ -3,7 +3,7 @@
 // Each profile's own movies, lists and settings, synced record by record (the later updated_at wins).
 // Used by movies.php; every query is limited to the signed-in profile's rows.
 
-$MOVIES_LIB_VERSION = '1.0';
+$MOVIES_LIB_VERSION = '1.1';
 
 const MOVIES_STORES = ['movies', 'lists', 'settings'];
 const MOVIES_MAX_RECORD_BYTES = 65536;
@@ -12,9 +12,11 @@ const MOVIES_PULL_PAGE = 200;
 
 class MoviesSyncError extends Exception {
     public $status;
-    public function __construct($status, $message) {
+    public $extra;
+    public function __construct($status, $message, $extra = []) {
         parent::__construct($message);
         $this->status = $status;
+        $this->extra = $extra;
     }
 }
 

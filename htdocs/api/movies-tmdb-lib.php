@@ -4,7 +4,7 @@
 // TMDB's terms allow keeping its data for at most six months, so cached rows are dropped after MOVIES_CACHE_DAYS.
 // Needs Plate/api/lib/common.php (fs_http_multi, fs_secrets).
 
-$MOVIES_TMDB_LIB_VERSION = '1.0';
+$MOVIES_TMDB_LIB_VERSION = '1.1';
 
 const MOVIES_CACHE_DAYS = 150;
 const MOVIES_CALLS_PER_HOUR = 600;                   // requests to TMDB one profile may cause
@@ -98,6 +98,20 @@ function moviesSearch(PDO $pdo, $userId, $query) {
     return moviesSearchList(json_decode($r['body'], true));
 }
 
+/** The cached details of these movies, by TMDB number. Rows too old to keep are dropped first. */
+function moviesCached(PDO $pdo, array $ids) {
+    $pdo->prepare('DELETE FROM movies_tmdb_cache WHERE fetched_at < ?')->execute([time() - MOVIES_CACHE_DAYS * 86400]);
+    $movies = [];
+    foreach (array_chunk($ids, 100) as $chunk) {
+        $stmt = $pdo->prepare('SELECT tmdb_id, data_json, fetched_at FROM movies_tmdb_cache WHERE tmdb_id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')');
+        $stmt->execute($chunk);
+        foreach ($stmt->fetchAll() as $row) {
+            $movies[(string) $row['tmdb_id']] = json_decode($row['data_json'], true) + ['fetched_at' => (int) $row['fetched_at']];
+        }
+    }
+    return $movies;
+}
+
 /**
  * Details for up to MOVIES_MAX_IDS movies, from the cache where possible.
  *
@@ -109,13 +123,7 @@ function moviesInfo(PDO $pdo, $userId, $ids) {
     foreach ($ids as $id) {
         if (!preg_match('/^[1-9]\d{0,8}$/', $id)) throw new MoviesError(400, 'Invalid movie.');
     }
-    $pdo->prepare('DELETE FROM movies_tmdb_cache WHERE fetched_at < ?')->execute([time() - MOVIES_CACHE_DAYS * 86400]);
-    $stmt = $pdo->prepare('SELECT tmdb_id, data_json, fetched_at FROM movies_tmdb_cache WHERE tmdb_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
-    $stmt->execute($ids);
-    $movies = [];
-    foreach ($stmt->fetchAll() as $row) {
-        $movies[(string) $row['tmdb_id']] = json_decode($row['data_json'], true) + ['fetched_at' => (int) $row['fetched_at']];
-    }
+    $movies = moviesCached($pdo, $ids);
     $missing = [];
     $want = array_values(array_filter($ids, function ($id) use ($movies) { return !isset($movies[$id]); }));
     if ($want) {

@@ -24,6 +24,9 @@ function getDbConnection() {
         'suite_groups (id INTEGER PRIMARY KEY, slug TEXT, `rank` INT)',
         'suite_user_groups (user_id INT, group_id INT)',
         'suite_app_access (app_id TEXT, min_group_id INT)',
+        'movies_inbox (sender_id INT, recipient_id INT, movie_id TEXT, data_json TEXT, created_at TEXT, PRIMARY KEY (recipient_id, sender_id, movie_id))',
+        'movies_list_members (owner_id INT, list_id TEXT, member_id INT, status TEXT, include_notes INT, created_at TEXT, PRIMARY KEY (owner_id, list_id, member_id))',
+        'movies_links (token TEXT PRIMARY KEY, user_id INT, list_id TEXT, include_notes INT, created_at TEXT, revoked INT)',
         'movies_sync_state (user_id INTEGER PRIMARY KEY, last_seq INT)',
         'movies_records (user_id INT, store TEXT, record_id TEXT, data_json TEXT, client_updated_at TEXT, deleted INT, change_seq INT, PRIMARY KEY (user_id, store, record_id))',
     ];

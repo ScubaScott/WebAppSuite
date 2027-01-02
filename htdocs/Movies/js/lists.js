@@ -1,4 +1,4 @@
-// Movies list screens v1.1: all lists, and one list with its movies.
+// Movies list screens v1.2: all lists (also those others share), and one list with its movies and sharing.
 (function () {
   'use strict';
   const { el, button, data, save, go } = MovieApp;
@@ -12,7 +12,8 @@
         return el('a', { class: 'card row', href: '#/list/' + l.id }, el('strong', { class: 'grow', text: l.name }),
           el('span', { class: 'muted', text: n + (n === 1 ? ' movie' : ' movies') }));
       })) : el('p', { class: 'empty', text: 'No lists yet. A movie can be in as many lists as you like.' }),
-      button('+ New list', async () => { const list = await MovieApp.newList(); if (list) go('#/list/' + list.id); }, 'btn--primary btn--wide'));
+      button('+ New list', async () => { const list = await MovieApp.newList(); if (list) go('#/list/' + list.id); }, 'btn--primary btn--wide'), ...MovieSocial.listsSection());
+    MovieSocial.refresh(false);
   }
 
   function renderList(view, id) {
@@ -24,6 +25,7 @@
     const results = el('div', {});
     const shown = moviesIn(id);
 
+    const sharing = MovieSocial.listCards(list);
     const draw = () => MovieApp.drawMovies(results, shown, '', 'No movies in this list yet.');
 
     view.append(el('h2', { text: list.name }),
@@ -34,13 +36,14 @@
         })),
       shown.length ? el('div', { class: 'row' }, el('span', { class: 'grow' }), MovieApp.viewSwitch(draw)) : '',
       results,
-      shown.length ? MovieShare.card('Share this list', list.name, notes => MovieCore.listText(list.name, shown, { notes }), shown.some(m => m.note)) : '',
+      shown.length ? MovieShare.card('Share as text', list.name, notes => MovieCore.listText(list.name, shown, { notes }), shown.some(m => m.note)) : '',
+      sharing.node,
       button('Delete list', async () => {
-        const ok = await SuiteDialog.confirm('The movies in it stay in your collection.', { title: 'Delete ' + list.name + '?', confirmLabel: 'Delete list', danger: true });
+        const ok = await SuiteDialog.confirm('The movies in it stay in your collection. Anyone it is shared with no longer sees it.', { title: 'Delete ' + list.name + '?', confirmLabel: 'Delete list', danger: true });
         if (ok) { await save('lists', Object.assign({}, list, { deleted: true })); go('#/lists'); }
       }, 'btn--danger'));
     draw();
-    return { onInfo: draw };
+    return { onInfo: draw, onSocial: sharing.draw };
   }
 
   MovieApp.screens.lists = { render: renderLists };

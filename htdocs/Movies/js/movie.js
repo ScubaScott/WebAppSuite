@@ -1,4 +1,4 @@
-// Movies details screen v1.3: a form with a movie's watch dates, lists and note, saved with the Save button, then sharing.
+// Movies details screen v1.4: a form with a movie's watch dates, lists and note, saved with the Save button, then sharing.
 (function () {
   'use strict';
   const { el, button, save } = MovieApp;
@@ -85,7 +85,8 @@
 
     view.append(head, form,
       el('div', { class: 'toolbar' }, button('Save', done, 'btn--primary grow'), button('Cancel', close)),
-      MovieShare.card('Share', start.title, notes => MovieCore.movieText(movie() || start, MovieApp.infoOf(start), { notes }), !!start.note),
+      MovieShare.card('Share', start.title, notes => MovieCore.movieText(movie() || start, MovieApp.infoOf(start), { notes }), !!start.note,
+        (notes, status) => MovieSocial.sendMovie(id, notes, status)),
       button('Delete movie', async () => {
         const ok = await SuiteDialog.confirm('Its watch dates and note are deleted too. This cannot be undone.',
           { title: 'Delete ' + start.title + '?', confirmLabel: 'Delete movie', danger: true });

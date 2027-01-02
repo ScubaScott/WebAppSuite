@@ -1,4 +1,4 @@
-// Movies settings screen v1.1: account, theme and the TMDB credit.
+// Movies settings screen v1.2: account, theme and the TMDB credit.
 (function () {
   'use strict';
   const { el, button, sessionUser } = MovieApp;
@@ -10,7 +10,7 @@
     const line = el('p', { class: 'muted', id: 'syncLine', role: 'status', text: MovieApp.syncText() });
     if (user && user.token) {
       card.append(el('p', {}, 'Signed in as ', el('strong', { text: user.username })), line,
-        button('Sync now', async () => { await MovieApp.reconcile(); MovieSync.syncNow(); }, 'btn--primary'),
+        button('Sync now', async () => { await MovieApp.reconcile(); await MovieSync.syncNow(); MovieSocial.refresh(true); }, 'btn--primary'),
         button('Sign out', async () => {
           const ok = await SuiteDialog.confirm('This signs you out of all the suite apps. Your movies stay on this device.',
             { title: 'Sign out?', confirmLabel: 'Sign out' });

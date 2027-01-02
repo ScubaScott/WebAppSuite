@@ -1,4 +1,4 @@
-/* Movies v1.2: dark cinema theme and a light theme. Every colour is a token. */
+/* Movies v1.3: dark cinema theme and a light theme. Every colour is a token. */
 :root {
   color-scheme: dark;
   --bg: #0f0e13;
@@ -68,6 +68,7 @@ p { margin: 0; overflow-wrap: anywhere; }
 a { color: var(--accent); }
 .muted { color: var(--muted); }
 .small { font-size: 0.85rem; }
+.pre, .result .small { white-space: pre-line; }
 .grow { flex: 1; }
 .empty { text-align: center; color: var(--muted); padding: 32px 0; grid-column: 1 / -1; }
 .note { background: var(--note-bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
@@ -130,6 +131,8 @@ textarea { resize: vertical; display: block; }
 .card.row { text-decoration: none; color: inherit; min-height: 44px; }
 .watch { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .watch .btn { align-self: flex-start; }
+.person { border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+.banner { border-color: var(--accent); color: var(--accent); text-decoration: none; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
 .check input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
 
@@ -145,6 +148,7 @@ textarea { resize: vertical; display: block; }
 .results { display: flex; flex-direction: column; gap: 8px; }
 .result { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; cursor: pointer; text-decoration: none; }
 .result > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.result--plain { cursor: default; }
 .result .poster { width: 56px; }
 .result .poster__title { font-size: 0.55rem; padding: 2px; }
 .picked { display: flex; gap: 14px; align-items: flex-start; }

@@ -1,12 +1,12 @@
-// Movies store v1.1: IndexedDB persistence, one object store per record type, keyed by id.
-// Stores: movies, lists, settings, and info (TMDB details, a cache that is not the user's data). Deletes are soft
+// Movies store v1.2: IndexedDB persistence, one object store per record type, keyed by id.
+// Stores: movies, lists, settings, info (TMDB details, a cache) and shared (what others share, read-only). Deletes are soft
 // (deleted: true). When IndexedDB is unavailable an in-memory copy lasts for the session and isPersistent() is false.
 const MovieStore = (function () {
   'use strict';
 
   const DB_NAME = 'movies';
-  const DB_VERSION = 1;
-  const NAMES = ['movies', 'lists', 'settings', 'info'];
+  const DB_VERSION = 2;
+  const NAMES = ['movies', 'lists', 'settings', 'info', 'shared'];
 
   let db = null;
   const listeners = [];
